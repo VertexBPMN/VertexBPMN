@@ -71,7 +71,7 @@ internal sealed class HttpDebuggingService(IHttpClientFactory httpClientFactory)
         using var response = await client.DeleteAsync(uri, cancellationToken);
         response.EnsureSuccessStatusCode();
         return response.Content.Headers.ContentLength == 0
-            ? JsonDocument.Parse("{}").RootElement
+            ? JsonElement.Parse("{}")
             : await response.Content.ReadFromJsonAsync<JsonElement>(cancellationToken);
     }
 }

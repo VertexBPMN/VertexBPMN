@@ -133,7 +133,7 @@ public static class RepositoryConnectionProfilePolicy
 			|| target.Port is < 1 or > 65535 || target.UserInfo.Length != 0
 			|| target.Query.Length != 0 || target.Fragment.Length != 0
 			|| target.HostNameType is not (UriHostNameType.Dns or UriHostNameType.IPv4 or UriHostNameType.IPv6)
-			|| target.IsLoopback || target.Host.EndsWith('.')
+			|| target.IsLoopback || target.Host.EndsWith('.', StringComparison.Ordinal)
 			|| target.OriginalString.Any(c => char.IsControl(c) || char.IsWhiteSpace(c) || c == '\\'))
 		{
 			Reject();
@@ -142,7 +142,7 @@ public static class RepositoryConnectionProfilePolicy
 		// Uri normalizes literal dot segments. Inspect the original path as well, before
 		// normalization can turn an untrusted traversal into an apparently safe scope.
 		var authorityStart = target.OriginalString.IndexOf("://", StringComparison.Ordinal) + 3;
-		var pathStart = target.OriginalString.IndexOf('/', authorityStart);
+		var pathStart = target.OriginalString.IndexOf('/', authorityStart, StringComparison.Ordinal);
 		if (pathStart < 0)
 		{
 			return;

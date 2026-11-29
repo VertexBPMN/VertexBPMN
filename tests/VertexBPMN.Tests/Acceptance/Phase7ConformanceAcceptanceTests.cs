@@ -590,7 +590,7 @@ public sealed class Phase7ConformanceAcceptanceTests(ITestOutputHelper output)
 			RedirectStandardError = true,
 			UseShellExecute = false
 		};
-		psi.ArgumentList.Add("src/VertexBPMN.Api/bin/Release/net10.0/VertexBPMN.Api.dll");
+		psi.ArgumentList.Add("src/VertexBPMN.Api/bin/Release/net11.0/VertexBPMN.Api.dll");
 		ConfigureAcceptanceApiEnvironment(psi, connectionString, port);
 		var process = new Process { StartInfo = psi };
 		var started = false;

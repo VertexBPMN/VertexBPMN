@@ -40,20 +40,12 @@ namespace VertexBPMN.Tests.Integration.Api;
 public sealed class Lc10ReleaseActivationAcceptanceTests
 {
     private const string Tenant = "vertexbpmn";
-    private const string AdminDatabase = "vertexbpmn_bpmn";
 
     private readonly Lc10PostgresSharedStore _store;
 
     public Lc10ReleaseActivationAcceptanceTests(Lc10PostgresSharedStore store) => _store = store;
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
-
-    // Container lcac08-infra-platform-postgres-1 (LC-AC-08 Infrastruktur) -- discovered via docker inspect,
-    // NICHT hartkodiert in Skripten/Runbooks; die Acceptance-Fixture wählt den Store zur Laufzeit.
-    private const string PgHost = "localhost";
-    private const int PgPort = 5432;
-    private const string PgUser = "vertexbpmn";
-    private const string PgPassword = "33ffaead98e566d575151e4bbaa4dc566dbebdc8";
 
     /// <summary>
     /// Gemeinsamer PostgreSQL-Store der Collection: legt EINE Datenbank an, führt die echten
@@ -65,30 +57,27 @@ public sealed class Lc10ReleaseActivationAcceptanceTests
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1515", Justification = "Public xUnit collection fixture required for constructor injection into Lc10ReleaseActivationAcceptanceTests.")]
     public sealed class Lc10PostgresSharedStore : IAsyncLifetime
     {
-        public string DatabaseName { get; } = "lc10_ac_" + Guid.NewGuid().ToString("n")[..10];
-        public string ConnectionString { get; }
-        private readonly string _adminConnectionString;
+        private readonly string? _adminConnectionString = Environment.GetEnvironmentVariable("VERTEXBPMN_TEST_POSTGRES_ADMIN");
+        private readonly string _databaseName = "lc10_ac_" + Guid.NewGuid().ToString("n");
 
-        public Lc10PostgresSharedStore()
-        {
-            ConnectionString = $"Host={PgHost};Port={PgPort};Database={DatabaseName};Username={PgUser};Password={PgPassword}";
-            _adminConnectionString = $"Host={PgHost};Port={PgPort};Database={AdminDatabase};Username={PgUser};Password={PgPassword}";
-        }
+        public string ConnectionString { get; private set; } = string.Empty;
 
         public async ValueTask InitializeAsync()
         {
+            if (string.IsNullOrWhiteSpace(_adminConnectionString))
+            {
+                return;
+            }
+
             await using (var admin = new NpgsqlConnection(_adminConnectionString))
             {
                 await admin.OpenAsync(Ct);
                 await using var cmd = admin.CreateCommand();
-                cmd.CommandText = $"CREATE DATABASE \"{DatabaseName}\"";
+                cmd.CommandText = $"CREATE DATABASE \"{_databaseName}\"";
                 await cmd.ExecuteNonQueryAsync(Ct);
             }
 
-            // Store-Verbindungen werden bewusst NICHT als Prozess-Umgebungsvariablen gesetzt
-            // (das würde in parallel laufende xUnit-Collections leaken und dort die EF-Provider-
-            // Auswahl kippen). Die API-Replikate erhalten die Verbindungen stattdessen per
-            // lazy DbContextOptions-Ersetzung (siehe Lc10ReplicaFactory / CreateTwoReplicasAsync).
+            ConnectionString = new NpgsqlConnectionStringBuilder(_adminConnectionString) { Database = _databaseName }.ConnectionString;
 
             // Echte Migration der vollständigen Bpmn-Kette (inkl. 20261026052338_ApplicationReleaseActivation)
             // auf dem frischen PostgreSQL-Store; Hilfs-Stores ebenfalls auf demselben Store.
@@ -111,18 +100,16 @@ public sealed class Lc10ReleaseActivationAcceptanceTests
 
         public async ValueTask DisposeAsync()
         {
-            try
+            if (ConnectionString.Length == 0)
             {
-                await using var admin = new NpgsqlConnection(_adminConnectionString);
-                await admin.OpenAsync(Ct);
-                await using var cmd = admin.CreateCommand();
-                cmd.CommandText = $"DROP DATABASE \"{DatabaseName}\" WITH (FORCE)";
-                await cmd.ExecuteNonQueryAsync(Ct);
+                return;
             }
-            catch
-            {
-                // Bereits weg oder Verbindung unterbrochen -- Satzpflicht bewusst NICHT hart.
-            }
+
+            await using var admin = new NpgsqlConnection(_adminConnectionString);
+            await admin.OpenAsync(CancellationToken.None);
+            await using var cmd = admin.CreateCommand();
+            cmd.CommandText = $"DROP DATABASE IF EXISTS \"{_databaseName}\" WITH (FORCE)";
+            await cmd.ExecuteNonQueryAsync(CancellationToken.None);
         }
     }
 
@@ -229,6 +216,7 @@ public sealed class Lc10ReleaseActivationAcceptanceTests
     private async Task<ReplicaSet> CreateTwoReplicasAsync()
     {
         var connectionString = _store.ConnectionString;
+        Assert.SkipWhen(connectionString.Length == 0, "Set VERTEXBPMN_TEST_POSTGRES_ADMIN for isolated PostgreSQL acceptance.");
 
         var replicaA = new Lc10ReplicaFactory().WithConnectionString(connectionString);
         var replicaB = new Lc10ReplicaFactory().WithConnectionString(connectionString);

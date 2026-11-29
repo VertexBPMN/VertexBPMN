@@ -1,5 +1,5 @@
 @page "/connectors"
-@implements IDisposable
+@inherits SubscribedStudioComponent
 @inject IConnectorService ConnectorService
 @inject ICredentialService CredentialService
 @inject IConnectorTemplateService ConnectorTemplateService
@@ -221,5 +221,5 @@ else
 
     private string TemplateName(string? templateId) => string.IsNullOrWhiteSpace(templateId) ? "-" : _templates.FirstOrDefault(template => template.Id == templateId)?.Name ?? templateId;
 
-    public void Dispose() => TenantContext.Changed -= OnTenantChanged;
+    protected override void ReleaseSubscriptions() => TenantContext.Changed -= OnTenantChanged;
 }

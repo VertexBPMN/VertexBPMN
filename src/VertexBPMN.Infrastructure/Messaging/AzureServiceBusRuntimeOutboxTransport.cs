@@ -126,7 +126,7 @@ public sealed class AzureServiceBusRuntimeOutboxTransport : IRuntimeOutboxTransp
             processInstanceId = message.ProcessInstanceId,
             tenantId = message.TenantId,
             occurredAt = message.OccurredAt,
-            payload = JsonDocument.Parse(message.Payload).RootElement
+            payload = JsonElement.Parse(message.Payload)
         });
 
         var serviceBusMessage = new ServiceBusMessage(Encoding.UTF8.GetBytes(envelope))

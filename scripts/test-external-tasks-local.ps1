@@ -32,7 +32,7 @@ try {
         '*DistributedProcessEngineTokenLifecycleTests',
         '*ManagementServiceTests'
     )
-    $arguments = @('tests/VertexBPMN.Tests/bin/Release/net10.0/VertexBPMN.Tests.dll')
+    $arguments = @('tests/VertexBPMN.Tests/bin/Release/net11.0/VertexBPMN.Tests.dll')
     foreach ($class in $classes) { $arguments += @('-class', $class) }
     if ([string]::IsNullOrWhiteSpace($ResultsDirectory)) {
         $runId = [Guid]::NewGuid().ToString('N')

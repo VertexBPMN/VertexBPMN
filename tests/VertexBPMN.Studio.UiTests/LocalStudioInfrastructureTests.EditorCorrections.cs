@@ -23,12 +23,22 @@ public sealed partial class LocalStudioInfrastructureTests
 	{
 		Assert.SkipUnless(LocalStudioE2ETestHost.IsEnabled, "Local Studio E2E only.");
 		var key = $"EditorApproval_{host.RunId}";
-		host.RegisterProcessDefinitionCleanup(key);
+		const string formKey = "approval-form";
+		host.RegisterProcessDefinitionCleanup(key, host.TenantId);
 		using var client = host.CreateApiClient();
+		using var formResponse = await client.PostAsJsonAsync("api/forms", new
+		{
+			tenantId = host.TenantId, key = formKey, name = "Catalog approval", schema = CreateFormJson(host.RunId)
+		}, TestContext.Current.CancellationToken);
+		formResponse.EnsureSuccessStatusCode();
+		var form = await formResponse.Content.ReadFromJsonAsync<JsonElement>(TestContext.Current.CancellationToken);
+		var formId = form.GetProperty("id").GetString()!;
+		host.RegisterApiCleanup(HttpMethod.Delete, $"api/forms/{Uri.EscapeDataString(formId)}?tenantId={Uri.EscapeDataString(host.TenantId)}", host.TenantId);
 		var page = await host.CreatePageAsync();
 		try
 		{
 			await OpenBpmnModelerAsync(page);
+			await SelectTenantAsync(page, host.AgentTenantName, host.TenantId);
 			await ImportBpmnAsync(page, CreateBpmn(key));
 			await InsertCatalogNodeIntoFirstFlowAsync(page, "User approval form");
 			await OpenBpmnToolTabAsync(page, "Test runs");
@@ -37,15 +47,7 @@ public sealed partial class LocalStudioInfrastructureTests
 			var instances = await client.GetFromJsonAsync<JsonElement[]>("api/runtime", TestContext.Current.CancellationToken);
 			var instance = Assert.Single(instances!, i => i.GetProperty("processId").GetString() == key);
 			var id = instance.GetProperty("id").GetGuid();
-			var task = Assert.Single(await GetOpenTasksAsync(id));
-			var taskId = task.GetProperty("id").GetGuid();
-			await page.GotoAsync($"{host.StudioBaseAddress}tasks");
-			await FillBoundInputAsync(page.GetByPlaceholder("Search"), id.ToString());
-			var row = page.Locator("tr").Filter(new() { HasText = taskId.ToString() }).First;
-			await row.GetByRole(AriaRole.Button, new() { Name = "Claim Task", Exact = true }).ClickAsync();
-			await page.GetByText($"Task {taskId} claimed!", new() { Exact = true }).WaitForAsync();
-			await row.GetByRole(AriaRole.Button, new() { Name = "Complete Task", Exact = true }).ClickAsync();
-			await page.GetByText($"Task {taskId} completed!", new() { Exact = true }).WaitForAsync();
+			await ClaimAndCompleteTaskAsync(page, client, host.AgentTenantName, host.TenantId, id, formKey);
 			await WaitForInstanceStateAsync(id, "Completed");
 			Assert.Empty(await GetOpenTasksAsync(id));
 		}

@@ -126,9 +126,9 @@ public class DmnEngine(ILogger<DmnEngine> logger) : IDmnEngine
 			{
 				var c when c.StartsWith(">=", StringComparison.Ordinal) => $"input >= {c[2..]}",
 				var c when c.StartsWith("<=", StringComparison.Ordinal) => $"input <= {c[2..]}",
-				var c when c.StartsWith('>') => $"input > {c[1..]}",
-				var c when c.StartsWith('<') => $"input < {c[1..]}",
-				var c when c.StartsWith('=') => $"input == {c[1..]}",
+				var c when c.StartsWith('>', StringComparison.Ordinal) => $"input > {c[1..]}",
+				var c when c.StartsWith('<', StringComparison.Ordinal) => $"input < {c[1..]}",
+				var c when c.StartsWith('=', StringComparison.Ordinal) => $"input == {c[1..]}",
 				var c when c.StartsWith("!=", StringComparison.Ordinal) => $"input != {c[2..]}",
 				_ => $"input == {condition}" // Default to equality for strings or simple values
 			};

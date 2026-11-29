@@ -176,7 +176,7 @@ public sealed class BpmnExecutionComponent
 		}
 
 		var expression = rawExpression.Trim();
-		if (expression.StartsWith("${", StringComparison.Ordinal) && expression.EndsWith('}'))
+		if (expression.StartsWith("${", StringComparison.Ordinal) && expression.EndsWith('}', StringComparison.Ordinal))
 		{
 			expression = expression[2..^1].Trim();
 		}

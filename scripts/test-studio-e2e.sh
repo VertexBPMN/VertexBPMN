@@ -100,7 +100,7 @@ mkdir -p "$artifacts_directory"
 report="$artifacts_directory/results.html"
 xml_report="$artifacts_directory/results.xml"
 
-runner="$repo_root/tests/VertexBPMN.Studio.UiTests/bin/Release/net10.0/VertexBPMN.Studio.UiTests"
+runner="$repo_root/tests/VertexBPMN.Studio.UiTests/bin/Release/net11.0/VertexBPMN.Studio.UiTests"
 if [[ ! -x "$runner" ]]; then
     echo "ERROR: the local xUnit runner was not produced at '$runner'." >&2
     exit 1

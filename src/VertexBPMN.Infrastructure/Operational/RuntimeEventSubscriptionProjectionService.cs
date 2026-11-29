@@ -39,7 +39,7 @@ public sealed class RuntimeEventSubscriptionProjectionService(
             // Serialize allocation and commit per subscription across PostgreSQL replicas.
             if (db.Database.IsNpgsql())
             {
-                await db.Database.ExecuteSqlInterpolatedAsync(
+                await db.Database.ExecuteSqlAsync(
                     $"SELECT 1 FROM \"EventStreamSubscriptions\" WHERE \"Id\" = {sub.Id} FOR UPDATE", cancellationToken);
             }
             var cutoff = DateTime.UtcNow.AddDays(-7);

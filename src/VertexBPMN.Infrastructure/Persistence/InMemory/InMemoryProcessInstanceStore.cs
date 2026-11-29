@@ -49,6 +49,12 @@ public sealed class InMemoryProcessInstanceStore : IProcessInstanceStore
     public Task<IEnumerable<string>> ListProcessesAsync() =>
         Task.FromResult<IEnumerable<string>>(_processes.Keys.ToArray());
 
+    public Task StartProcessInstanceAsync(ProcessInstance instance, string deploymentKey, string? deployedXml, CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        return SaveInstanceAsync(instance);
+    }
+
     public Task SaveInstanceAsync(ProcessInstance instance)
     {
         ArgumentNullException.ThrowIfNull(instance);
@@ -99,6 +105,13 @@ public sealed class InMemoryProcessInstanceStore : IProcessInstanceStore
 
     public Task<List<ExecutionToken>> GetPendingTokensAsync() =>
         Task.FromResult(_executionTokens.Values.Where(IsTokenPending).ToList());
+
+    public Task<IReadOnlyList<ExecutionToken>> GetTokensForInstanceAsync(Guid processInstanceId, CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        return Task.FromResult<IReadOnlyList<ExecutionToken>>(
+            _executionTokens.Values.Where(token => token.ProcessInstanceId == processInstanceId).ToArray());
+    }
 
     public Task SaveWorkerAsync(WorkerNode worker)
     {

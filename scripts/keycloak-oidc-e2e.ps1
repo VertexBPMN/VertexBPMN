@@ -19,9 +19,9 @@ $apiProject = Join-Path $repositoryRoot "src/VertexBPMN.Api/VertexBPMN.Api.cspro
 $studioProject = Join-Path $repositoryRoot "src/VertexBPMN.Studio/VertexBPMN.Studio.csproj"
 $studioPublishDirectory = Join-Path $repositoryRoot "tests/VertexBPMN.Studio.UiTests/TestResults/keycloak-oidc/studio-publish"
 $studioPublishedAssembly = Join-Path $studioPublishDirectory "VertexBPMN.Studio.dll"
-$apiAssembly = Join-Path $repositoryRoot "src/VertexBPMN.Api/bin/Release/net10.0/VertexBPMN.Api.dll"
+$apiAssembly = Join-Path $repositoryRoot "src/VertexBPMN.Api/bin/Release/net11.0/VertexBPMN.Api.dll"
 $uiTestProject = Join-Path $repositoryRoot "tests/VertexBPMN.Studio.UiTests/VertexBPMN.Studio.UiTests.csproj"
-$uiTestAssembly = Join-Path $repositoryRoot "tests/VertexBPMN.Studio.UiTests/bin/Release/net10.0/VertexBPMN.Studio.UiTests.dll"
+$uiTestAssembly = Join-Path $repositoryRoot "tests/VertexBPMN.Studio.UiTests/bin/Release/net11.0/VertexBPMN.Studio.UiTests.dll"
 $resultsDirectory = Join-Path $repositoryRoot "tests/VertexBPMN.Studio.UiTests/TestResults/keycloak-oidc"
 $requiredVariables = @(
     "VERTEXBPMN_KEYCLOAK_ADMIN_PASSWORD",

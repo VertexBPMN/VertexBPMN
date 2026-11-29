@@ -35,7 +35,7 @@ public static class SourceControlHttps
     {
         if (!target.IsAbsoluteUri || target.Scheme != "https" || target.Port != 443
             || target.UserInfo.Length != 0 || target.Query.Length != 0 || target.Fragment.Length != 0
-            || target.HostNameType != UriHostNameType.Dns || target.Host.EndsWith('.')
+            || target.HostNameType != UriHostNameType.Dns || target.Host.EndsWith('.', StringComparison.Ordinal)
             || !allowedHosts.Contains(target.IdnHost, StringComparer.OrdinalIgnoreCase))
 		{
 			Reject();

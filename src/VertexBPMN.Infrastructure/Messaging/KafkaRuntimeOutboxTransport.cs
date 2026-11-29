@@ -38,7 +38,7 @@ public sealed class KafkaRuntimeOutboxTransport : IRuntimeOutboxTransport, IDisp
             processInstanceId = message.ProcessInstanceId,
             tenantId = message.TenantId,
             occurredAt = message.OccurredAt,
-            payload = JsonDocument.Parse(message.Payload).RootElement
+            payload = JsonElement.Parse(message.Payload)
         });
         var kafkaMessage = new Message<string, string>
         {

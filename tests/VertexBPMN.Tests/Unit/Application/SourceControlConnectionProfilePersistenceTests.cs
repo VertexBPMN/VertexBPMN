@@ -287,7 +287,7 @@ public sealed class SourceControlConnectionProfilePersistenceTests
 		});
 		await legacy.SaveChangesAsync(TestContext.Current.CancellationToken);
 		// Use only the columns of the old schema, before the new model's fields exist.
-		await legacy.Database.ExecuteSqlInterpolatedAsync($"""
+		await legacy.Database.ExecuteSqlAsync($"""
 			INSERT INTO "SourceControlOperations"
 			("Id", "RepositoryId", "TenantId", "ActorId", "Kind", "IdempotencyKey", "RequestHash",
 			 "ProtectedRequest", "ProtectedResult", "State", "UpdatedUtcTicks", "Fence", "LeaseOwner", "LeaseUntilUtcTicks")

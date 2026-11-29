@@ -147,7 +147,7 @@ public sealed class PersistentCredentialService(
         try
         {
             var json = _protector.Unprotect(protectedValues);
-            return JsonSerializer.Deserialize<Dictionary<string, string>>(json) ?? [];
+            return JsonSerializer.Deserialize<Dictionary<string, string>>(json) ?? [with(StringComparer.Ordinal)];
         }
         catch (Exception exception) when (exception is CryptographicException or JsonException)
         {

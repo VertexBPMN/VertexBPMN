@@ -1,117 +1,93 @@
-using System.Collections.Concurrent;
+using System.Collections.Frozen;
 
 namespace VertexBPMN.Engine.Performance;
 
-/// <summary>
-/// Shared atom table for interning common BPMN strings to reduce memory usage.
-/// Thread-safe singleton for use across multiple parser instances.
-/// </summary>
+/// <summary>Shares frequently repeated BPMN terms and identifiers across parsers.</summary>
 public static class SharedStringAtomTable
 {
-	// Common BPMN element names
-	private static readonly ConcurrentDictionary<string, string> _commonAtoms = new(StringComparer.Ordinal);
+	private const int MaximumDynamicEntries = 4096;
+	private const int MaximumStringLength = 200;
+	private static readonly Lock DynamicLock = new();
+	private static readonly HashSet<string> DynamicAtoms = new(StringComparer.Ordinal);
 
-	// Pre-populate with common BPMN terms
-	[System.Diagnostics.CodeAnalysis.SuppressMessage("Security", "S5332", Justification = "These HTTP-form strings are BPMN/vendor XML namespace identifiers, not network endpoints. Changing them breaks XML interoperability.")]
-	static SharedStringAtomTable()
-	{
-		var commonStrings = new[]
-		{
-            // Element types
-            "startEvent", "endEvent", "userTask", "serviceTask", "scriptTask", "manualTask",
-			"receiveTask", "sendTask", "businessRuleTask", "callActivity", "subProcess",
-			"exclusiveGateway", "parallelGateway", "inclusiveGateway", "eventBasedGateway",
-			"complexGateway", "sequenceFlow", "messageFlow", "association",
-			"intermediateCatchEvent", "intermediateThrowEvent", "boundaryEvent",
+	[System.Diagnostics.CodeAnalysis.SuppressMessage("Security", "S5332", Justification = "The HTTP strings are XML namespace identifiers.")]
+	private static readonly FrozenSet<string> CommonAtoms =
+	[
+		with(StringComparer.Ordinal),
+		// Element types
+		"startEvent", "endEvent", "userTask", "serviceTask", "scriptTask", "manualTask",
+		"receiveTask", "sendTask", "businessRuleTask", "callActivity", "subProcess",
+		"exclusiveGateway", "parallelGateway", "inclusiveGateway", "eventBasedGateway",
+		"complexGateway", "sequenceFlow", "messageFlow", "association",
+		"intermediateCatchEvent", "intermediateThrowEvent", "boundaryEvent",
 
-            // Common attribute names
-            "id", "name", "sourceRef", "targetRef", "processRef", "attachedToRef",
-			"default", "isSequential", "cancelActivity", "scriptFormat", "resultVariable",
+		// Common attribute names
+		"id", "name", "sourceRef", "targetRef", "processRef", "attachedToRef",
+		"default", "isSequential", "cancelActivity", "scriptFormat", "resultVariable",
 
-            // Common attribute values
-            "true", "false", "javascript", "groovy", "python", "juel",
+		// Common attribute values
+		"true", "false", "javascript", "groovy", "python", "juel",
 
-            // Namespace URIs (most common)
-            "http://www.omg.org/spec/BPMN/20100524/MODEL",
-			"http://camunda.org/schema/1.0/bpmn",
-			"http://zeebe.io/schema/zeebe/1.0",
-			"http://flowable.org/bpmn",
-			"http://activiti.org/bpmn",
+		// Namespace URIs (most common)
+		"http://www.omg.org/spec/BPMN/20100524/MODEL",
+		"http://camunda.org/schema/1.0/bpmn",
+		"http://zeebe.io/schema/zeebe/1.0",
+		"http://flowable.org/bpmn",
+		"http://activiti.org/bpmn",
 
-            // Common prefixes
-            "bpmn", "camunda", "zeebe", "flowable", "activiti",
+		// Common prefixes
+		"bpmn", "camunda", "zeebe", "flowable", "activiti",
 
-            // Event definition types
-            "messageEventDefinition", "timerEventDefinition", "signalEventDefinition",
-			"errorEventDefinition", "escalationEventDefinition", "conditionalEventDefinition",
-			"cancelEventDefinition", "compensateEventDefinition", "terminateEventDefinition",
-			"linkEventDefinition"
-		};
+		// Event definition types
+		"messageEventDefinition", "timerEventDefinition", "signalEventDefinition",
+		"errorEventDefinition", "escalationEventDefinition", "conditionalEventDefinition",
+		"cancelEventDefinition", "compensateEventDefinition", "terminateEventDefinition",
+		"linkEventDefinition"
+	];
 
-		foreach (var str in commonStrings)
-		{
-			_commonAtoms.TryAdd(str, str);
-		}
-	}
-
-	/// <summary>
-	/// Interns a string using the shared atom table. Returns the canonical instance.
-	/// For common BPMN terms, this reduces memory usage significantly.
-	/// </summary>
+	/// <summary>Reuses a matching entry. New identifiers above the limit remain owned by their model.</summary>
 	public static string Intern(string value)
 	{
-		if (string.IsNullOrEmpty(value))
+		if (string.IsNullOrEmpty(value) || value.Length > MaximumStringLength)
 		{
 			return value;
 		}
-
-		// For very long strings, don't intern (avoid memory leaks)
-		if (value.Length > 200)
+		if (CommonAtoms.TryGetValue(value, out var common))
 		{
+			return common;
+		}
+		lock (DynamicLock)
+		{
+			if (DynamicAtoms.TryGetValue(value, out var existing))
+			{
+				return existing;
+			}
+			if (DynamicAtoms.Count < MaximumDynamicEntries)
+			{
+				DynamicAtoms.Add(value);
+			}
 			return value;
 		}
-
-		return _commonAtoms.GetOrAdd(value, value);
 	}
 
-	/// <summary>
-	/// Gets the current size of the atom table (for diagnostics/testing).
-	/// </summary>
-	public static int Count => _commonAtoms.Count;
+	/// <summary>Number of common terms and retained identifiers.</summary>
+	public static int Count
+	{
+		get
+		{
+			lock (DynamicLock)
+			{
+				return CommonAtoms.Count + DynamicAtoms.Count;
+			}
+		}
+	}
 
-	/// <summary>
-	/// Clears the dynamic entries (keeps pre-populated common terms).
-	/// Useful for testing to avoid state leakage.
-	/// </summary>
-	[System.Diagnostics.CodeAnalysis.SuppressMessage("Security", "S5332", Justification = "These HTTP-form strings are BPMN/vendor XML namespace identifiers, not network endpoints. Changing them breaks XML interoperability.")]
+	/// <summary>Releases dynamic identifiers while preserving the BPMN vocabulary.</summary>
 	public static void ClearDynamicEntries()
 	{
-		var commonStrings = new[]
+		lock (DynamicLock)
 		{
-			"startEvent", "endEvent", "userTask", "serviceTask", "scriptTask", "manualTask",
-			"receiveTask", "sendTask", "businessRuleTask", "callActivity", "subProcess",
-			"exclusiveGateway", "parallelGateway", "inclusiveGateway", "eventBasedGateway",
-			"complexGateway", "sequenceFlow", "messageFlow", "association",
-			"intermediateCatchEvent", "intermediateThrowEvent", "boundaryEvent",
-			"id", "name", "sourceRef", "targetRef", "processRef", "attachedToRef",
-			"default", "isSequential", "cancelActivity", "scriptFormat", "resultVariable",
-			"true", "false", "javascript", "groovy", "python", "juel",
-			"http://www.omg.org/spec/BPMN/20100524/MODEL",
-			"http://camunda.org/schema/1.0/bpmn",
-			"http://zeebe.io/schema/zeebe/1.0",
-			"http://flowable.org/bpmn",
-			"http://activiti.org/bpmn",
-			"bpmn", "camunda", "zeebe", "flowable", "activiti",
-			"messageEventDefinition", "timerEventDefinition", "signalEventDefinition",
-			"errorEventDefinition", "escalationEventDefinition", "conditionalEventDefinition",
-			"cancelEventDefinition", "compensateEventDefinition", "terminateEventDefinition",
-			"linkEventDefinition"
-		};
-
-		_commonAtoms.Clear();
-		foreach (var str in commonStrings)
-		{
-			_commonAtoms.TryAdd(str, str);
+			DynamicAtoms.Clear();
 		}
 	}
 }

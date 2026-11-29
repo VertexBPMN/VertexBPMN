@@ -28,7 +28,7 @@ public static class ApplicationComponentCatalog
         foreach (var page in pages.EnumerateArray())
         {
             var route = page.GetProperty("route").GetString()!;
-            if (string.IsNullOrWhiteSpace(route) || !route.StartsWith('/') || route.Contains("..", StringComparison.Ordinal)
+            if (string.IsNullOrWhiteSpace(route) || !route.StartsWith('/', StringComparison.Ordinal) || route.Contains("..", StringComparison.Ordinal)
                 || route.Contains("//", StringComparison.Ordinal) || route.Any(char.IsWhiteSpace) || route.Contains('%', StringComparison.Ordinal)
                 || route.Contains('?', StringComparison.Ordinal) || route.Contains('#', StringComparison.Ordinal) || route.Contains('\\', StringComparison.Ordinal))
             { throw new ApplicationValidationException("Invalid page route."); }

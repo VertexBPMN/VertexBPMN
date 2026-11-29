@@ -5,7 +5,7 @@
 @inject VertexBPMN.Studio.Services.StudioTenantContext TenantContext
 @inject MudBlazor.IDialogService DialogService
 @inject MudBlazor.ISnackbar Snackbar
-@implements IDisposable
+@inherits SubscribedStudioComponent
 
 <PageTitle>Process Instances</PageTitle>
 
@@ -153,13 +153,19 @@ else
         await LoadProcessInstances();
     }
 
-    public void Dispose()
+    protected override void ReleaseSubscriptions()
     {
         ActiveEngineService.OnChange -= OnEngineStatusChanged;
         TenantContext.Changed -= OnTenantChanged;
     }
 
-    private void OnTenantChanged(object? sender, EventArgs args) => _ = InvokeAsync(LoadProcessInstances);
+    private void OnTenantChanged(object? sender, EventArgs args) => _ = InvokeAsync(async () =>
+    {
+        var loading = LoadProcessInstances();
+        StateHasChanged();
+        await loading;
+        StateHasChanged();
+    });
 
     private async Task LoadProcessInstances()
     {
@@ -167,7 +173,6 @@ else
         {
             _isLoading = true;
             _error = null;
-            StateHasChanged();
 
             var instances = await WorkflowService.GetProcessInstancesAsync(TenantContext.CurrentTenantId);
             _processInstances = instances.ToList();
@@ -180,7 +185,6 @@ else
         finally
         {
             _isLoading = false;
-            StateHasChanged();
         }
     }
 

@@ -264,7 +264,7 @@ public sealed class StudioUiTestHost : IAsyncLifetime
 
 	private static void MapRepositoryEndpoints(WebApplication app)
 	{
-		app.MapGet("/api/repository", () => Results.Json(new[]
+		app.MapGet("/api/repository", (string? tenantId) => Results.Json(new[]
 		{
 			new
 			{
@@ -277,7 +277,7 @@ public sealed class StudioUiTestHost : IAsyncLifetime
 				createdAt = "2026-08-12T10:00:00Z",
 				deploymentId = "22222222-2222-2222-2222-222222222222"
 			}
-		}));
+		}.Where(definition => tenantId is null || definition.tenantId == tenantId)));
 		app.MapGet("/api/repository/{id}", (string id) => Results.Json(new
 		{
 			id,
@@ -364,7 +364,7 @@ public sealed class StudioUiTestHost : IAsyncLifetime
 				candidateRole = "approver",
 				candidateUsers = Array.Empty<string>(),
 				requiredFields = Array.Empty<string>(),
-				assignee = TaskFormsEnabled ? "UI Test User" : null,
+				assignee = TaskFormsEnabled ? "ui-test-user" : null,
 				formKey = TaskFormsEnabled ? "invoiceApprovalForm" : null,
 				formSchema = TaskFormsEnabled ? TaskFormSchema : null,
 				formVersion = TaskFormsEnabled ? 1 : (int?)null,
@@ -397,9 +397,10 @@ public sealed class StudioUiTestHost : IAsyncLifetime
 
 	private static void MapAdminEndpoints(WebApplication app)
 	{
-		app.MapGet("/api/identity/list-tenants", () => Results.Json(new[]
+		app.MapGet("/api/tenant", () => Results.Json(new[]
 		{
-			new { id = "tenant-a", name = "Tenant A", description = "UI test tenant" }
+			new { id = "tenant-a", name = "Tenant A", description = "UI test tenant" },
+			new { id = "tenant-b", name = "Tenant B", description = "Tenant without process definitions" }
 		}));
 		app.MapGet("/api/connector-templates", () => Results.Json(new[]
 		{

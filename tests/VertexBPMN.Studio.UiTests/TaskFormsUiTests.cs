@@ -14,6 +14,7 @@ public sealed class TaskFormsUiTests : IAsyncLifetime
     {
         var page = await _host.Browser.NewPageAsync();
         await page.GotoAsync(new Uri(_host.BaseAddress, "tasks").ToString());
+        await page.Locator(".studio-layout[data-interactive-ready='true']").WaitForAsync();
         await page.GetByRole(AriaRole.Button, new() { Name = "Open Task Form", Exact = true }).ClickAsync();
         var note = page.GetByLabel("Snapshot note", new() { Exact = false });
         await note.WaitForAsync();
@@ -48,6 +49,7 @@ public sealed class TaskFormsUiTests : IAsyncLifetime
     {
         var page = await _host.Browser.NewPageAsync();
         await page.GotoAsync(new Uri(_host.BaseAddress, "tasks").ToString());
+        await page.Locator(".studio-layout[data-interactive-ready='true']").WaitForAsync();
         await page.GetByText("Approve invoice", new() { Exact = true }).WaitForAsync();
         await page.GetByRole(AriaRole.Button, new() { Name = "Open Task Form", Exact = true }).ClickAsync();
         await page.GetByText("Task Form", new() { Exact = true }).WaitForAsync();

@@ -19,8 +19,8 @@
         if (!firstRender)
             return;
 
-        _module = await JSRuntime.InvokeAsync<IJSObjectReference>("import", "./js/cmmn-modeler.js");
-        _modeler = await _module.InvokeAsync<IJSObjectReference>("CmmnModelerInterop.createModeler", _canvasId, Xml);
+        _module = await JSRuntime.ImportModuleAsync("./js/cmmn-modeler.js");
+        _modeler = await _module.InvokeEditorAsync<IJSObjectReference>("CmmnModelerInterop.createModeler", _canvasId, Xml);
         _loadedXml = Xml;
         _initialized = true;
     }
@@ -29,7 +29,7 @@
     {
         if (_initialized && _module is not null && _modeler is not null && Xml != _loadedXml)
         {
-            await _module.InvokeVoidAsync("CmmnModelerInterop.loadXml", _modeler, Xml);
+            await _module.InvokeEditorAsync("CmmnModelerInterop.loadXml", _modeler, Xml);
             _loadedXml = Xml;
         }
     }
@@ -39,7 +39,7 @@
         if (_module is null || _modeler is null)
             return Xml;
 
-        var xml = await _module.InvokeAsync<string>("CmmnModelerInterop.getXml", _modeler);
+        var xml = await _module.InvokeEditorAsync<string>("CmmnModelerInterop.getXml", _modeler);
         _loadedXml = xml;
         return xml;
     }
@@ -49,7 +49,7 @@
         if (_module is null || _modeler is null)
             return;
 
-        await _module.InvokeVoidAsync("CmmnModelerInterop.loadXml", _modeler, xml);
+        await _module.InvokeEditorAsync("CmmnModelerInterop.loadXml", _modeler, xml);
         _loadedXml = xml;
     }
 
@@ -61,7 +61,7 @@
         if (_module is null || _modeler is null)
             return;
 
-        await _module.InvokeVoidAsync("CmmnModelerInterop.addHumanTask", _modeler, name);
+        await _module.InvokeEditorAsync("CmmnModelerInterop.addHumanTask", _modeler, name);
         _loadedXml = await GetXmlAsync();
     }
 

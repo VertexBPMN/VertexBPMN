@@ -15,7 +15,7 @@ using ExecutionToken = VertexBPMN.Domain.Entities.ExecutionToken;
 
 namespace VertexBPMN.Engine.Execution;
 
-public class DistributedProcessEngine : IDistributedProcessEngine, IDisposable
+public partial class DistributedProcessEngine : IDistributedProcessEngine, IDisposable
 {
 	private readonly ILogger<DistributedProcessEngine> _logger;
 	private readonly IConfiguration? _configuration;
@@ -79,108 +79,18 @@ public class DistributedProcessEngine : IDistributedProcessEngine, IDisposable
 			TimeSpan.FromSeconds(10));
 	}
 
-	public async Task<List<string>> ExecuteAsync(BpmnModel model, CancellationToken cancellationToken = default)
-	{
-		VertexBPMN.Engine.Parsing.ExternalTaskValidation.RejectUnsupported(model);
-		await ValidateCalledModelsAsync(model, cancellationToken);
-		return await ExecuteValidatedModelAsync(model, cancellationToken);
-	}
-
-	private async Task ValidateCalledModelsAsync(BpmnModel model, CancellationToken cancellationToken)
-	{
-		var pendingModels = new Stack<BpmnModel>();
-		var visitedModels = new HashSet<string>(StringComparer.Ordinal);
-		pendingModels.Push(model);
-		while (pendingModels.TryPop(out var currentModel))
-		{
-			if (!visitedModels.Add(currentModel.ProcessId))
-			{
-				continue;
-			}
-
-			if (visitedModels.Count > 64)
-			{
-				throw new InvalidOperationException("external_task_call_graph_limit");
-			}
-
-			VertexBPMN.Engine.Parsing.ExternalTaskValidation.RejectUnsupported(currentModel);
-			foreach (var call in (currentModel.Tasks ?? []).Where(task => task.Type == "callActivity"))
-			{
-				if (call.Attributes?.GetValueOrDefault("calledElement") is { Length: > 0 } key)
-				{
-					cancellationToken.ThrowIfCancellationRequested();
-					var xml = await _store.GetBpmnModelAsync(key);
-					if (!string.IsNullOrWhiteSpace(xml))
-					{
-						pendingModels.Push(await _bpmnParser.ParseAsync(xml, cancellationToken));
-					}
-				}
-			}
-		}
-	}
-
-	private async Task<List<string>> ExecuteValidatedModelAsync(BpmnModel model, CancellationToken cancellationToken)
-	{
-		var trace = new List<string>();
-		var processInstanceId = Guid.NewGuid();
-		try
-		{
-			var startEvent = (model.Events ?? []).FirstOrDefault(e => e.Type == "startEvent") ??
-							 throw new BpmnEngineException("No startEvent found");
-			trace.Add($"DistributedExecution: Starting process: {processInstanceId}, StartEvent: {startEvent.Id}");
-
-			var nextIds = (model.SequenceFlows ?? []).Where(f => f.SourceRef == startEvent.Id).Select(f => f.TargetRef)
-				.ToList();
-			foreach (var id in nextIds)
-			{
-				var token = new ExecutionToken(Guid.NewGuid(), processInstanceId, id, "start",
-					new Dictionary<string, object>(model.ProcessVariables ?? new Dictionary<string, object>(StringComparer.Ordinal), StringComparer.Ordinal),
-					DateTime.UtcNow)
-				{
-					ProcessInstanceId = processInstanceId
-				};
-				await DistributeTokenAsync(token, cancellationToken);
-				trace.Add($"Start->Token:{id}");
-				await ProcessDistributedTokensAsync(model, trace, cancellationToken);
-			}
-
-			return trace;
-		}
-		catch (Exception ex)
-		{
-			_logger.LogError(ex, "Failed to execute process {ProcessId}", model.Id);
-			trace.Add($"ExecutionError: {ex.Message}");
-			throw new DistributedTokenException($"Failed to execute process {model.Id}", ex);
-		}
-	}
+	public Task<List<string>> ExecuteAsync(BpmnModel model, CancellationToken cancellationToken = default)
+		=> ExecuteDocumentAsync(model, model.ProcessId, model.RawMetadata?.OriginalXml, cancellationToken);
 
 	public List<string> Execute(BpmnModel model)
 	{
 		return ExecuteAsync(model, CancellationToken.None).GetAwaiter().GetResult();
 	}
 
-	public async Task<List<string>> ExecuteProcessAsync(string processId,
-		CancellationToken cancellationToken = default)
+	public async Task<List<string>> ExecuteProcessAsync(string processId, CancellationToken cancellationToken = default)
 	{
-		var trace = new List<string>();
-		var bpmnXml = await _store.GetBpmnModelAsync(processId);
-		var processModel = await _bpmnParser.ParseAsync(bpmnXml, cancellationToken);
-		var token = new ExecutionToken(
-			Guid.NewGuid(),
-			Guid.Parse(processModel.Id),
-			(processModel.Events ?? []).FirstOrDefault(pi =>
-				pi.Type == "eventListener" && pi.Definitions?.SingleOrDefault()?.Kind == "startEvent")?.Id
-			?? throw new DistributedTokenException("No start event found in process"),
-			"eventListener",
-			processModel.ProcessVariables is null
-				? new Dictionary<string, object>(StringComparer.Ordinal)
-				: new Dictionary<string, object>(processModel.ProcessVariables, StringComparer.Ordinal),
-			DateTime.UtcNow
-		);
-
-		await _store.SaveTokenAsync(token);
-		await DistributeTokenAsync(token, cancellationToken);
-		return trace;
+		var xml = await _store.GetBpmnModelAsync(processId);
+		return await ExecuteDocumentAsync(await _bpmnParser.ParseAsync(xml, cancellationToken), processId, xml, cancellationToken);
 	}
 
 	public async Task<CaseModel> GetCmmnModelAsync(string caseId)
@@ -238,7 +148,7 @@ public class DistributedProcessEngine : IDistributedProcessEngine, IDisposable
 
 
 	/// <summary>
-	/// Prüft, ob ein Knoten ausgeführt werden kann.
+	/// PrÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â‚¬Å¾Ã‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€šÃ‚Â ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¾Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã¢â‚¬Â¦Ãƒâ€šÃ‚Â¡ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã‚Â¡ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¼ft, ob ein Knoten ausgefÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â‚¬Å¾Ã‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€šÃ‚Â ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¾Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã¢â‚¬Â¦Ãƒâ€šÃ‚Â¡ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã‚Â¡ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¼hrt werden kann.
 	/// </summary>
 	public async Task<bool> CanExecuteAsync(string nodeId, CancellationToken cancellationToken = default)
 	{
@@ -329,9 +239,9 @@ public class DistributedProcessEngine : IDistributedProcessEngine, IDisposable
 					: DateTime.UtcNow,
 
 			/*
-				 * RetryCount gehört zur Ausführung des aktuellen Knotens.
-				 * Beim Weiterleiten auf den nächsten Knoten beginnt die
-				 * Retry-Zählung daher wieder bei null.
+				 * RetryCount gehÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â‚¬Å¾Ã‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€šÃ‚Â ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¾Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã¢â‚¬Â¦Ãƒâ€šÃ‚Â¡ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã‚Â¡ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¶rt zur AusfÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â‚¬Å¾Ã‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€šÃ‚Â ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¾Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã¢â‚¬Â¦Ãƒâ€šÃ‚Â¡ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã‚Â¡ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¼hrung des aktuellen Knotens.
+				 * Beim Weiterleiten auf den nÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â‚¬Å¾Ã‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€šÃ‚Â ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¾Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã¢â‚¬Â¦Ãƒâ€šÃ‚Â¡ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã‚Â¡ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¤chsten Knoten beginnt die
+				 * Retry-ZÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â‚¬Å¾Ã‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€šÃ‚Â ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¾Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã¢â‚¬Â¦Ãƒâ€šÃ‚Â¡ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã‚Â¡ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¤hlung daher wieder bei null.
 				 */
 			RetryCount = 0,
 
@@ -582,7 +492,7 @@ public class DistributedProcessEngine : IDistributedProcessEngine, IDisposable
 			}
 			span.SetStatus(Status.Ok);
 
-			// Trigger EventListener für Case File Updates
+			// Trigger EventListener fÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â‚¬Å¾Ã‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€šÃ‚Â ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¾Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã¢â‚¬Â¦Ãƒâ€šÃ‚Â¡ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã‚Â¡ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¼r Case File Updates
 			var caseTokens = await _store.GetPendingCaseTokensAsync();
 			var relevantTokens = caseTokens.Where(t => t.CaseInstanceId == Guid.Parse(caseId)).ToList();
 			foreach (var token in relevantTokens)
@@ -671,7 +581,7 @@ public class DistributedProcessEngine : IDistributedProcessEngine, IDisposable
 				throw new DistributedTokenException($"No active tokens found for case {caseId}");
 			}
 
-			// Prädiktive Optimierung mit externem Kontext
+			// PrÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â‚¬Å¾Ã‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€šÃ‚Â ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¾Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã¢â‚¬Â¦Ãƒâ€šÃ‚Â¡ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã‚Â¡ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¤diktive Optimierung mit externem Kontext
 			await AddPredictedOrGeneratedPlanItemsAsync(caseId, caseToken, cancellationToken);
 
 			// Speichere historische Daten
@@ -707,7 +617,7 @@ public class DistributedProcessEngine : IDistributedProcessEngine, IDisposable
 			}
 		}
 
-		// Fallback auf Ad-hoc-Subprozess, falls keine prädiktiven Vorschläge
+		// Fallback auf Ad-hoc-Subprozess, falls keine prÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â‚¬Å¾Ã‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€šÃ‚Â ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¾Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã¢â‚¬Â¦Ãƒâ€šÃ‚Â¡ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã‚Â¡ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¤diktiven VorschlÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â‚¬Å¾Ã‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€šÃ‚Â ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¾Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã¢â‚¬Â¦Ãƒâ€šÃ‚Â¡ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã‚Â¡ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¤ge
 		if (predictedPlanItems.Count == 0)
 		{
 			var adHocSubprocess =
@@ -744,30 +654,6 @@ public class DistributedProcessEngine : IDistributedProcessEngine, IDisposable
 		_ => worker.SupportedNodeTypes.Contains(nodeType)
 	};
 
-	private async Task ProcessDistributedTokensAsync(BpmnModel model, List<string> trace,
-		CancellationToken cancellationToken)
-	{
-		const int maxIterations = 50;
-		var iteration = 0;
-
-		while (iteration < maxIterations && !cancellationToken.IsCancellationRequested)
-		{
-			var pendingTokens = await GetPendingTokensAsync(cancellationToken);
-			if (pendingTokens.Count == 0)
-			{
-				break;
-			}
-
-			foreach (var token in pendingTokens)
-			{
-				await ProcessTokenAsync(token, model, trace, cancellationToken);
-			}
-
-			iteration++;
-			await Task.Delay(100, cancellationToken);
-		}
-	}
-
 	private async Task ProcessDistributedCaseTokensAsync(CaseModel model, List<string> trace,
 		CancellationToken cancellationToken)
 	{
@@ -791,7 +677,7 @@ public class DistributedProcessEngine : IDistributedProcessEngine, IDisposable
 	}
 
 	private async Task ProcessTokenAsync(ExecutionToken token, BpmnModel model, List<string> trace,
-		CancellationToken cancellationToken)
+		CallFrame? frame, CancellationToken cancellationToken)
 	{
 		if (!await TryBeginTokenProcessingAsync(token, trace))
 		{
@@ -800,7 +686,7 @@ public class DistributedProcessEngine : IDistributedProcessEngine, IDisposable
 
 		try
 		{
-			await ExecuteTokenWithRetriesAsync(token, model, trace, cancellationToken);
+			await ExecuteTokenWithRetriesAsync(token, model, trace, frame, cancellationToken);
 		}
 		finally
 		{
@@ -839,13 +725,13 @@ public class DistributedProcessEngine : IDistributedProcessEngine, IDisposable
 	}
 
 	private async Task ExecuteTokenWithRetriesAsync(ExecutionToken token, BpmnModel model, List<string> trace,
-		CancellationToken cancellationToken)
+		CallFrame? frame, CancellationToken cancellationToken)
 	{
 		while (true)
 		{
 			try
 			{
-				await DispatchCurrentNodeAsync(token, model, trace, cancellationToken);
+				await DispatchCurrentNodeAsync(token, model, trace, frame, cancellationToken);
 				await ReleaseAssignedWorkerLoadAsync(token);
 				return;
 			}
@@ -866,12 +752,16 @@ public class DistributedProcessEngine : IDistributedProcessEngine, IDisposable
 	}
 
 	private Task DispatchCurrentNodeAsync(ExecutionToken token, BpmnModel model, List<string> trace,
-		CancellationToken cancellationToken)
+		CallFrame? frame, CancellationToken cancellationToken)
 	{
 		var currentNode = FindNode(model, token.CurrentNodeId)
 			?? throw new DistributedTokenException($"Node '{token.CurrentNodeId}' for token '{token.Id}' was not found.");
 		return currentNode switch
 		{
+			BpmnTask { Type: "serviceTask" } service when frame?.Parent is not null => ProcessCalledServiceAsync(service, token, frame, cancellationToken),
+			BpmnTask { Type: "callActivity" } call when frame is not null => EnterCallAsync(call, token, frame, cancellationToken),
+			BpmnEvent { Definitions: [MessageEventDefinition message] } evt when frame is not null =>
+				ProcessMessageCatchEventAsync(evt, message, token, model, trace, cancellationToken, frame),
 			BpmnEvent evt => ProcessEventAsync(evt, token, model, trace, cancellationToken),
 			BpmnTask task => ProcessTaskAsync(task, token, model, trace, cancellationToken),
 			BpmnGateway gateway => ProcessGatewayAsync(gateway, token, model, trace, cancellationToken),
@@ -907,7 +797,8 @@ public class DistributedProcessEngine : IDistributedProcessEngine, IDisposable
 	{
 		const int maxRetries = 3;
 		token.IncrementRetry();
-		var isTransient = IsTransientTokenFailure(exception);
+		// Waiting work may already have been accepted by the dispatcher before an acknowledgement failed.
+		var isTransient = token.State != ExecutionToken.WaitingState && IsTransientTokenFailure(exception);
 		if (!isTransient || token.RetryCount >= maxRetries)
 		{
 			token.SetState(ExecutionToken.FailedState);
@@ -1085,7 +976,7 @@ public class DistributedProcessEngine : IDistributedProcessEngine, IDisposable
 				$"subtask_{id}", "humanTask", "humanTaskDef", new(StringComparer.Ordinal) { { "camunda:assignee", "user1" } },
 				null, null, true
 			)).ToList() ?? [];
-		// MCP-Aktion für externe Systeme
+		// MCP-Aktion fÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â‚¬Å¾Ã‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€šÃ‚Â ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¾Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã¢â‚¬Â¦Ãƒâ€šÃ‚Â¡ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã‚Â¡ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¼r externe Systeme
 		if (planItem.Attributes?.ContainsKey("mcpAction") == true)
 		{
 			var mcpServerUrl = planItem.Attributes.GetValueOrDefault("mcpServerUrl");
@@ -1174,13 +1065,35 @@ public class DistributedProcessEngine : IDistributedProcessEngine, IDisposable
 
 	private sealed class MessageResumeClaim
 	{
+		private Func<Message, Task>? _handler;
+		private CancellationTokenRegistration _cancellation;
+		private Action? _onDetach;
 		private int _claimed;
-		public bool IsClaimed => Interlocked.CompareExchange(ref _claimed, 0, 0) != 0;
+		public bool IsClaimed => Volatile.Read(ref _claimed) != 0;
 		public bool TryClaim() => Interlocked.CompareExchange(ref _claimed, 1, 0) == 0;
+
+		public void Release() => Volatile.Write(ref _claimed, 0);
+
+		public void Attach(Func<Message, Task> handler, Action? onDetach, CancellationToken cancellationToken)
+		{
+			_handler = handler;
+			_onDetach = onDetach;
+			_cancellation = cancellationToken.UnsafeRegister(static state => ((MessageResumeClaim)state!).Detach(), this);
+		}
+
+		public Task DeliverAsync(Message message) =>
+			Volatile.Read(ref _handler)?.Invoke(message) ?? Task.CompletedTask;
+
+		public void Detach()
+		{
+			Interlocked.Exchange(ref _handler, null);
+			_cancellation.Unregister();
+			Interlocked.Exchange(ref _onDetach, null)?.Invoke();
+		}
 	}
 
 	private async Task ProcessMessageCatchEventAsync(BpmnEvent evt, MessageEventDefinition definition, ExecutionToken token,
-		BpmnModel model, List<string> trace, CancellationToken cancellationToken)
+		BpmnModel model, List<string> trace, CancellationToken cancellationToken, CallFrame? frame = null)
 	{
 		if (string.IsNullOrWhiteSpace(definition.MessageRef))
 		{
@@ -1190,14 +1103,26 @@ public class DistributedProcessEngine : IDistributedProcessEngine, IDisposable
 		await _store.SaveTokenAsync(token);
 		trace.Add($"MessageEventWaiting: {evt.Id} for message {definition.MessageRef}");
 		var claim = new MessageResumeClaim();
-		await _messageDispatcher.SubscribeToMessageAsync(definition.MessageRef,
-			message => ResumeSubscribedMessageAsync(evt, definition, token, model, trace, claim, message, cancellationToken),
-			cancellationToken);
+		frame?.TrackSubscription(claim);
+		claim.Attach(message => frame is null
+				? ResumeSubscribedMessageAsync(evt, definition, token, model, trace, claim, message, cancellationToken)
+				: frame.Run.ScheduleAsync(() => ResumeSubscribedMessageAsync(evt, definition, token, model, trace, claim, message, cancellationToken), cancellationToken),
+			frame is null ? null : () => frame.ForgetSubscription(claim), cancellationToken);
+		try
+		{
+			await _messageDispatcher.SubscribeToMessageAsync(definition.MessageRef, claim.DeliverAsync, cancellationToken);
+		}
+		catch
+		{
+			claim.Detach();
+			throw;
+		}
 	}
 
 	private async Task ResumeSubscribedMessageAsync(BpmnEvent evt, MessageEventDefinition definition, ExecutionToken token,
 		BpmnModel model, List<string> trace, MessageResumeClaim claim, Message message, CancellationToken cancellationToken)
 	{
+		var claimed = false;
 		try
 		{
 			if (claim.IsClaimed)
@@ -1206,13 +1131,18 @@ public class DistributedProcessEngine : IDistributedProcessEngine, IDisposable
 			}
 			var waitingToken = await _store.GetTokenAsync(token.Id);
 			if (!string.Equals(waitingToken.State, ExecutionToken.WaitingState, StringComparison.OrdinalIgnoreCase)
-				|| !string.Equals(waitingToken.CurrentNodeId, evt.Id, StringComparison.Ordinal)
-				|| !MatchesCorrelation(definition.CorrelationKey, waitingToken, message))
+				|| !string.Equals(waitingToken.CurrentNodeId, evt.Id, StringComparison.Ordinal))
+			{
+				claim.Detach();
+				return;
+			}
+			if (!MatchesCorrelation(definition.CorrelationKey, waitingToken, message))
 			{
 				return;
 			}
 			// Claim only after every persisted-state and correlation check succeeds.
-			if (!claim.TryClaim())
+			claimed = claim.TryClaim();
+			if (!claimed)
 			{
 				return;
 			}
@@ -1221,21 +1151,25 @@ public class DistributedProcessEngine : IDistributedProcessEngine, IDisposable
 			{
 				waitingToken.Variables[variable.Key] = variable.Value;
 			}
-			waitingToken.SetState(ExecutionToken.PendingState);
-			await _store.SaveTokenAsync(waitingToken);
 			lock (trace)
 			{
 				trace.Add($"MessageReceived: {evt.Id} with message {message.Name}");
 			}
 			await ContinueToNextNodeAsync(evt.Id, waitingToken, model, trace, cancellationToken);
+			claim.Detach();
 		}
 		catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
 		{
-			// The subscriber's owner is ending this subscription.
+			claim.Detach();
+			throw;
 		}
-		catch (Exception ex)
+		catch
 		{
-			_logger.LogError(ex, "Failed to resume token {TokenId} after message {MessageName}", token.Id, message.Name);
+			if (claimed)
+			{
+				claim.Release();
+			}
+			throw;
 		}
 	}
 
@@ -1306,6 +1240,8 @@ when evt.Definitions?.Count == 1 &&
 
 		if (isAsync)
 		{
+			token.SetState(ExecutionToken.WaitingState);
+			await _store.SaveTokenAsync(token);
 			trace.Add($"AsyncTask: {task.Id} queued for async processing");
 			await _messageDispatcher.QueueTaskAsync(task.Id, task.Type, token.Variables, cancellationToken);
 			return;
@@ -1346,26 +1282,38 @@ when evt.Definitions?.Count == 1 &&
 	}
 
 	private async Task ExecuteDistributedServiceTaskAsync(BpmnTask task, ExecutionToken token, BpmnModel model,
-		List<string> trace, CancellationToken cancellationToken)
+		List<string> trace, CancellationToken cancellationToken, CallFrame? child = null)
 	{
-		var attributes = task.Attributes ?? new Dictionary<string, string>(StringComparer.Ordinal);
+		var attributes = task.Attributes is null
+			? new Dictionary<string, string>(StringComparer.Ordinal)
+			: new Dictionary<string, string>(task.Attributes, StringComparer.Ordinal);
+		var implementation = attributes.GetValueOrDefault("zeebe:taskDefinition")
+			?? attributes.GetValueOrDefault("zeebe:taskDefinition.type")
+			?? attributes.GetValueOrDefault("implementation")
+			?? task.Implementation
+			?? string.Empty;
+		attributes["implementation"] = implementation;
 		var variables = token.Variables ?? new Dictionary<string, object>(StringComparer.Ordinal);
-		if (attributes.TryGetValue("zeebe:taskDefinition", out var taskDef))
+		if (_serviceRegistry.TryResolve(implementation, out var handler) && handler is not null)
 		{
-			attributes["implementation"] = taskDef;
-		}
-		if (_serviceRegistry.TryResolve(attributes.GetValueOrDefault("implementation", ""),
-								out var handler) && handler is not null)
-		{
-			trace.Add($"ServiceTask: local handler found for {task.Implementation}");
+			trace.Add($"ServiceTask: local handler found for {implementation}");
 			await handler.ExecuteAsync(attributes, variables, cancellationToken);
 			trace.Add($"ServiceTaskCompleted(local): {task.Id}");
 		}
 		else
 		{
 			var targetWorker = token.AssignedWorker ?? (await FindBestWorkerAsync(task.Type))?.Id;
-			await _messageDispatcher.DispatchServiceTaskAsync(targetWorker ?? "", attributes.GetValueOrDefault("implementation", ""), attributes, variables, token.ProcessInstanceId, null, cancellationToken);
+			if (child is not null)
+			{
+				token.SetState(ExecutionToken.WaitingState);
+				await _store.SaveTokenAsync(token);
+			}
+			await _messageDispatcher.DispatchServiceTaskAsync(targetWorker ?? "", implementation, attributes, variables, token.ProcessInstanceId, null, cancellationToken);
 			trace.Add($"ServiceTaskDispatched: {task.Id} -> {targetWorker ?? "none"}");
+			if (child is not null)
+			{
+				return;
+			}
 		}
 		if (model.ProcessVariables == null)
 		{
@@ -1396,11 +1344,10 @@ when evt.Definitions?.Count == 1 &&
 	private async Task DispatchDistributedUserTaskAsync(BpmnTask task, ExecutionToken token,
 		List<string> trace, CancellationToken cancellationToken)
 	{
-		var attributes = task.Attributes ?? new Dictionary<string, string>(StringComparer.Ordinal);
+		token.SetState(ExecutionToken.WaitingState);
+		await _store.SaveTokenAsync(token);
 		var variables = token.Variables ?? new Dictionary<string, object>(StringComparer.Ordinal);
-		if (attributes.TryGetValue("camunda:assignee", out var assignee) ||
-							attributes.TryGetValue("flowable:assignee", out assignee) ||
-							attributes.TryGetValue("cib:assignee", out assignee))
+		if (GetUserTaskAssignee(task) is { } assignee)
 		{
 			trace.Add($"UserTask: {task.Id} assigned to {assignee}");
 			await _messageDispatcher.DispatchUserTaskAsync(assignee, task.Id, variables, cancellationToken);
@@ -1410,6 +1357,11 @@ when evt.Definitions?.Count == 1 &&
 			trace.Add($"UserTask: {task.Id} no assignee defined");
 		}
 	}
+
+	private static string? GetUserTaskAssignee(BpmnTask task) =>
+		task.Attributes?.GetValueOrDefault("camunda:assignee") ??
+		task.Attributes?.GetValueOrDefault("flowable:assignee") ??
+		task.Attributes?.GetValueOrDefault("cib:assignee");
 
 	private async Task ExecuteDistributedDecisionTaskAsync(BpmnTask task, ExecutionToken token, BpmnModel model,
 		List<string> trace, CancellationToken cancellationToken)
@@ -1505,7 +1457,7 @@ when evt.Definitions?.Count == 1 &&
 	private static object ResolveDecisionInput(string expression, IReadOnlyDictionary<string, object> variables)
 	{
 		var key = expression.Trim();
-		if (key.StartsWith("${", StringComparison.Ordinal) && key.EndsWith('}'))
+		if (key.StartsWith("${", StringComparison.Ordinal) && key.EndsWith('}', StringComparison.Ordinal))
 		{
 			key = key[2..^1].Trim();
 		}
@@ -1746,40 +1698,33 @@ when evt.Definitions?.Count == 1 &&
 		string traceLabel,
 		CancellationToken cancellationToken)
 	{
-		foreach (var targetNodeId in flows.Select(flow => flow.TargetRef))
-		{
-			var newToken = new ExecutionToken(
-				Guid.NewGuid(),
-				token.ProcessInstanceId,
-				targetNodeId,
-				GetNodeType(model, targetNodeId),
-				new Dictionary<string, object>(token.Variables, StringComparer.Ordinal),
-				DateTime.UtcNow);
-			await DistributeTokenAsync(newToken, cancellationToken);
-			trace.Add($"{traceLabel}: {targetNodeId}");
-		}
+		await ContinueAlongFlowsAsync(flows, token, model, trace, traceLabel, cancellationToken);
 	}
 
 	private async Task ContinueToNextNodeAsync(string currentNodeId, ExecutionToken token, BpmnModel model,
 		List<string> trace, CancellationToken cancellationToken)
 	{
 		var outgoingFlows = _executionComponent.GetOutgoingFlows(model, currentNodeId);
-		foreach (var flow in outgoingFlows)
+		await ContinueAlongFlowsAsync(outgoingFlows, token, model, trace, "SequenceFlow", cancellationToken);
+	}
+
+	private async Task ContinueAlongFlowsAsync(IReadOnlyList<BpmnSequenceFlow> flows, ExecutionToken token, BpmnModel model,
+		List<string> trace, string traceLabel, CancellationToken cancellationToken)
+	{
+		if (flows.Count == 0)
 		{
-			trace.Add($"SequenceFlow: {flow.Id}");
-			var newToken = new ExecutionToken
-			{
-				Id = token.Id,
-				ProcessInstanceId = token.ProcessInstanceId,
-				CurrentNodeId = flow.TargetRef,
-				NodeType = GetNodeType(model, flow.TargetRef),
-				Variables = new Dictionary<string, object>(token.Variables, StringComparer.Ordinal),
-				CreatedAt = token.CreatedAt,
-				AssignedAt = DateTime.UtcNow,
-				RetryCount = token.RetryCount,
-				State = token.State
-			};
-			await DistributeTokenAsync(newToken, cancellationToken);
+			token.SetState(ExecutionToken.CompletedState);
+			await _store.SaveTokenAsync(token);
+			return;
+		}
+
+		for (var i = 0; i < flows.Count; i++)
+		{
+			var flow = flows[i];
+			var next = new ExecutionToken(i == 0 ? token.Id : Guid.NewGuid(), token.ProcessInstanceId,
+				flow.TargetRef, GetNodeType(model, flow.TargetRef), new(token.Variables, StringComparer.Ordinal), token.CreatedAt);
+			await DistributeTokenAsync(next, cancellationToken);
+			trace.Add($"{traceLabel}: {(traceLabel == "SequenceFlow" ? flow.Id : flow.TargetRef)}");
 		}
 	}
 
@@ -1853,7 +1798,7 @@ when evt.Definitions?.Count == 1 &&
 			var onPartItem = model.PlanItems.FirstOrDefault(pi => pi.Id == sentry.OnPartRef);
 			if (onPartItem != null)
 			{
-				// Prüfe Zustand des OnPart-Items (z.B. complete, occur)
+				// PrÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â‚¬Å¾Ã‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€šÃ‚Â ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¾Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã¢â‚¬Â¦Ãƒâ€šÃ‚Â¡ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã‚Â¡ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¼fe Zustand des OnPart-Items (z.B. complete, occur)
 				var tokens = await _store.GetPendingCaseTokensAsync();
 				conditionMet &= tokens.Any(t =>
 					t.CurrentPlanItemId == sentry.OnPartRef && condition.OnPartEvent == "complete");
@@ -1865,13 +1810,13 @@ when evt.Definitions?.Count == 1 &&
 
 	private static bool EvaluateCondition(SentryCondition condition, Dictionary<string, object> caseFile)
 	{
-		// Beispiel: Vereinfachte Logik für Bedingungsprüfung
+		// Beispiel: Vereinfachte Logik fÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â‚¬Å¾Ã‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€šÃ‚Â ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¾Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã¢â‚¬Â¦Ãƒâ€šÃ‚Â¡ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã‚Â¡ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¼r BedingungsprÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â‚¬Å¾Ã‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€šÃ‚Â ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¾Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã¢â‚¬Â¦Ãƒâ€šÃ‚Â¡ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã‚Â¡ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¼fung
 		if (caseFile.ContainsKey(condition.VariableRef))
 		{
 			return condition.Expression switch
 			{
 				"complete" => true, // Beispiel: Immer wahr, wenn Variable existiert
-				_ => false // Erweitern für komplexere Bedingungen
+				_ => false // Erweitern fÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â‚¬Å¾Ã‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€šÃ‚Â ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¾Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã¢â‚¬Â¦Ãƒâ€šÃ‚Â¡ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã‚Â¡ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¼r komplexere Bedingungen
 			};
 		}
 
@@ -1932,16 +1877,16 @@ when evt.Definitions?.Count == 1 &&
 
 	private static TimeSpan ParseDuration(string duration)
 	{
-		// Vereinfachte ISO 8601 Parser (für Produktion: System.Xml.XmlConvert verwenden)
+		// Vereinfachte ISO 8601 Parser (fÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â‚¬Å¾Ã‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€šÃ‚Â ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¾Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã¢â‚¬Â¦Ãƒâ€šÃ‚Â¡ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã‚Â¡ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¼r Produktion: System.Xml.XmlConvert verwenden)
 		if (duration.StartsWith("PT", StringComparison.Ordinal))
 		{
 			var timePart = duration[2..];
-			if (timePart.EndsWith('S'))
+			if (timePart.EndsWith('S', StringComparison.Ordinal))
 			{
 				return TimeSpan.FromSeconds(double.Parse(timePart.TrimEnd('S')));
 			}
 
-			if (timePart.EndsWith('M'))
+			if (timePart.EndsWith('M', StringComparison.Ordinal))
 			{
 				return TimeSpan.FromMinutes(double.Parse(timePart.TrimEnd('M')));
 			}

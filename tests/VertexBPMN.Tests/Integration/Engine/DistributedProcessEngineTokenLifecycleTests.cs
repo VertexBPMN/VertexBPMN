@@ -242,6 +242,7 @@ public sealed class DistributedProcessEngineTokenLifecycleTests : IDisposable
 				token,
 				model,
 				trace,
+				null,
 				TestContext.Current.CancellationToken
 			]);
 

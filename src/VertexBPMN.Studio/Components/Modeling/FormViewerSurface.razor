@@ -19,8 +19,8 @@
         if (!firstRender)
             return;
 
-        _module = await JSRuntime.InvokeAsync<IJSObjectReference>("import", "./js/form-viewer.js");
-        _form = await _module.InvokeAsync<IJSObjectReference>("FormViewerInterop.createViewer", _canvasId, Json);
+        _module = await JSRuntime.ImportModuleAsync("./js/form-viewer.js");
+        _form = await _module.InvokeEditorAsync<IJSObjectReference>("FormViewerInterop.createViewer", _canvasId, Json);
         _loadedJson = Json;
         _initialized = true;
     }
@@ -29,7 +29,7 @@
     {
         if (_initialized && _module is not null && _form is not null && Json != _loadedJson)
         {
-            await _module.InvokeVoidAsync("FormViewerInterop.loadJson", _form, Json);
+            await _module.InvokeEditorAsync("FormViewerInterop.loadJson", _form, Json);
             _loadedJson = Json;
         }
     }

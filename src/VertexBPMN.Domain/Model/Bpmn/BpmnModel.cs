@@ -43,6 +43,10 @@ public record BpmnModel(
 	}
 
 	public RuntimeProcessModel? Runtime { get; set; }
+	[System.Text.Json.Serialization.JsonIgnore]
+	public string? TargetNamespace { get; init; }
+	[System.Text.Json.Serialization.JsonIgnore]
+	public IReadOnlyList<BpmnCallableElement>? CallableElements { get; init; }
 	public IReadOnlyList<ValidationDiagnostic>? ValidationDiagnostics { get; set; }
 	public IReadOnlyList<BpmnDefinition> Definitions { get; set; } = new List<BpmnDefinition>();
 	public string Id => ProcessId;

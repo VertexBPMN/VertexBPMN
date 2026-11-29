@@ -19,8 +19,8 @@
         if (!firstRender)
             return;
 
-        _module = await JSRuntime.InvokeAsync<IJSObjectReference>("import", "./js/bpmn-viewer.js");
-        _viewer = await _module.InvokeAsync<IJSObjectReference>("BpmnViewerInterop.createViewer", _canvasId, Xml);
+        _module = await JSRuntime.ImportModuleAsync("./js/bpmn-viewer.js");
+        _viewer = await _module.InvokeEditorAsync<IJSObjectReference>("BpmnViewerInterop.createViewer", _canvasId, Xml);
         _loadedXml = Xml;
         _initialized = true;
     }
@@ -29,7 +29,7 @@
     {
         if (_initialized && _module is not null && _viewer is not null && Xml != _loadedXml)
         {
-            await _module.InvokeVoidAsync("BpmnViewerInterop.loadXml", _viewer, Xml);
+            await _module.InvokeEditorAsync("BpmnViewerInterop.loadXml", _viewer, Xml);
             _loadedXml = Xml;
         }
     }
@@ -37,7 +37,7 @@
     public async Task RefreshViewportAsync()
     {
         if (_module is not null && _viewer is not null)
-            await _module.InvokeVoidAsync("BpmnViewerInterop.resize", _viewer);
+            await _module.InvokeEditorAsync("BpmnViewerInterop.resize", _viewer);
     }
 
     public async ValueTask DisposeAsync()

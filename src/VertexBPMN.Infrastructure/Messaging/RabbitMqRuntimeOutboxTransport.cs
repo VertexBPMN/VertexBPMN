@@ -35,7 +35,7 @@ public sealed class RabbitMqRuntimeOutboxTransport(RuntimeOutboxOptions options)
             processInstanceId = message.ProcessInstanceId,
             tenantId = message.TenantId,
             occurredAt = message.OccurredAt,
-            payload = JsonDocument.Parse(message.Payload).RootElement
+            payload = JsonElement.Parse(message.Payload)
         });
         var properties = new BasicProperties
         {

@@ -3,7 +3,11 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
+using Moq;
+using VertexBPMN.Api.Debug;
 using VertexBPMN.Domain.Entities;
+using VertexBPMN.Domain.Interfaces;
 using VertexBPMN.Infrastructure.Persistence;
 using VertexBPMN.Tests.Infrastructure;
 
@@ -12,6 +16,83 @@ namespace VertexBPMN.Tests.Integration.Api;
 public sealed class PersistentVisualDebugStepApiTests(CustomWebApplicationFactory factory) : IClassFixture<CustomWebApplicationFactory>
 {
 	private readonly CustomWebApplicationFactory _factory = factory;
+
+	[Fact]
+	public async Task CanceledOwnerAndWaiterPreserveTheGateForQueuedAndNewSteps()
+	{
+		var instanceId = await SeedProcessAsync();
+		var independentId = await SeedProcessAsync();
+		using var deadline = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+		deadline.CancelAfter(TimeSpan.FromSeconds(30));
+		using var ownerCancellation = CancellationTokenSource.CreateLinkedTokenSource(deadline.Token);
+		using var waiterCancellation = CancellationTokenSource.CreateLinkedTokenSource(deadline.Token);
+		await using var firstScope = _factory.Services.CreateAsyncScope();
+		await using var secondScope = _factory.Services.CreateAsyncScope();
+		await using var callerScope = _factory.Services.CreateAsyncScope();
+		var caller = callerScope.ServiceProvider.GetRequiredService<IVisualDebugStepService>();
+		var firstEntered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+		var secondEntered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+		var resume = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+		var first = CreatePausedService(firstScope, firstEntered, resume.Task).StepAsync(instanceId, ownerCancellation.Token);
+		try
+		{
+			await firstEntered.Task.WaitAsync(deadline.Token);
+			var second = CreatePausedService(secondScope, secondEntered, resume.Task).StepAsync(instanceId, deadline.Token);
+			var canceled = caller.StepAsync(instanceId, waiterCancellation.Token);
+			await waiterCancellation.CancelAsync();
+			await Assert.ThrowsAnyAsync<OperationCanceledException>(() => canceled);
+			Assert.False(secondEntered.Task.IsCompleted);
+			Assert.True(PersistentVisualDebugStepService.HasInstanceLock(instanceId));
+
+			var independent = await caller.StepAsync(independentId, deadline.Token);
+			Assert.Equal("approvalTask", independent.EndActivityId);
+			Assert.False(PersistentVisualDebugStepService.HasInstanceLock(independentId));
+			await ownerCancellation.CancelAsync();
+			await Assert.ThrowsAnyAsync<OperationCanceledException>(() => first);
+			await secondEntered.Task.WaitAsync(deadline.Token);
+			Assert.True(PersistentVisualDebugStepService.HasInstanceLock(instanceId));
+
+			var last = caller.StepAsync(instanceId, deadline.Token);
+			Assert.False(last.IsCompleted);
+			resume.SetResult();
+			Assert.Equal("approvalTask", (await second).EndActivityId);
+			Assert.True((await last).ProcessCompleted);
+			Assert.False(PersistentVisualDebugStepService.HasInstanceLock(instanceId));
+		}
+		finally
+		{
+			resume.TrySetResult();
+		}
+	}
+
+	[Fact]
+	public async Task MissingInstancesDoNotRetainLocksAfterManyDifferentSteps()
+	{
+		await _factory.InitializeAsync();
+		await using var scope = _factory.Services.CreateAsyncScope();
+		var service = scope.ServiceProvider.GetRequiredService<IVisualDebugStepService>();
+		var inspected = Enumerable.Range(0, 2048).Select(_ => Guid.NewGuid()).ToArray();
+		foreach (var id in inspected)
+		{
+			await Assert.ThrowsAsync<KeyNotFoundException>(() => service.StepAsync(id, TestContext.Current.CancellationToken));
+		}
+		Assert.DoesNotContain(inspected, PersistentVisualDebugStepService.HasInstanceLock);
+	}
+
+	private static PersistentVisualDebugStepService CreatePausedService(AsyncServiceScope scope, TaskCompletionSource entered, Task resume)
+	{
+		var parser = scope.ServiceProvider.GetRequiredService<IBpmnParser>();
+		var paused = new Mock<IBpmnParser>();
+		paused.Setup(p => p.ParseAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
+			.Returns<string, CancellationToken>(async (xml, token) =>
+			{
+				entered.SetResult();
+				await resume.WaitAsync(token);
+				return await parser.ParseAsync(xml, token);
+			});
+		return new PersistentVisualDebugStepService(scope.ServiceProvider.GetRequiredService<BpmnDbContext>(), paused.Object,
+			NullLogger<PersistentVisualDebugStepService>.Instance);
+	}
 
 	[Fact]
 	public async Task StepOperationPersistsTokenAndInstanceStateAcrossRequests()

@@ -436,7 +436,7 @@ internal sealed class ContractReviewExternalTaskHandler(IAgentRuntime runtime, I
 			for (var index = 0; index < lines.Length; index++)
 			{
 				var heading = lines[index].TrimStart();
-				var startsHeading = heading.StartsWith('#') && heading.SkipWhile(character => character == '#').FirstOrDefault() == ' ';
+				var startsHeading = heading.StartsWith('#', StringComparison.Ordinal) && heading.SkipWhile(character => character == '#').FirstOrDefault() == ' ';
 				if ((startsHeading && index > start) || (characters > 0 && characters + lines[index].Length + 1 > settings.MaximumSectionCharacters))
 				{
 					ranges.Add((start, index - 1, title));

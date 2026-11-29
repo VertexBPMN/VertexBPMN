@@ -142,7 +142,7 @@ public sealed partial class LocalStudioInfrastructureTests
 			TestContext.Current.CancellationToken);
 		var body = await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
 		Assert.True(response.IsSuccessStatusCode, body);
-		return JsonDocument.Parse(body).RootElement.Clone();
+		return JsonElement.Parse(body);
 	}
 
 	/// <summary>Broadcasts a signal via the real API (POST api/vertex/signal).</summary>

@@ -654,7 +654,7 @@ public sealed class ExternalTaskLeaseService(
     {
         try
         {
-            var inputs = JsonSerializer.Deserialize<Dictionary<string, object>>(job.InputSnapshot) ?? [];
+            var inputs = JsonSerializer.Deserialize<Dictionary<string, object>>(job.InputSnapshot) ?? [with(StringComparer.Ordinal)];
             var seconds = checked((int)((job.Deadline - job.CreatedAt) / 1000));
             var current = await contracts.ResolveAsync(job.TenantId,
                 new ExternalTaskDefinition(job.Topic, job.AgentProfileRef, job.MaxAttempts - 1, seconds), inputs, cancellationToken);
@@ -713,7 +713,7 @@ public sealed class ExternalTaskLeaseService(
 
     private static ExternalTaskLease ToLease(ExternalTaskJob job, Guid leaseId, long generation, long expires, int attempt)
         => new(job.Id, job.ActivityExecutionId, job.Topic, job.ContractVersion, job.AgentProfileVersion,
-            JsonDocument.Parse(job.InputSnapshot).RootElement.Clone(), job.SchemaSnapshot,
+            JsonElement.Parse(job.InputSnapshot), job.SchemaSnapshot,
             leaseId, generation, expires, job.Deadline, attempt, job.MaxAttempts,
             job.ApplicationReleaseId, job.DefinitionVersion);
 

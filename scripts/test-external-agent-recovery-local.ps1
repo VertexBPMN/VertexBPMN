@@ -105,7 +105,7 @@ try {
     $env:VERTEXBPMN_TEST_WORKER_CLIENT_SECRET = $env:VERTEXBPMN_KEYCLOAK_WORKER_CLIENT_SECRET
     $env:VERTEXBPMN_TEST_OLLAMA_MODEL = $Model
     $env:VERTEXBPMN_TEST_OLLAMA_ENDPOINT = $OllamaEndpoint
-    & dotnet (Join-Path $root "tests/VertexBPMN.Tests/bin/Release/net10.0/VertexBPMN.Tests.dll") `
+    & dotnet (Join-Path $root "tests/VertexBPMN.Tests/bin/Release/net11.0/VertexBPMN.Tests.dll") `
         -class "*ExternalAgentProcessRecoveryAcceptanceTests" -parallelMode none
     if ($LASTEXITCODE -ne 0) { throw "External-agent process recovery acceptance failed." }
 }

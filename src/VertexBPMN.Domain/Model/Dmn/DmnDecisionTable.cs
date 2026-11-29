@@ -347,13 +347,13 @@ public class DmnDecisionTable
 		}
 
 		expression = expression.Trim();
-		if (expression.StartsWith("not(", StringComparison.OrdinalIgnoreCase) && expression.EndsWith(')'))
+		if (expression.StartsWith("not(", StringComparison.OrdinalIgnoreCase) && expression.EndsWith(')', StringComparison.Ordinal))
 		{
 			return !FeelMatches(expression[4..^1], value);
 		}
 
-		if ((expression.StartsWith('[') || expression.StartsWith('('))
-			&& (expression.EndsWith(']') || expression.EndsWith(')'))
+		if ((expression.StartsWith('[', StringComparison.Ordinal) || expression.StartsWith('(', StringComparison.Ordinal))
+			&& (expression.EndsWith(']', StringComparison.Ordinal) || expression.EndsWith(')', StringComparison.Ordinal))
 			&& expression.Contains("..", StringComparison.Ordinal))
 		{
 			var bounds = expression[1..^1].Split("..", 2, StringSplitOptions.TrimEntries);

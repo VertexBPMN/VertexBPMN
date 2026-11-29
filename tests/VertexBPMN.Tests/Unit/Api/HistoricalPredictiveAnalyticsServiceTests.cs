@@ -13,7 +13,7 @@ public sealed class HistoricalPredictiveAnalyticsServiceTests
 	[Fact(Timeout = 30_000)]
 	public async Task PredictDuration_UsesCompletedHistoricalInstancesForCurrentTenant()
 	{
-		await using var db = CreateContext();
+		await using var db = await CreateContextAsync();
 		db.Events.AddRange(
 			Event("tenant-a", "instance-1", "ProcessStarted", DateTimeOffset.Parse("2026-01-01T08:00:00Z", System.Globalization.CultureInfo.InvariantCulture),
 				"""{"processDefinitionKey":"invoice","variables":{"amount":100}}"""),
@@ -43,7 +43,7 @@ public sealed class HistoricalPredictiveAnalyticsServiceTests
 	[Fact(Timeout = 30_000)]
 	public async Task PredictDuration_TrainsRegressionForThreeSamples()
 	{
-		await using var db = CreateContext();
+		await using var db = await CreateContextAsync();
 		var started = DateTimeOffset.UtcNow.AddHours(-2);
 		for (var index = 1; index <= 3; index++)
 		{
@@ -70,15 +70,15 @@ public sealed class HistoricalPredictiveAnalyticsServiceTests
 	[Fact]
 	public async Task ExportTrainingData_IsTenantIsolatedAndContainsModelFeatures()
 	{
-		await using var db = CreateContext();
+		await using var db = await CreateContextAsync();
 		db.Events.AddRange(
 			Event("tenant-a", "instance-1", "ProcessStarted", DateTimeOffset.Parse("2026-01-01T08:00:00Z", System.Globalization.CultureInfo.InvariantCulture),
 				"""{"processDefinitionKey":"invoice","variables":{"amount":100}}"""),
 			Event("tenant-a", "instance-1", "ProcessEnded", DateTimeOffset.Parse("2026-01-01T08:10:00Z", System.Globalization.CultureInfo.InvariantCulture),
 				"""{"processDefinitionKey":"invoice"}"""),
-			Event("tenant-b", "instance-2", "ProcessStarted", DateTimeOffset.Parse("2026-01-01T08:00:00Z", System.Globalization.CultureInfo.InvariantCulture),
+			Event("TENANT-A", "instance-2", "ProcessStarted", DateTimeOffset.Parse("2026-01-01T08:00:00Z", System.Globalization.CultureInfo.InvariantCulture),
 				"""{"processDefinitionKey":"invoice"}"""),
-			Event("tenant-b", "instance-2", "ProcessEnded", DateTimeOffset.Parse("2026-01-01T08:20:00Z", System.Globalization.CultureInfo.InvariantCulture),
+			Event("TENANT-A", "instance-2", "ProcessEnded", DateTimeOffset.Parse("2026-01-01T08:20:00Z", System.Globalization.CultureInfo.InvariantCulture),
 				"""{"processDefinitionKey":"invoice"}"""));
 		await db.SaveChangesAsync(TestContext.Current.CancellationToken);
 
@@ -86,30 +86,60 @@ public sealed class HistoricalPredictiveAnalyticsServiceTests
 
 		Assert.Contains("tenantId,processDefinitionKey,processInstanceId", csv, StringComparison.Ordinal);
 		Assert.Contains("\"tenant-a\"", csv, StringComparison.Ordinal);
-		Assert.DoesNotContain("\"tenant-b\"", csv, StringComparison.Ordinal);
+		Assert.DoesNotContain("\"TENANT-A\"", csv, StringComparison.Ordinal);
 		Assert.Contains(",10,", csv, StringComparison.Ordinal);
 	}
 
 	[Fact]
 	public async Task RequestedTenantOutsideClaim_IsRejected()
 	{
-		await using var db = CreateContext();
+		await using var db = await CreateContextAsync();
 		var service = CreateService(db, "tenant-a");
 
 		await Assert.ThrowsAsync<UnauthorizedAccessException>(() =>
 			service.ExportTrainingDataAsync(tenantId: "tenant-b"));
 	}
 
+	[Fact]
+	public async Task MissingTenantClaim_IsRejectedBeforeReadingGlobalHistory()
+	{
+		await using var db = await CreateContextAsync();
+		var service = CreateService(db, null);
+		await Assert.ThrowsAsync<UnauthorizedAccessException>(() => service.ExportTrainingDataAsync());
+	}
+
+	[Fact(Timeout = 30_000)]
+	public async Task PredictCompletion_UsesChronologicalTenantEventsOnSqlite()
+	{
+		await using var db = await CreateContextAsync();
+		var instance = Guid.NewGuid();
+		var started = new DateTimeOffset(2026, 1, 1, 8, 0, 0, TimeSpan.FromHours(2));
+		const string Payload = """{"processDefinitionKey":"invoice"}""";
+		db.Events.AddRange(
+			Event("tenant-a", instance.ToString(), "ProcessStarted", started.AddMinutes(5).ToUniversalTime(), Payload),
+			Event("tenant-a", instance.ToString(), "ProcessEnded", started.AddMinutes(10), Payload),
+			Event("tenant-a", instance.ToString(), "ProcessStarted", started, Payload),
+			Event("tenant-a", "other", "ProcessStarted", started, Payload),
+			Event("tenant-a", "other", "ProcessEnded", started.AddMinutes(30), Payload),
+			Event("TENANT-A", instance.ToString(), "ProcessStarted", started.AddDays(-1), Payload));
+		await db.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+		var prediction = await CreateService(db, "tenant-a").PredictProcessCompletionAsync(instance);
+
+		Assert.Equal(1f, prediction.CompletionProbability);
+		Assert.Equal(started.AddMinutes(20).UtcDateTime, prediction.EstimatedCompletionTime);
+	}
+
 	private static HistoricalPredictiveAnalyticsService CreateService(
 		ProcessMiningEventDbContext db,
-		string tenantId)
+		string? tenantId)
 	{
 		var httpContextAccessor = new HttpContextAccessor
 		{
 			HttpContext = new DefaultHttpContext
 			{
 				User = new ClaimsPrincipal(new ClaimsIdentity(
-					[new Claim("tenant_id", tenantId)],
+					tenantId is null ? [] : [new Claim("tenant_id", tenantId)],
 					"Test"))
 			}
 		};
@@ -135,11 +165,32 @@ public sealed class HistoricalPredictiveAnalyticsServiceTests
 			PayloadJson = payload
 		};
 
-	private static ProcessMiningEventDbContext CreateContext()
+	private static async Task<ProcessMiningEventDbContext> CreateContextAsync()
 	{
 		var options = new DbContextOptionsBuilder<ProcessMiningEventDbContext>()
-			.UseInMemoryDatabase($"ml-tests-{Guid.NewGuid():N}")
+			.UseSqlite("Data Source=:memory:")
 			.Options;
-		return new ProcessMiningEventDbContext(options);
+		var db = new CaseInsensitiveMiningContext(options);
+		try
+		{
+			await db.Database.OpenConnectionAsync(TestContext.Current.CancellationToken);
+			await db.Database.EnsureCreatedAsync(TestContext.Current.CancellationToken);
+			return db;
+		}
+		catch
+		{
+			await db.DisposeAsync();
+			throw;
+		}
+	}
+
+	private sealed class CaseInsensitiveMiningContext(DbContextOptions<ProcessMiningEventDbContext> options)
+		: ProcessMiningEventDbContext(options)
+	{
+		protected override void OnModelCreating(ModelBuilder modelBuilder)
+		{
+			base.OnModelCreating(modelBuilder);
+			modelBuilder.Entity<ProcessMiningEvent>().Property(evt => evt.TenantId).UseCollation("NOCASE");
+		}
 	}
 }

@@ -24,8 +24,8 @@
         if (!firstRender)
             return;
 
-        _module = await JSRuntime.InvokeAsync<IJSObjectReference>("import", "./js/bpmn-viewer.js");
-        _viewer = await _module.InvokeAsync<IJSObjectReference>("BpmnViewerInterop.createViewer", _viewerContainerId, BpmnXml);
+        _module = await JSRuntime.ImportModuleAsync("./js/bpmn-viewer.js");
+        _viewer = await _module.InvokeEditorAsync<IJSObjectReference>("BpmnViewerInterop.createViewer", _viewerContainerId, BpmnXml);
         _loadedXml = BpmnXml;
         _initialized = true;
         await ApplyRuntimeStateAsync();
@@ -38,7 +38,7 @@
 
         if (BpmnXml != _loadedXml)
         {
-            await _module.InvokeVoidAsync("BpmnViewerInterop.loadXml", _viewer, BpmnXml);
+            await _module.InvokeEditorAsync("BpmnViewerInterop.loadXml", _viewer, BpmnXml);
             _loadedXml = BpmnXml;
         }
 
@@ -63,7 +63,7 @@
         if (fingerprint == _runtimeStateFingerprint)
             return;
 
-        await _module.InvokeVoidAsync("BpmnViewerInterop.setRuntimeState", _viewer, state);
+        await _module.InvokeEditorAsync("BpmnViewerInterop.setRuntimeState", _viewer, state);
         _runtimeStateFingerprint = fingerprint;
     }
 

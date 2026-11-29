@@ -35,8 +35,8 @@ internal sealed class StudioUseCaseTraceability
 		var hashes = new Dictionary<string, string?>(StringComparer.Ordinal)
 		{
 			["tests"] = HashFile(typeof(StudioUseCaseTraceability).Assembly.Location),
-			["studio"] = HashFile(Path.Combine(repositoryRoot, "src/VertexBPMN.Studio/bin", configuration, "net10.0/VertexBPMN.Studio.dll")),
-			["api"] = HashFile(Path.Combine(repositoryRoot, "src/VertexBPMN.Api/bin", configuration, "net10.0/VertexBPMN.Api.dll"))
+			["studio"] = HashFile(Path.Combine(repositoryRoot, "src/VertexBPMN.Studio/bin", configuration, "net11.0/VertexBPMN.Studio.dll")),
+			["api"] = HashFile(Path.Combine(repositoryRoot, "src/VertexBPMN.Api/bin", configuration, "net11.0/VertexBPMN.Api.dll"))
 		};
 		return new(lines, ReadGit(repositoryRoot, "rev-parse", "HEAD"),
 			!string.IsNullOrWhiteSpace(ReadGit(repositoryRoot, "status", "--porcelain")), hashes, HashFile(catalog)!);

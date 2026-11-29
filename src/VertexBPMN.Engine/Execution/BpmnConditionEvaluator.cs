@@ -27,7 +27,7 @@ internal static class BpmnConditionEvaluator
 		var expression = rawExpression.Trim();
 		if ((expression.StartsWith("${", StringComparison.Ordinal)
 			 || expression.StartsWith("#{", StringComparison.Ordinal))
-			&& expression.EndsWith('}'))
+			&& expression.EndsWith('}', StringComparison.Ordinal))
 		{
 			expression = expression[2..^1].Trim();
 		}
@@ -58,7 +58,7 @@ internal static class BpmnConditionEvaluator
 
 	private static bool EvaluateFeelCondition(string rawExpression, string expression, Dictionary<string, object> context)
 	{
-		if (expression.StartsWith('=') && !expression.StartsWith("==", StringComparison.Ordinal))
+		if (expression.StartsWith('=', StringComparison.Ordinal) && !expression.StartsWith("==", StringComparison.Ordinal))
 		{
 			expression = expression[1..].Trim();
 		}
@@ -139,7 +139,7 @@ internal static class BpmnConditionEvaluator
 	}
 
 	private static bool IsFeel(string? expressionLanguage, string expression) =>
-		expression.StartsWith('=')
+		expression.StartsWith('=', StringComparison.Ordinal)
 		|| expressionLanguage?.Contains("FEEL", StringComparison.OrdinalIgnoreCase) == true
 		|| (string.IsNullOrWhiteSpace(expressionLanguage)
 			&& Regex.IsMatch(

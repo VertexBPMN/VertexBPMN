@@ -5,6 +5,7 @@ using VertexBPMN.Infrastructure.Operational;
 
 namespace VertexBPMN.Tests.Integration.Api;
 
+[Collection(Lc09ContractHost.CollectionName)]
 public sealed class Lc09EventSubscriptionReplicaTests
 {
     [Fact]
@@ -26,7 +27,7 @@ public sealed class Lc09EventSubscriptionReplicaTests
         await using var first = await Lc09ContractHost.StartAsync(tenant);
         await using var second = await Lc09ContractHost.StartAsync(tenant);
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
-        await db.Database.ExecuteSqlInterpolatedAsync(
+        await db.Database.ExecuteSqlAsync(
             $"SELECT 1 FROM \"EventStreamSubscriptions\" WHERE \"Id\" = {sub.Id} FOR UPDATE", ct);
         var one = first.Services.GetRequiredService<RuntimeEventSubscriptionProjectionService>().RunOnceAsync(ct);
         var two = second.Services.GetRequiredService<RuntimeEventSubscriptionProjectionService>().RunOnceAsync(ct);

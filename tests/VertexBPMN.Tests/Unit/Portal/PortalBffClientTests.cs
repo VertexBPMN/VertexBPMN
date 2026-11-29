@@ -1,5 +1,6 @@
 using System.Net;
 using System.Text;
+using System.Text.Json;
 using VertexBPMN.Portal.Client.Bff;
 
 namespace VertexBPMN.Tests.Unit.Portal;
@@ -41,12 +42,22 @@ public sealed class PortalBffClientTests
 
         var bff = NewClient(http, token: "t", idemFactory: () => Guid.NewGuid().ToString("N"));
 
-        await bff.StartAsync("app-1", null, ct);
-        await bff.CompleteAsync("app-1", Guid.NewGuid(), null, ct);
-        await bff.ClaimTaskAsync(Guid.NewGuid(), ct);   // inbox claim
-        await bff.CompleteTaskAsync(Guid.NewGuid(), null, ct); // inbox complete
+        var variables = new Dictionary<string, object?>(StringComparer.Ordinal) { ["approved"] = true };
+        await bff.StartAsync("app-1", variables, ct);
+        await bff.CompleteAsync("app-1", Guid.NewGuid(), variables, ct);
+        var inboxTask = Guid.NewGuid();
+        await bff.ClaimTaskAsync(inboxTask, ct);
+        await bff.CompleteTaskAsync(inboxTask, variables, ct);
 
         Assert.Equal(4, handler.Requests.Count);
+        Assert.Equal($"/api/bff/tasks/inbox/{inboxTask}/claim", handler.Requests[2].RequestUri!.AbsolutePath);
+        Assert.Equal($"/api/bff/tasks/inbox/{inboxTask}/complete", handler.Requests[3].RequestUri!.AbsolutePath);
+        Assert.Null(handler.Bodies[2]);
+        foreach (var index in new[] { 0, 1, 3 })
+        {
+            using var body = JsonDocument.Parse(handler.Bodies[index]!);
+            Assert.True(body.RootElement.GetProperty("variables").GetProperty("approved").GetBoolean());
+        }
         Assert.All(handler.Requests, r =>
         {
             Assert.Equal(HttpMethod.Post, r.Method);
@@ -153,6 +164,7 @@ public sealed class PortalBffClientTests
 
         var result = await bff.GetInboxAsync(1, 20, ct);
 
+        Assert.Equal("/api/bff/tasks/inbox?page=1&pageSize=20", Assert.Single(handler.Requests).RequestUri!.PathAndQuery);
         Assert.True(result.IsSuccess);
         var item = Assert.Single(result.Value!.Items);
         Assert.Equal("Review invoice", item.Name, StringComparer.Ordinal);
@@ -171,11 +183,13 @@ public sealed class PortalBffClientTests
     private sealed class StubHandler(Func<HttpRequestMessage, HttpResponseMessage> responder) : HttpMessageHandler
     {
         public List<HttpRequestMessage> Requests { get; } = new();
+        public List<string?> Bodies { get; } = new();
 
-        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
             Requests.Add(request);
-            return Task.FromResult(responder(request));
+            Bodies.Add(request.Content is null ? null : await request.Content.ReadAsStringAsync(cancellationToken));
+            return responder(request);
         }
     }
 

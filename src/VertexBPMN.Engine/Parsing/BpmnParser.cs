@@ -207,7 +207,7 @@ public partial class BpmnParser : IBpmnParser
 		var process = allProcesses.FirstOrDefault();
 		if (process == null)
 		{
-			return Task.FromResult(CreateEmptyProcessModel(xml, strict, capture.RawDefinitionsAttr, capture.RawProcessAttr, diagnostics));
+			return Task.FromResult(CreateEmptyProcessModel(xml, root, strict, capture.RawDefinitionsAttr, capture.RawProcessAttr, diagnostics));
 		}
 
 		return Task.FromResult(ParseProcessDocument(xml, activity, doc, process, allProcesses, strict, capture, diagnostics, cancellationToken));
@@ -250,7 +250,11 @@ public partial class BpmnParser : IBpmnParser
 
 		var globalKinds = BuildGlobalElementKinds(state, capture);
 		var model = CreateCompletedBpmnModel(xml, pid, pname, state, capture, globals, shapes, edges,
-			participants, lanes, messageFlows, globalKinds);
+			participants, lanes, messageFlows, globalKinds) with
+		{
+			TargetNamespace = root.Attribute("targetNamespace")?.Value,
+			CallableElements = ReadCallableElements(root)
+		};
 		var structuredDiagnostics = ValidateCompletedModel(model, state, pid);
 		model.ValidationDiagnostics = structuredDiagnostics;
 
@@ -449,7 +453,32 @@ public partial class BpmnParser : IBpmnParser
 		return vendorNormalized;
 	}
 
-	private BpmnModel CreateEmptyProcessModel(string xml, bool strict,
+	private List<BpmnCallableElement> ReadCallableElements(XElement definitions)
+	{
+		return definitions.Elements()
+			.Where(e => e.Name.Namespace == definitions.Name.Namespace
+				&& BpmnCallableDocument.IsCallableType(e.Name.LocalName) && e.Attribute("id") != null)
+			.Select(ReadCallableElement)
+			.ToList();
+	}
+
+	internal BpmnCallableElement ReadCallableElement(XElement element)
+	{
+		var id = element.Attribute("id")!.Value;
+		var name = element.Attribute("name")?.Value;
+		var type = element.Name.LocalName;
+		if (type == "process")
+		{
+			return new BpmnCallableElement(id, type, name);
+		}
+		var ns = element.Name.Namespace;
+		var attributes = BuildTaskAttributes(element, ns, ExtractExtensions(element, ns, false, null));
+		var task = new BpmnTask(id, type == "globalUserTask" ? "userTask" : "task",
+			Attributes: attributes, Implementation: element.Attribute("implementation")?.Value) { Name = name ?? string.Empty };
+		return new BpmnCallableElement(id, type, name, task);
+	}
+
+	private BpmnModel CreateEmptyProcessModel(string xml, XElement root, bool strict,
 		Dictionary<string, string>? rawDefinitionsAttr, Dictionary<string, string>? rawProcessAttr,
 		List<string> diagnostics)
 	{
@@ -482,7 +511,9 @@ public partial class BpmnParser : IBpmnParser
 			RawMetadata: rawMeta0
 		)
 		{
-			Runtime = null
+			Runtime = null,
+			TargetNamespace = root.Attribute("targetNamespace")?.Value,
+			CallableElements = ReadCallableElements(root)
 		};
 		IReadOnlyList<ValidationDiagnostic>? structured = null;
 		if (strict && _options.EnableAdvancedValidation)

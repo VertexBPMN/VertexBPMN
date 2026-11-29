@@ -213,7 +213,7 @@ public sealed class EngineRuntime
 		if (expr.Contains("${", StringComparison.Ordinal) && expr.Contains('}', StringComparison.Ordinal))
 		{
 			var start = expr.IndexOf("${", StringComparison.Ordinal);
-			var end = expr.IndexOf('}', start + 2);
+			var end = expr.IndexOf('}', start + 2, StringComparison.Ordinal);
 			if (start >= 0 && end > start)
 			{
 				var varName = expr.Substring(start + 2, end - start - 2).Trim();

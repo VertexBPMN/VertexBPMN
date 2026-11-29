@@ -6,6 +6,14 @@ and this project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.
 
 ## [Unreleased]
 
+## [2.0.0] - 2026-11-29
+
+### Changed
+- Die CLI setzt .NET 11 voraus. Das SDK enthält Bibliotheken für .NET 10 und .NET 11.
+
+### Fixed
+- Das SDK liefert beim Starten, Lesen und Auflisten einer Prozessinstanz den Modellschlüssel, den Zustand und die Variablen der Runtime.
+
 ## [1.1.0] - 2026-10-13
 
 ### Added

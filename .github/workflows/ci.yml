@@ -72,8 +72,14 @@ jobs:
         shell: bash
         run: |
           version="${GITHUB_REF_NAME#v}"
-          dotnet pack src/VertexBPMN.Sdk/VertexBPMN.Sdk.csproj --configuration Release --no-build --no-restore -p:PackageVersion="$version" --output artifacts/nuget
-          dotnet pack src/VertexBPMN.Cli/VertexBPMN.Cli.csproj --configuration Release --no-build --no-restore -p:PackageVersion="$version" --output artifacts/nuget
+          for project in src/VertexBPMN.Sdk/VertexBPMN.Sdk.csproj src/VertexBPMN.Cli/VertexBPMN.Cli.csproj; do
+            build_version=$(dotnet msbuild "$project" -nologo -p:Configuration=Release -getProperty:Version)
+            if [[ "$build_version" != "$version" ]]; then
+              echo "::error::$project has build version $build_version, tag requires $version"
+              exit 1
+            fi
+            dotnet pack "$project" --configuration Release --no-build --no-restore -p:PackageVersion="$version" --output artifacts/nuget
+          done
 
       - name: Upload release packages
         if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')

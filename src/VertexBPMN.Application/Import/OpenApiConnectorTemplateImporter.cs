@@ -16,7 +16,7 @@ public sealed class OpenApiConnectorTemplateImporter : IOpenApiConnectorTemplate
 	public OpenApiImportResult Import(string openApiJsonOrYaml, string tenantId)
 	{
 		var trimmed = openApiJsonOrYaml.Trim();
-		if (!trimmed.StartsWith('{'))
+		if (!trimmed.StartsWith('{', StringComparison.Ordinal))
 		{
 			throw new ArgumentException("Nur JSON-OpenAPI-Specs werden unterstützt; YAML-Support ist ein separates Ticket.");
 		}

@@ -35,7 +35,7 @@ public sealed class ReferenceAppBffTests : IClassFixture<PortalWebApplicationFac
         var response = await client.GetAsync($"/api/bff/applications/{AppId}/released", ct);
 
         response.EnsureSuccessStatusCode();
-        var root = JsonDocument.Parse(await response.Content.ReadAsStringAsync(ct)).RootElement;
+        var root = JsonElement.Parse(await response.Content.ReadAsStringAsync(ct));
         Assert.Equal(AppId, root.GetProperty("applicationId").GetString(), StringComparer.Ordinal);
         Assert.Equal(1, root.GetProperty("version").GetInt32());
         Assert.Equal(3, root.GetProperty("pageCount").GetInt32());

@@ -112,18 +112,29 @@ if (!string.IsNullOrWhiteSpace(oidcAuthority))
             options.Scope.Add("tenant_id");
         });
 }
+else
+{
+    // The public shell can boot without an identity provider. Protected BFF calls
+    // still need an HTTP challenge, and no previous login may authenticate here.
+    builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme)
+        .AddCookie(options => options.Events.OnValidatePrincipal = context =>
+        {
+            context.RejectPrincipal();
+            return Task.CompletedTask;
+        });
+}
 
 builder.Services.AddAuthorization();
 
 var app = builder.Build();
 
 app.UseHttpsRedirection();
-app.UseStaticFiles();
 app.UseAuthentication();
 app.UseAuthorization();
 app.UseAntiforgery();
 
 app.MapControllers();
+app.MapStaticAssets();
 
 // Blazor-WebAssembly-Client (Portal.Client) als Fallback ausliefern.
 app.MapFallbackToFile("index.html");

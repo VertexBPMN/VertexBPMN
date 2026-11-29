@@ -9,6 +9,7 @@ public interface IProcessInstanceStore
     Task SaveBpmnModelAsync(string processId, string bpmnXml);
     Task<string> GetBpmnModelAsync(string processId);
     Task<IEnumerable<string>> ListProcessesAsync();
+    Task StartProcessInstanceAsync(ProcessInstance instance, string deploymentKey, string? deployedXml, CancellationToken cancellationToken = default);
     Task SaveInstanceAsync(ProcessInstance instance);
     Task<ProcessInstance> GetInstanceAsync(string instanceId);
 
@@ -16,6 +17,7 @@ public interface IProcessInstanceStore
     Task SaveTokenAsync(ExecutionToken token);
     Task<ExecutionToken> GetTokenAsync(Guid tokenId);
     Task<List<ExecutionToken>> GetPendingTokensAsync();
+    Task<IReadOnlyList<ExecutionToken>> GetTokensForInstanceAsync(Guid processInstanceId, CancellationToken cancellationToken = default);
     Task SaveWorkerAsync(WorkerNode worker);
     Task<WorkerNode?> GetWorkerAsync(string workerId);
     Task<List<WorkerNode>> GetActiveWorkersAsync();

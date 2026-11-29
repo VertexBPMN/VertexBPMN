@@ -144,7 +144,7 @@ else if (_result is not null)
     }
 
     private async Task<bool> ConfirmAsync(string message) =>
-        await JSRuntime.InvokeAsync<bool>("confirm", message);
+        await JSRuntime.ConfirmBrowserActionAsync(message);
 
     private async Task RunOperationAsync(Func<Task<JsonElement>> operation, string errorPrefix)
     {

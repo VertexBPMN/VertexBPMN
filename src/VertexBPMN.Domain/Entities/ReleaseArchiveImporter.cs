@@ -92,7 +92,7 @@ public static class ReleaseArchiveImporter
             return new ValidationResult(0, 0, hasManifest, "Release archive contains a symlink entry.");
         }
 
-        if (string.IsNullOrWhiteSpace(name) || name.EndsWith('/'))
+        if (string.IsNullOrWhiteSpace(name) || name.EndsWith('/', StringComparison.Ordinal))
         { return null; }
 
         var lower = normalized.ToLowerInvariant();

@@ -146,17 +146,17 @@ public partial class BpmnSerializer
 
 	private static string ParseLocalName(string qname)
 	{
-		var index = qname.LastIndexOf(':');
+		var index = qname.LastIndexOf(':', StringComparison.Ordinal);
 		if (index >= 0)
 		{
 			return qname[(index + 1)..];
 		}
 
-		return qname.StartsWith('{') ? qname[(qname.IndexOf('}', StringComparison.Ordinal) + 1)..] : qname;
+		return qname.StartsWith('{', StringComparison.Ordinal) ? qname[(qname.IndexOf('}', StringComparison.Ordinal) + 1)..] : qname;
 	}
 	private static string? ParseNamespace(string qname)
 	{
-		if (!qname.StartsWith('{'))
+		if (!qname.StartsWith('{', StringComparison.Ordinal))
 		{
 			return null;
 		}
@@ -175,7 +175,7 @@ public partial class BpmnSerializer
 
 		string elementQName;
 		var closeBrace = key.IndexOf('}', StringComparison.Ordinal);
-		var dot = key.IndexOf('.', closeBrace >= 0 ? closeBrace + 1 : 0);
+		var dot = key.IndexOf('.', closeBrace >= 0 ? closeBrace + 1 : 0, StringComparison.Ordinal);
 		if (dot > 0)
 		{
 			elementQName = key[..dot];
@@ -196,7 +196,7 @@ public partial class BpmnSerializer
 
 		if (closeBrace > 0)
 		{
-			var separator = key.IndexOf(':', closeBrace + 1);
+			var separator = key.IndexOf(':', closeBrace + 1, StringComparison.Ordinal);
 			if (separator <= closeBrace + 1)
 			{
 				return false;
@@ -224,7 +224,7 @@ public partial class BpmnSerializer
 	private static bool TryParseQualifiedName(string qname, out string nsUri, out string localName)
 	{
 		nsUri = localName = string.Empty;
-		if (qname.StartsWith('{'))
+		if (qname.StartsWith('{', StringComparison.Ordinal))
 		{
 			var close = qname.IndexOf('}', StringComparison.Ordinal);
 			if (close <= 1)
@@ -334,7 +334,7 @@ public partial class BpmnSerializer
 
 	private static string? ParseElementNamespace(string key)
 	{
-		if (key.StartsWith('{'))
+		if (key.StartsWith('{', StringComparison.Ordinal))
 		{
 			var brace = key.IndexOf('}', StringComparison.Ordinal);
 			if (brace > 1)

@@ -1,5 +1,5 @@
 @page "/history"
-@implements IDisposable
+@inherits SubscribedStudioComponent
 @inject IHistoryService HistoryService
 @inject StudioTenantContext TenantContext
 
@@ -95,7 +95,7 @@ else
         }
     }
 
-    public void Dispose() => TenantContext.Changed -= OnTenantChanged;
+    protected override void ReleaseSubscriptions() => TenantContext.Changed -= OnTenantChanged;
 
     private static string FormatEventType(string? eventType) =>
         string.IsNullOrWhiteSpace(eventType)

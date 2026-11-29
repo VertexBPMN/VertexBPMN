@@ -23,7 +23,7 @@ try {
     New-Item -ItemType Directory -Path $ResultsDirectory -Force | Out-Null
     $env:VERTEXBPMN_TEST_CONTRACT_BENCHMARK_RESULTS = $ResultsDirectory
     $report = Join-Path $ResultsDirectory 'results.xml'
-    dotnet tests/VertexBPMN.Tests/bin/Release/net10.0/VertexBPMN.Tests.dll `
+    dotnet tests/VertexBPMN.Tests/bin/Release/net11.0/VertexBPMN.Tests.dll `
         -class '*ContractReviewBenchmarkTests' -parallelMode none -result-xml $report
     if ($LASTEXITCODE -ne 0) { throw "Contract review benchmark failed: $LASTEXITCODE. Report: $report" }
     if (-not (Test-Path -LiteralPath $report)) { throw "Benchmark produced no xUnit report: $report" }

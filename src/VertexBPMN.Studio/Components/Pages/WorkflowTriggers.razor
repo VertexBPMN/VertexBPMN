@@ -1,5 +1,5 @@
 @page "/triggers"
-@implements IDisposable
+@inherits SubscribedStudioComponent
 @inject IWorkflowTriggerService TriggerService
 @inject StudioTenantContext TenantContext
 @inject NavigationManager Navigation
@@ -199,5 +199,5 @@ else
         return $"curl -X {trigger.Method ?? "POST"} '{BuildWebhookUrl(trigger)}' {auth} -H 'Content-Type: application/json' -d '{{}}'";
     }
 
-    public void Dispose() => TenantContext.Changed -= OnTenantChanged;
+    protected override void ReleaseSubscriptions() => TenantContext.Changed -= OnTenantChanged;
 }

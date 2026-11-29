@@ -285,6 +285,9 @@ public partial class BpmnParser
 
 		var task = new BpmnTask(id, local, currentSub, taskAttributes, implementation)
 		{
+			CalledElementNamespace = local == "callActivity"
+				? BpmnCallableDocument.GetPrefixNamespace(el.Attribute("calledElement")?.Value, prefix => el.GetNamespaceOfPrefix(prefix)?.NamespaceName)
+				: null,
 			Loop = ParseLoopLocal(el, state.Ns, state.PendingMiConflicts).loop,
 			Name = el.Attribute("name")?.Value ?? string.Empty,
 			ProcessId = state.CurrentProcessId

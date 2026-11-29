@@ -72,14 +72,14 @@ public sealed class LegacyTaskFormHashMigrationTests
     private static async Task SeedLegacyTasksAsync(BpmnDbContext db)
     {
         await db.Database.ExecuteSqlRawAsync("INSERT INTO EngineDeployments (Id,Name,CreatedAt) VALUES ('11111111-1111-1111-1111-111111111111','legacy-hash', '2026-01-01'); INSERT INTO ProcessDefinitions (Id,BpmnXml,CreatedAt,DeploymentId,Key,Name,Version) VALUES ('22222222-2222-2222-2222-222222222222','<definitions/>','2026-01-01','11111111-1111-1111-1111-111111111111','legacy-hash','Legacy',1); INSERT INTO ProcessInstances (Id,ActiveTasks,ActiveTokens,CreatedAt,InstanceId,LastModified,ProcessDefinitionId,ProcessId,StartedAt,State,Status,Variables) VALUES ('33333333-3333-3333-3333-333333333333','[]','[]','2026-01-01','legacy-hash','2026-01-01','22222222-2222-2222-2222-222222222222','legacy-hash','2026-01-01','Running',0,'{{}}')", TestContext.Current.CancellationToken);
-        await db.Database.ExecuteSqlInterpolatedAsync($"INSERT INTO FormDefinitions (Id,TenantId,Key,Name,Schema,Version,CreatedAt,LastModified) VALUES ('legacy-hash-form','tenant-a','approval','Approval',{CurrentSchema},7,'2026-01-01','2026-01-02')", TestContext.Current.CancellationToken);
+        await db.Database.ExecuteSqlAsync($"INSERT INTO FormDefinitions (Id,TenantId,Key,Name,Schema,Version,CreatedAt,LastModified) VALUES ('legacy-hash-form','tenant-a','approval','Approval',{CurrentSchema},7,'2026-01-01','2026-01-02')", TestContext.Current.CancellationToken);
         await InsertTaskAsync(db, "approval", FrozenSchema);
         await InsertTaskAsync(db, "empty", string.Empty);
         await InsertTaskAsync(db, "no-schema", null);
     }
 
     private static Task<int> InsertTaskAsync(BpmnDbContext db, string formKey, string? schema)
-        => db.Database.ExecuteSqlInterpolatedAsync($"INSERT INTO Tasks (Id,ProcessInstanceId,Name,Type,TenantId,CreatedAt,LastModified,ModifiedBy,Status,CandidateUsers,CandidateRole,RequiredFields,LocalVariables,FormKey,FormSchema) VALUES ({Guid.NewGuid()},'33333333-3333-3333-3333-333333333333','legacy-hash-test','userTask','tenant-a','2026-01-01','2026-01-01','migration-test',0,'[]','','[]',{EmptyObject},{formKey},{schema})", TestContext.Current.CancellationToken);
+        => db.Database.ExecuteSqlAsync($"INSERT INTO Tasks (Id,ProcessInstanceId,Name,Type,TenantId,CreatedAt,LastModified,ModifiedBy,Status,CandidateUsers,CandidateRole,RequiredFields,LocalVariables,FormKey,FormSchema) VALUES ({Guid.NewGuid()},'33333333-3333-3333-3333-333333333333','legacy-hash-test','userTask','tenant-a','2026-01-01','2026-01-01','migration-test',0,'[]','','[]',{EmptyObject},{formKey},{schema})", TestContext.Current.CancellationToken);
 
     private static string Hash(string schema)
         => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(schema))).ToLowerInvariant();

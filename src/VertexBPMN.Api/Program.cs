@@ -350,7 +350,7 @@ if (opMode is OperationalMode.Production or OperationalMode.Stage)
 var pathBase = builder.Configuration["PathBase"] ?? builder.Configuration["ASPNETCORE_PATHBASE"] ?? Environment.GetEnvironmentVariable("ASPNETCORE_PATHBASE");
 if (!string.IsNullOrWhiteSpace(pathBase))
 {
-	if (!pathBase.StartsWith('/'))
+	if (!pathBase.StartsWith('/', StringComparison.Ordinal))
 	{
 		pathBase = string.Concat('/', pathBase.Trim());
 	}

@@ -24,9 +24,9 @@ API_PORT=51870
 STUDIO_PORT=5263
 KEYCLOAK_PORT=58080
 
-API_ASSEMBLY="$REPOSITORY_ROOT/src/VertexBPMN.Api/bin/Release/net10.0/VertexBPMN.Api.dll"
-STUDIO_ASSEMBLY="$REPOSITORY_ROOT/src/VertexBPMN.Studio/bin/Release/net10.0/VertexBPMN.Studio.dll"
-UI_TEST_ASSEMBLY="$REPOSITORY_ROOT/tests/VertexBPMN.Studio.UiTests/bin/Release/net10.0/VertexBPMN.Studio.UiTests.dll"
+API_ASSEMBLY="$REPOSITORY_ROOT/src/VertexBPMN.Api/bin/Release/net11.0/VertexBPMN.Api.dll"
+STUDIO_ASSEMBLY="$REPOSITORY_ROOT/src/VertexBPMN.Studio/bin/Release/net11.0/VertexBPMN.Studio.dll"
+UI_TEST_ASSEMBLY="$REPOSITORY_ROOT/tests/VertexBPMN.Studio.UiTests/bin/Release/net11.0/VertexBPMN.Studio.UiTests.dll"
 RESULTS_DIR="$REPOSITORY_ROOT/tests/VertexBPMN.Studio.UiTests/TestResults/keycloak-oidc"
 
 export PATH="$HOME/.dotnet:$PATH"

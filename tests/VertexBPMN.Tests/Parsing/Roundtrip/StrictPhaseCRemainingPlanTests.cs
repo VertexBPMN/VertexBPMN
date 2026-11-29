@@ -78,7 +78,7 @@ public class StrictPhaseCRemainingPlanTests
 		// Expect xmlns order: (default) then zzz then aaa � and NO xmlns:bpmn injected
 		var defStart = outXml.IndexOf("<definitions ", StringComparison.Ordinal);
 		Assert.True(defStart >= 0);
-		var defClose = outXml.IndexOf('>', defStart);
+		var defClose = outXml.IndexOf('>', defStart, StringComparison.Ordinal);
 		var header = outXml[defStart..defClose];
 		var idxDefault = header.IndexOf("xmlns=\"http://www.omg.org/spec/BPMN/20100524/MODEL\"", StringComparison.Ordinal);
 		var idxZ = header.IndexOf("xmlns:zzz=\"http://ex.com/z\"", StringComparison.Ordinal);

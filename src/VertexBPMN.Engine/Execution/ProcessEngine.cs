@@ -1134,7 +1134,7 @@ public partial class ProcessEngine(ILogger<ProcessEngine> logger, IServiceTaskRe
 		}
 
 		var expr = raw.Trim();
-		if (expr.StartsWith("${", StringComparison.Ordinal) && expr.EndsWith('}'))
+		if (expr.StartsWith("${", StringComparison.Ordinal) && expr.EndsWith('}', StringComparison.Ordinal))
 		{
 			expr = expr[2..^1].Trim();
 		}
@@ -1528,7 +1528,7 @@ public partial class ProcessEngine
 				continue;
 			}
 
-			if (source.StartsWith('='))
+			if (source.StartsWith('=', StringComparison.Ordinal))
 			{
 				var expression = source[1..].Trim();
 				ApplyZeebeOutputExpression(task, vars, trace, target, expression);
@@ -1640,7 +1640,7 @@ public partial class ProcessEngine
 		{
 			// strip quotes
 			atom = atom.Trim();
-			if ((atom.StartsWith('"') && atom.EndsWith('"')) || (atom.StartsWith('\'') && atom.EndsWith('\'')))
+			if ((atom.StartsWith('"', StringComparison.Ordinal) && atom.EndsWith('"', StringComparison.Ordinal)) || (atom.StartsWith('\'', StringComparison.Ordinal) && atom.EndsWith('\'', StringComparison.Ordinal)))
 			{
 				return atom[1..^1];
 			}

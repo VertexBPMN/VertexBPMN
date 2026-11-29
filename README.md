@@ -6,15 +6,15 @@
 ![NuGet Version](https://img.shields.io/nuget/v/VertexBPMN.Sdk?style=for-the-badge)
 ![NuGet Downloads](https://img.shields.io/nuget/dt/VertexBPMN.Sdk?style=for-the-badge)
 ![License](https://img.shields.io/github/license/VertexBPMN/VertexBPMN?style=for-the-badge)
-![.NET](https://img.shields.io/badge/.NET-10.0-512BD4?style=for-the-badge&logo=dotnet)
+![.NET](https://img.shields.io/badge/.NET-11.0-512BD4?style=for-the-badge&logo=dotnet)
 
-VertexBPMN ist eine Open-Source-Plattform für die Modellierung, Ausführung und den Betrieb von Geschäftsprozessen, Entscheidungen und Cases. Die Plattform ist nativ für .NET 10 entwickelt und verbindet eine persistente Workflow-Runtime mit einem browserbasierten Studio, mandantenfähigen APIs, SDK, CLI, Messaging, Analytics und einer Aspire-basierten lokalen Entwicklungsumgebung.
+VertexBPMN ist eine Open-Source-Plattform für die Modellierung, Ausführung und den Betrieb von Geschäftsprozessen, Entscheidungen und Cases. Die Plattform ist nativ für .NET 11 entwickelt und verbindet eine persistente Workflow-Runtime mit einem browserbasierten Studio, mandantenfähigen APIs, SDK, CLI, Messaging, Analytics und einer Aspire-basierten lokalen Entwicklungsumgebung.
 
 ## Supportstatus
 
-Die verbindliche Quelle für Produkt-Support und Acceptance-Nachweise ist die [Produkt-Support- und Acceptance-Matrix](docs/reference/product-support-matrix.md). Alle dort aufgeführten Fähigkeiten sind als `supported` qualifiziert. `Supported` bedeutet: Die Funktion besitzt einen öffentlich nutzbaren, persistenten End-to-End-Pfad und ist durch die zugeordneten Acceptance- und Release-Gates abgesichert. Ein isolierter Parser- oder Unit-Test genügt dafür nicht.
+Die verbindliche Quelle für Produkt-Support und Acceptance-Nachweise ist die [Produkt-Support- und Acceptance-Matrix](docs/reference/product-support-matrix.md). Die Matrix benennt die qualifizierten Ausführungspfade und ihre Betriebsgrenzen. `Supported` bedeutet: Die Funktion besitzt einen öffentlich nutzbaren, persistenten End-to-End-Pfad und ist durch die zugeordneten Acceptance- und Release-Gates abgesichert. Ein isolierter Parser- oder Unit-Test genügt dafür nicht.
 
-Die Full-Product-Support-Suite umfasst 51 konkrete Acceptance-Fälle: 47 reguläre Verträge sowie vier externe RabbitMQ-/PostgreSQL-Verträge. Der schnelle GitHub-Workflow blockiert Pull Requests und Releases auf Restore, Release-Build und dem zentralen Testprojekt; die externen Infrastruktur-, Browser-, Benchmark- und erweiterten Security-Prüfungen bleiben für gezielte Qualifikationsläufe verfügbar.
+Die Full-Product-Support-Suite umfasst 47 reguläre Verträge und vier externe RabbitMQ-/PostgreSQL-Verträge. Der schnelle GitHub-Workflow prüft Restore, Release-Build, die zentrale Testsammlung, Authentifizierung und Editorvalidierung. Der [Abnahmebericht für .NET 11](docs/reviews/2026-11-28-dotnet11-abnahme.md) enthält die lokal ausgeführten Infrastruktur- und Browserverträge, die Speichermessung und die offenen Produktgrenzen.
 
 ### Standards und Runtime
 
@@ -41,7 +41,7 @@ Die Full-Product-Support-Suite umfasst 51 konkrete Acceptance-Fälle: 47 regulä
 | Bereich | Unterstützte Fähigkeiten | Status |
 | --- | --- | --- |
 | REST und OpenAPI | Tenantfähige Deployments, Runtime, Tasks, Decisions, Cases, Forms, Trigger, Migration, Analytics und Administration | ✅ Supported |
-| gRPC und MCP | Maschinen- und Agenten-Schnittstellen für BPMN, DMN und CMMN | ✅ Supported |
+| gRPC und MCP | Zwei gRPC-Verträge für CMMN. Der separate JSON-RPC-Adapter stellt fünf BPMN-Methoden bereit. | CMMN-gRPC qualifiziert. Externe Freigabe des Standalone-Adapters offen. |
 | .NET SDK | Typisierte Client-APIs für Deployment, Start, Runtime, Trigger und Administration | ✅ Supported |
 | CLI / .NET Tool | Validierung, Testlauf, Ausführung, Deployment, Registrierung, Status, Worker, Dashboard, Trigger, Credentials, Connectoren und Templates | ✅ Supported |
 | Low-Code Studio | BPMN-/DMN-/CMMN-/Form-Modellierung, Import/Export, Properties, Quick Insert, Runtime-Overlay, Token-Simulation und Fehleranzeige | ✅ Supported |
@@ -63,9 +63,9 @@ Die Full-Product-Support-Suite umfasst 51 konkrete Acceptance-Fälle: 47 regulä
 ### Weitere Produktfunktionen
 
 - **Form Lifecycle:** tenantbezogene Form-Definitionen erstellen, lesen, aktualisieren, löschen, im Studio bearbeiten und zur Laufzeit anzeigen
-- **KI- und Agenten-Integration:** AI-Service-Tasks mit Providerpfaden für OpenAI, Anthropic und Gemini, Context Enrichment und MCP; ein lokaler Ollama-Contract-Review-Worker ist separat und standardmäßig deaktiviert. Generische AI-Handler-Aliase sind aktuell Platzhalter und keine produktiven Provideradapter.
-- **Plug-in-System:** validierte Plug-in-Assemblies, kontrollierte Aktivierung und fail-closed Produktionskonfiguration
-- **External Worker Control Plane:** Worker-Registrierung, Heartbeats, Health, Pending Work, Rebalancing und Lastverteilung
+- **KI- und Agenten-Integration:** AI-Service-Tasks mit Providerpfaden für OpenAI, Anthropic und Gemini, Context Enrichment und MCP. Die Datenbank- und Cache-Quellen des Enrichments liefern Beispieldaten; ein lokaler Ollama-Contract-Review-Worker ist separat und standardmäßig deaktiviert. Generische AI-Handler-Aliase sind aktuell Platzhalter und keine produktiven Provideradapter.
+- **Plug-in-System:** Die API prüft die konfigurierten Dateihashes. Der anschließende Validator sperrt die Aktivierung externer Assemblies, bis die Signaturprüfung implementiert ist.
+- **External Worker Control Plane:** Worker-Registrierung, Heartbeats, Health und Pending Work. Die Rebalancing-API zählt mögliche Verschiebungen. Eine persistente Neuzuordnung der Tokens steht aus.
 - **Operations und Diagnose:** Instanzen suspendieren/fortsetzen, Incidents, Jobs, Variablen, History, Audit, Runtime Inspector, Performance- und Visual-Debug-Endpunkte
 - **Identity und Tenancy:** Benutzer, Gruppen, Autorisierung, Tenant-Verwaltung sowie Camunda-orientierte Ressourcen für bestehende Integrationen
 - **Webhook Ingress:** authentifizierter externer Eingang mit Korrelation in die persistente Runtime
@@ -132,7 +132,7 @@ Das Deployment wird durch ein manuell startbares GitHub-Actions-Workflow-Gerüst
 
 Voraussetzungen:
 
-- .NET 10 SDK
+- .NET 11 SDK
 - Docker oder Podman für die normale Aspire-Containerorchestrierung; oder
 - WSLC 2.9.3+ beziehungsweise lokal installierte PostgreSQL-/RabbitMQ-Dienste für den optionalen lokalen Fallback
 
@@ -298,11 +298,11 @@ Persistiert wird ausschließlich ein Hash des Secrets. Verwaltung und Aufrufe si
 ## APIs und Integrationen
 
 - **REST/OpenAPI:** Prozessdefinitionen und -instanzen, User Tasks, Decisions, Cases, Forms, Migration, Simulation, Analytics, Trigger, Credentials, Connectoren und Administration
-- **gRPC:** typisierte Runtime- und Verwaltungsverträge
-- **MCP:** Werkzeugzugriff für KI-Agenten auf BPMN-, DMN- und CMMN-Funktionen
+- **gRPC:** typisierte CMMN-Verträge für Case-Deployment, Ausführung und Interaktionen
+- **MCP:** Der separate JSON-RPC-Adapter bietet BPMN-Werkzeuge. Die API stellt CMMN über gRPC bereit. Für DMN ist der REST-Endpunkt vorgesehen.
 - **RabbitMQ/Kafka/Azure Service Bus:** persistente Runtime-Outbox mit Wiederholungen; RabbitMQ und Azure Service Bus unterstützen zusätzlich Runtime-Inbox-Verarbeitung mit idempotenter Zustellung und Dead-Letter-Pfaden
 - **n8n Import:** Workflow-Import mit Credential-Referenzen, Mapping und Review-Markierungen
-- **External Workers:** Registrierung, Heartbeats, Load-Balancing und Zustandsabfragen
+- **External Workers:** Registrierung, Heartbeats, Jobübernahme per Lease und Zustandsabfragen
 
 Geschützte Endpunkte verwenden JWT oder API Keys sowie rollenbasierte Policies. Tenantkontext und Cross-Tenant-Regeln werden serverseitig validiert. Credentials geben über die API nur Metadaten und Secret-Key-Namen zurück; Klartext-Secrets werden weder in Responses noch in Audit-Details ausgegeben.
 
@@ -324,14 +324,13 @@ Runtime-Ereignisse werden persistent und transaktional projiziert. Die Plattform
 ```powershell
 dotnet restore VertexBPMN.sln
 dotnet build VertexBPMN.sln --configuration Release --no-restore -p:SkipBpmnIoAssetBuild=true -m:1 --disable-build-servers
-dotnet test tests/VertexBPMN.Tests/VertexBPMN.Tests.csproj --configuration Release --no-build --no-restore --filter-not-trait "Category=Phase3ExternalAcceptance" --max-parallel-test-modules 1
 ```
 
 Der schnelle GitHub-Workflow führt genau die zentralen Blocker aus:
 
 - Restore mit dem in `global.json` festgelegten .NET SDK
 - einmaliger Release-Build unter Linux
-- das zentrale Testprojekt einschließlich der persistenten Acceptance-Verträge; nur die externen RabbitMQ-/PostgreSQL-Tests werden ausgelassen
+- das zentrale Testprojekt einschließlich der persistenten Acceptance-Verträge mit den Filtern aus [Test (CI-safe suite)](.github/workflows/ci.yml)
 - Packen von SDK und CLI bei `v*`-Tags
 - Veröffentlichung der gebauten Pakete über NuGet Trusted Publishing und OIDC
 

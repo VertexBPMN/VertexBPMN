@@ -1,11 +1,11 @@
 # Lean runtime image for VertexBPMN.Studio.
 # Builds from a HOST-side `dotnet publish` output (deploy/compose/publish/studio) to
 # keep the heavy solution build off the container disk — mirrors the FINAL stage of
-# the repo's src/VertexBPMN.Studio/Dockerfile (base aspnet:10.0.11, non-root).
+# the repo's src/VertexBPMN.Studio/Dockerfile (base aspnet:11.0.0, non-root).
 #
 # Build context: deploy/compose/
 #   docker build -f runtime-studio.Dockerfile -t vertexbpmn-studio:local .
-FROM mcr.microsoft.com/dotnet/aspnet:10.0.12 AS base
+FROM mcr.microsoft.com/dotnet/aspnet:11.0.0 AS base
 WORKDIR /app
 ENV ASPNETCORE_HTTP_PORTS=8080 \
     DOTNET_EnableDiagnostics=0

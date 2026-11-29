@@ -1,5 +1,6 @@
 ﻿using System.Collections.Concurrent;
 using System.Diagnostics;
+using System.Xml.Linq;
 using VertexBPMN.Domain.Exceptions;
 using VertexBPMN.Domain.Model.Bpmn;
 using VertexBPMN.Engine.Parsing;
@@ -148,7 +149,14 @@ public class Phase11HardeningTests(ITestOutputHelper output)
 	[Fact]
 	public async Task MemoryProfiler_LargeModel_SnapshotsMemoryUsage()
 	{
-		// RED: This test will fail until we implement BpmnMemoryProfiler
+		const string childMarker = "VERTEXBPMN_TEST_ISOLATED_PARSER_HEAP";
+		if (Environment.GetEnvironmentVariable(childMarker) != "1")
+		{
+			await AssertIsolatedHeapTestAsync(childMarker, TestContext.Current.CancellationToken);
+			return;
+		}
+
+		// The profiler measures the entire managed heap, including objects retained by the test runner.
 		var profiler = new BpmnMemoryProfiler();
 		var largeModel = GenerateLargeTestModel(5000); // 5000 elements
 
@@ -159,15 +167,77 @@ public class Phase11HardeningTests(ITestOutputHelper output)
 			InternIds = true
 		}, cancellationToken: TestContext.Current.CancellationToken);
 
-		Assert.True(snapshot.PeakMemoryUsageMB < 500, "Peak memory usage should be under 500MB for 5k elements");
+		_output.WriteLine($"Memory profile: initial {snapshot.InitialMemoryUsageMB:F1} MiB, peak {snapshot.PeakMemoryUsageMB:F1} MiB, " +
+			$"final {snapshot.FinalMemoryUsageMB:F1} MiB, interning effectiveness {snapshot.StringInterningEffectiveness:P1}");
+		Assert.True(snapshot.PeakMemoryUsageMB < 500, $"5k model peak {snapshot.PeakMemoryUsageMB:F1} MiB must be below 500 MiB");
 		Assert.True(snapshot.FinalMemoryUsageMB <= snapshot.PeakMemoryUsageMB * 1.05,
 			"Final sampled memory should remain within 5% of the sampled peak");
 		Assert.True(snapshot.StringInterningEffectiveness >= 0,
 			"String interning effectiveness must not report a negative saving");
 
-		_output.WriteLine($"Memory profile: Peak {snapshot.PeakMemoryUsageMB:F1}MB, " +
-						 $"Final {snapshot.FinalMemoryUsageMB:F1}MB, " +
-						 $"Interning effectiveness {snapshot.StringInterningEffectiveness:P1}");
+	}
+
+	private async Task AssertIsolatedHeapTestAsync(string childMarker, CancellationToken cancellationToken)
+	{
+		const string method = nameof(MemoryProfiler_LargeModel_SnapshotsMemoryUsage);
+		var testType = typeof(Phase11HardeningTests);
+		var testName = $"{testType.FullName}.{method}";
+		var resultFile = Path.GetTempFileName();
+		try
+		{
+			var startInfo = new ProcessStartInfo(Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") ?? "dotnet")
+			{
+				UseShellExecute = false,
+				RedirectStandardOutput = true,
+				RedirectStandardError = true,
+				CreateNoWindow = true,
+				ArgumentList = { testType.Assembly.Location, "-method", testName, "-failSkips", "-noColor", "-result-xml", resultFile }
+			};
+			startInfo.Environment[childMarker] = "1";
+			await RunHeapTestProcessAsync(startInfo, cancellationToken);
+			var report = XDocument.Parse(await File.ReadAllTextAsync(resultFile, cancellationToken));
+			var result = Assert.Single(report.Descendants("test"));
+			Assert.Equal(testName, result.Attribute("name")?.Value);
+			Assert.Equal("Pass", result.Attribute("result")?.Value);
+			var measurement = Assert.IsType<XElement>(result.Element("output")).Value;
+			Assert.Contains("Memory profile:", measurement, StringComparison.Ordinal);
+			_output.WriteLine(measurement.Trim());
+		}
+		finally
+		{
+			File.Delete(resultFile);
+		}
+	}
+
+	private static async Task RunHeapTestProcessAsync(ProcessStartInfo startInfo, CancellationToken cancellationToken)
+	{
+		cancellationToken.ThrowIfCancellationRequested();
+		using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+		timeout.CancelAfter(TimeSpan.FromMinutes(2));
+		using var process = Process.Start(startInfo) ?? throw new InvalidOperationException("Could not start the heap test process.");
+		var stdout = process.StandardOutput.ReadToEndAsync(CancellationToken.None);
+		var stderr = process.StandardError.ReadToEndAsync(CancellationToken.None);
+		try
+		{
+			await process.WaitForExitAsync(timeout.Token);
+		}
+		catch (OperationCanceledException exception) when (timeout.IsCancellationRequested)
+		{
+			try
+			{
+				process.Kill(entireProcessTree: true);
+			}
+			catch (InvalidOperationException) when (process.HasExited)
+			{
+				// The process exited between cancellation and the kill request.
+			}
+			await process.WaitForExitAsync(CancellationToken.None);
+			await Task.WhenAll(stdout, stderr);
+			cancellationToken.ThrowIfCancellationRequested();
+			throw new TimeoutException("The isolated parser heap test exceeded two minutes.", exception);
+		}
+		var output = await Task.WhenAll(stdout, stderr);
+		Assert.True(process.ExitCode == 0, $"Isolated parser heap test exited with code {process.ExitCode}.{Environment.NewLine}{string.Join(Environment.NewLine, output)}");
 	}
 
 	[Fact]

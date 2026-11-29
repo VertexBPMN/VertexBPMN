@@ -19,8 +19,8 @@
         if (!firstRender)
             return;
 
-        _module = await JSRuntime.InvokeAsync<IJSObjectReference>("import", "./js/dmn-modeler.js");
-        _modeler = await _module.InvokeAsync<IJSObjectReference>("DmnModelerInterop.createModeler", _canvasId, Xml);
+        _module = await JSRuntime.ImportModuleAsync("./js/dmn-modeler.js");
+        _modeler = await _module.InvokeEditorAsync<IJSObjectReference>("DmnModelerInterop.createModeler", _canvasId, Xml);
         _loadedXml = Xml;
         _initialized = true;
     }
@@ -29,7 +29,7 @@
     {
         if (_initialized && _module is not null && _modeler is not null && Xml != _loadedXml)
         {
-            await _module.InvokeVoidAsync("DmnModelerInterop.loadXml", _modeler, Xml);
+            await _module.InvokeEditorAsync("DmnModelerInterop.loadXml", _modeler, Xml);
             _loadedXml = Xml;
         }
     }
@@ -39,7 +39,7 @@
         if (_module is null || _modeler is null)
             return Xml;
 
-        var xml = await _module.InvokeAsync<string>("DmnModelerInterop.getXml", _modeler);
+        var xml = await _module.InvokeEditorAsync<string>("DmnModelerInterop.getXml", _modeler);
         _loadedXml = xml;
         return xml;
     }
@@ -52,7 +52,7 @@
         if (_module is null || _modeler is null)
             return;
 
-        await _module.InvokeVoidAsync("DmnModelerInterop.addDecisionRule", _modeler);
+        await _module.InvokeEditorAsync("DmnModelerInterop.addDecisionRule", _modeler);
         _loadedXml = await GetXmlAsync();
     }
 

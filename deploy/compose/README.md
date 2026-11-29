@@ -22,8 +22,8 @@ Stoppen: `docker compose down` — mit Volumes: `docker compose down -v`
 
 Die Original-Dockerfiles machen einen **Solution-weiten Build im Container** (`dotnet restore VertexBPMN.sln` + publish ALLER Projekte) und brauchen ~5–6 GB freien Speicher im Container-Layer. Auf der 29-GB-Referenzpartition (Host-SDK ~6 GB + Repo + Basis-Images) schlägt das wiederholt mit `No space left on device` fehl. Daher:
 
-1. `publish-build.sh` publiziert API, Studio und AgentWorker **auf dem Host** (nutzt lokales SDK 10.0.302 + NuGet-Cache, schreibt auf die Host-Disk).
-2. Die drei `runtime-*.Dockerfile` (Context = `deploy/compose/`) kopieren nur die fertigen Publish-Ordner in schlanke `aspnet:10.0.12`-Runtime-Images — kein Build im Container, kleine Images. Publish ist ausdrücklich `linux-x64`, auch auf Windows, damit beispielsweise die SQLite-Bibliothek zum Linux-Container passt. Für ARM64 den Runtime-Parameter entsprechend setzen.
+1. `publish-build.sh` publiziert API, Studio und AgentWorker **auf dem Host** (nutzt lokales SDK aus `global.json` + NuGet-Cache, schreibt auf die Host-Disk).
+2. Die drei `runtime-*.Dockerfile` (Context = `deploy/compose/`) kopieren nur die fertigen Publish-Ordner in schlanke `aspnet:11.0.0`-Runtime-Images — kein Build im Container, kleine Images. Publish ist ausdrücklich `linux-x64`, auch auf Windows, damit beispielsweise die SQLite-Bibliothek zum Linux-Container passt. Für ARM64 den Runtime-Parameter entsprechend setzen.
 
 `publish/` ist gitignored und wird bei Bedarf neu erzeugt.
 

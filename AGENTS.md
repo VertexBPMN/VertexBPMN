@@ -51,7 +51,7 @@ claims against code and tests. A plan or green unit test is not production proof
 
 ## Build and test
 
-Read `global.json` for the SDK and runner; currently .NET 10 with
+Read `global.json` for the SDK and runner; currently .NET 11 with
 Microsoft.Testing.Platform and xUnit v3. Use PowerShell-compatible commands on
 Windows and Bash-compatible commands on Ubuntu, with repository-relative paths.
 Detect the actual host; Hermes may run on an Ubuntu Azure VM, where Windows paths

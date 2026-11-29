@@ -11,6 +11,7 @@ namespace VertexBPMN.Tests.Integration.Api;
 // Independent business-effect safety: duplicate delivery / re-projection of the SAME
 // source event must not create a second durable delivery and must not re-trigger a
 // subscriber business effect keyed on SourceEventId.
+[Collection(Lc09ContractHost.CollectionName)]
 public sealed class Lc09EventSubscriptionIdempotencyTests
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;

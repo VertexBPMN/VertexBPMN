@@ -110,7 +110,7 @@ public class TaskRepository : ITaskRepository
         // other change) advanced the revision in between, so we lost the race.
         await using var transaction = await _db.Database.BeginTransactionAsync(cancellationToken);
         var lastModified = DateTime.UtcNow;
-        var affected = await _db.Database.ExecuteSqlInterpolatedAsync(
+        var affected = await _db.Database.ExecuteSqlAsync(
             $"""
              UPDATE "Tasks"
              SET "Assignee" = {attempt.UserId},

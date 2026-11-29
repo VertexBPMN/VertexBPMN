@@ -40,7 +40,7 @@ public sealed class EventSubscriptionController(BpmnDbContext db, IConfiguration
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
         if (db.Database.IsNpgsql())
         {
-            await db.Database.ExecuteSqlInterpolatedAsync(
+            await db.Database.ExecuteSqlAsync(
                 $"SELECT 1 FROM \"EventStreamSubscriptions\" WHERE \"Id\" = {id} AND \"TenantId\" = {tenant} FOR SHARE", cancellationToken);
         }
         var expired = await db.EventStreamSubscriptions.Where(x => x.Id == id)

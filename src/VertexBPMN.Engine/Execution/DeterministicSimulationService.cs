@@ -566,11 +566,11 @@ public sealed class DeterministicSimulationService(
 		if (!string.IsNullOrWhiteSpace(loop.Collection))
 		{
 			var variableName = loop.Collection.Trim();
-			if (variableName.StartsWith("${", StringComparison.Ordinal) && variableName.EndsWith('}'))
+			if (variableName.StartsWith("${", StringComparison.Ordinal) && variableName.EndsWith('}', StringComparison.Ordinal))
 			{
 				variableName = variableName[2..^1].Trim();
 			}
-			else if (variableName.StartsWith('='))
+			else if (variableName.StartsWith('=', StringComparison.Ordinal))
 			{
 				variableName = variableName[1..].Trim();
 			}

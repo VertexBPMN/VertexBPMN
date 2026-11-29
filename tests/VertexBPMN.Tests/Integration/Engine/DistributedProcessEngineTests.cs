@@ -405,7 +405,9 @@ public sealed class DistributedProcessEngineTests : IDisposable
 	[Fact]
 	public async Task NoneStartEvent_UsesNormalSequenceFlowContinuation()
 	{
-		SetExecutionComponent(_engine);
+		var store = new InMemoryProcessInstanceStore();
+		using var engine = CreateTestEngine(store);
+		SetExecutionComponent(engine);
 
 		var startEvent = new BpmnEvent(
 			Id: "start",
@@ -421,16 +423,20 @@ public sealed class DistributedProcessEngineTests : IDisposable
 			SequenceFlows: [],
 			Tasks: []);
 
+		var token = new ExecutionToken(Guid.NewGuid(), Guid.NewGuid(), startEvent.Id, startEvent.Type);
 		var trace = new List<string>();
 
 		await InvokeProcessEventAsync(
-			_engine,
+			engine,
 			startEvent,
-			token: null!,
+			token,
 			model,
 			trace);
 
 		trace.ShouldHaveSingleItem().ShouldBe("StartEvent: start");
+		var persisted = await store.GetTokenAsync(token.Id);
+		persisted.State.ShouldBe(ExecutionToken.CompletedState);
+		(await store.GetPendingTokensAsync()).ShouldBeEmpty();
 	}
 
 	[Fact]

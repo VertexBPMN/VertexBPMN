@@ -159,7 +159,12 @@ public sealed class CrossInstanceSessionTests
 	private sealed class SessionFixture : IAsyncDisposable
 	{
 		private const string Issuer = "https://issuer.vertexbpmn.test";
-		private readonly string _directory = Path.Combine(Environment.GetEnvironmentVariable("TMPDIR") ?? throw new InvalidOperationException("TMPDIR required"), "lc06-" + Guid.NewGuid().ToString("N"));
+		private readonly string _directory = Path.Combine(Path.GetTempPath(), "lc06-" + Guid.NewGuid().ToString("N"));
+		private string ConnectionString => new Microsoft.Data.Sqlite.SqliteConnectionStringBuilder
+		{
+			DataSource = Path.Combine(_directory, "sessions.db"),
+			Pooling = false
+		}.ToString();
 		private readonly RSA _key = RSA.Create(2048);
 		private SessionFixture() { }
 		public PersistentOidcSessionStore First { get; private set; } = null!;
@@ -171,7 +176,7 @@ public sealed class CrossInstanceSessionTests
 		{
 			var fixture = new SessionFixture();
 			Directory.CreateDirectory(fixture._directory);
-			var factory = new DbFactory(new DbContextOptionsBuilder<OidcSessionStoreDbContext>().UseSqlite("Data Source=" + Path.Combine(fixture._directory, "sessions.db")).Options);
+			var factory = new DbFactory(new DbContextOptionsBuilder<OidcSessionStoreDbContext>().UseSqlite(fixture.ConnectionString).Options);
 			await using var db = factory.CreateDbContext();
 			await db.Database.EnsureCreatedAsync(TestContext.Current.CancellationToken);
 			var keys = new DirectoryInfo(Path.Combine(fixture._directory, "keys"));
@@ -209,7 +214,7 @@ public sealed class CrossInstanceSessionTests
 		}
 		public PersistentOidcSessionStore StoreWithInterceptor(Microsoft.EntityFrameworkCore.Diagnostics.IInterceptor interceptor)
 		{
-			var options = new DbContextOptionsBuilder<OidcSessionStoreDbContext>().UseSqlite("Data Source=" + Path.Combine(_directory, "sessions.db")).AddInterceptors(interceptor).Options;
+			var options = new DbContextOptionsBuilder<OidcSessionStoreDbContext>().UseSqlite(ConnectionString).AddInterceptors(interceptor).Options;
 			return new PersistentOidcSessionStore(new DbFactory(options), DataProtectionProvider.Create(new DirectoryInfo(Path.Combine(_directory, "keys")), b => b.SetApplicationName("LC06.Tests")));
 		}
 		public ValueTask DisposeAsync()

@@ -4,7 +4,7 @@
 @inject VertexBPMN.Studio.Services.StudioTenantContext TenantContext
 @inject MudBlazor.IDialogService DialogService
 @inject MudBlazor.ISnackbar Snackbar
-@implements IDisposable
+@inherits SubscribedStudioComponent
 
 <PageTitle>Process Definitions</PageTitle>
 
@@ -138,13 +138,19 @@ else
         await LoadProcessDefinitions();
     }
 
-    public void Dispose()
+    protected override void ReleaseSubscriptions()
     {
         ActiveEngineService.OnChange -= OnEngineStatusChanged;
         TenantContext.Changed -= OnTenantChanged;
     }
 
-    private void OnTenantChanged(object? sender, EventArgs args) => _ = InvokeAsync(LoadProcessDefinitions);
+    private void OnTenantChanged(object? sender, EventArgs args) => _ = InvokeAsync(async () =>
+    {
+        var loading = LoadProcessDefinitions();
+        StateHasChanged();
+        await loading;
+        StateHasChanged();
+    });
 
     private async Task OnSearchChanged(string search)
     {
@@ -159,7 +165,6 @@ else
         {
             _isLoading = true;
             _error = null;
-            StateHasChanged();
 
             var definitions = await RepositoryService.GetProcessDefinitionsAsync(TenantContext.CurrentTenantId);
             _processDefinitions = definitions.ToList();
@@ -172,7 +177,6 @@ else
         finally
         {
             _isLoading = false;
-            StateHasChanged();
         }
     }
 

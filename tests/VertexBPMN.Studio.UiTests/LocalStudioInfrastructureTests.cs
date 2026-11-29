@@ -1901,7 +1901,7 @@ public sealed partial class LocalStudioInfrastructureTests(LocalStudioE2ETestHos
 			TestContext.Current.CancellationToken);
 		var tenantBody = await tenantResponse.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
 		Assert.True(tenantResponse.IsSuccessStatusCode, tenantBody);
-		var tenantId = JsonDocument.Parse(tenantBody).RootElement.GetProperty("id").GetString();
+		var tenantId = JsonElement.Parse(tenantBody).GetProperty("id").GetString();
 		Assert.False(string.IsNullOrWhiteSpace(tenantId));
 		return tenantId;
 	}
@@ -1957,7 +1957,7 @@ public sealed partial class LocalStudioInfrastructureTests(LocalStudioE2ETestHos
 		using var response = await client.GetAsync($"api/runtime/{instanceId}", TestContext.Current.CancellationToken);
 		var body = await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
 		Assert.True(response.IsSuccessStatusCode, body);
-		return JsonDocument.Parse(body).RootElement.GetProperty("processDefinitionId").GetGuid();
+		return JsonElement.Parse(body).GetProperty("processDefinitionId").GetGuid();
 	}
 
 	private async Task WaitForTaskActivityAsync(Guid instanceId, string expectedActivityId)
@@ -1982,7 +1982,7 @@ public sealed partial class LocalStudioInfrastructureTests(LocalStudioE2ETestHos
 			$"api/task?processInstanceId={instanceId}", TestContext.Current.CancellationToken);
 		var body = await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
 		Assert.True(response.IsSuccessStatusCode, body);
-		var tasks = JsonDocument.Parse(body).RootElement;
+		var tasks = JsonElement.Parse(body);
 		if (tasks.ValueKind != JsonValueKind.Array || tasks.GetArrayLength() == 0)
 		{
 			return null;
@@ -2060,7 +2060,7 @@ public sealed partial class LocalStudioInfrastructureTests(LocalStudioE2ETestHos
 		using var response = await client.GetAsync($"api/runtime/{instanceId}", TestContext.Current.CancellationToken);
 		var body = await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
 		Assert.True(response.IsSuccessStatusCode, body);
-		return JsonDocument.Parse(body).RootElement.GetProperty("state").GetString() ?? "";
+		return JsonElement.Parse(body).GetProperty("state").GetString() ?? "";
 	}
 
 	private async Task<HttpResponseMessage> apiClientPostSimulation(string processKey, string bpmnXml, string? tenantId, bool variablesNull = false, string? processDefinitionId = null, int? maxSteps = 50)
@@ -2840,7 +2840,10 @@ public sealed partial class LocalStudioInfrastructureTests(LocalStudioE2ETestHos
 		var taskDialog = page.GetByRole(AriaRole.Dialog);
 		await taskDialog.GetByLabel("Customer number", new() { Exact = true }).FillAsync("ACME-42");
 		await taskDialog.GetByRole(AriaRole.Button, new() { Name = "Complete", Exact = true }).ClickAsync();
-		await page.GetByText("Task Approve request completed!", new() { Exact = true }).WaitForAsync();
+		var expectedMessage = $"Task {task.GetProperty("name").GetString()} completed!";
+		var outcome = page.GetByText(expectedMessage, new() { Exact = true }).Or(page.GetByText("Error completing task:"));
+		await outcome.WaitForAsync();
+		Assert.Equal(expectedMessage, await outcome.InnerTextAsync());
 		await page.Locator("tr").Filter(new() { HasText = taskId.ToString() }).WaitForAsync(new() { State = WaitForSelectorState.Detached });
 		return taskId;
 	}
@@ -3395,7 +3398,7 @@ public sealed partial class LocalStudioInfrastructureTests(LocalStudioE2ETestHos
 				   TestContext.Current.CancellationToken);
 		var tenantBody = await tenantResponse.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
 		Assert.True(tenantResponse.IsSuccessStatusCode, tenantBody);
-		var tenantId = JsonDocument.Parse(tenantBody).RootElement.GetProperty("id").GetString();
+		var tenantId = JsonElement.Parse(tenantBody).GetProperty("id").GetString();
 		Assert.False(string.IsNullOrWhiteSpace(tenantId));
 		host.RegisterApiCleanup(HttpMethod.Delete, $"api/tenant/{Uri.EscapeDataString(tenantId)}");
 		return tenantId;
@@ -3418,7 +3421,7 @@ public sealed partial class LocalStudioInfrastructureTests(LocalStudioE2ETestHos
 		await page.GetByText("Imported real-form.json.", new() { Exact = true }).WaitForAsync();
 		await page.GetByRole(AriaRole.Button, new() { Name = "Save form", Exact = true }).ClickAsync();
 		await page.GetByText(
-			"Form saved in the registry and refreshed in the Runtime Viewer.",
+			"Form saved as an immutable revision and refreshed in the Runtime Viewer.",
 			new() { Exact = true }).WaitForAsync();
 	}
 
@@ -3447,7 +3450,7 @@ public sealed partial class LocalStudioInfrastructureTests(LocalStudioE2ETestHos
 		await FillBoundInputAsync(page.GetByLabel("Form name", new() { Exact = true }), "Local Studio E2E form updated");
 		await page.GetByRole(AriaRole.Button, new() { Name = "Save form", Exact = true }).ClickAsync();
 		await page.GetByText(
-			"Form saved in the registry and refreshed in the Runtime Viewer.",
+			"Form saved as an immutable revision and refreshed in the Runtime Viewer.",
 			new() { Exact = true }).Last.WaitForAsync();
 	}
 
@@ -3711,14 +3714,14 @@ public sealed partial class LocalStudioInfrastructureTests(LocalStudioE2ETestHos
 		using var tenantResponse = await apiClient.PostAsJsonAsync("api/tenant", new { name = tenantName, description = "Process instances browser E2E" }, TestContext.Current.CancellationToken);
 		var tenantBody = await tenantResponse.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
 		Assert.True(tenantResponse.IsSuccessStatusCode, tenantBody);
-		tenantId = JsonDocument.Parse(tenantBody).RootElement.GetProperty("id").GetString();
+		tenantId = JsonElement.Parse(tenantBody).GetProperty("id").GetString();
 		host.RegisterApiCleanup(HttpMethod.Delete, $"api/tenant/{Uri.EscapeDataString(tenantId!)}");
 		host.RegisterProcessDefinitionCleanup(processKey, tenantId);
 		string? formId;
 		using var formResponse = await apiClient.PostAsJsonAsync("api/forms", new { tenantId, key = formKey, name = "Instance approval form", schema = CreateFormJson(host.RunId) }, TestContext.Current.CancellationToken);
 		var formBody = await formResponse.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
 		Assert.True(formResponse.IsSuccessStatusCode, formBody);
-		formId = JsonDocument.Parse(formBody).RootElement.GetProperty("id").GetString();
+		formId = JsonElement.Parse(formBody).GetProperty("id").GetString();
 		return (tenantId, formId);
 	}
 
@@ -3776,14 +3779,14 @@ public sealed partial class LocalStudioInfrastructureTests(LocalStudioE2ETestHos
 		using var tenantResponse = await apiClient.PostAsJsonAsync("api/tenant", new { name = tenantName, description = "Process instances suspend/resume/delete E2E" }, TestContext.Current.CancellationToken);
 		var tenantBody = await tenantResponse.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
 		Assert.True(tenantResponse.IsSuccessStatusCode, tenantBody);
-		tenantId = JsonDocument.Parse(tenantBody).RootElement.GetProperty("id").GetString();
+		tenantId = JsonElement.Parse(tenantBody).GetProperty("id").GetString();
 		host.RegisterApiCleanup(HttpMethod.Delete, $"api/tenant/{Uri.EscapeDataString(tenantId!)}");
 		host.RegisterProcessDefinitionCleanup(processKey, tenantId);
 		string? formId;
 		using var formResponse = await apiClient.PostAsJsonAsync("api/forms", new { tenantId, key = formKey, name = "Instance mgmt approval form", schema = CreateFormJson(host.RunId) }, TestContext.Current.CancellationToken);
 		var formBody = await formResponse.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
 		Assert.True(formResponse.IsSuccessStatusCode, formBody);
-		formId = JsonDocument.Parse(formBody).RootElement.GetProperty("id").GetString();
+		formId = JsonElement.Parse(formBody).GetProperty("id").GetString();
 		return (tenantId, formId);
 	}
 
@@ -4147,7 +4150,7 @@ public sealed partial class LocalStudioInfrastructureTests(LocalStudioE2ETestHos
 				   TestContext.Current.CancellationToken);
 		var body = await start.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
 		Assert.True(start.IsSuccessStatusCode, body);
-		return JsonDocument.Parse(body).RootElement.GetProperty("id").GetGuid();
+		return JsonElement.Parse(body).GetProperty("id").GetGuid();
 	}
 
 	private static async Task<List<Guid>> StartSignalInstancesAsync(HttpClient apiClient, string signalProcessKey, string runId)
@@ -4161,7 +4164,7 @@ public sealed partial class LocalStudioInfrastructureTests(LocalStudioE2ETestHos
 				TestContext.Current.CancellationToken);
 			var body = await start.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
 			Assert.True(start.IsSuccessStatusCode, body);
-			signalInstanceIds.Add(JsonDocument.Parse(body).RootElement.GetProperty("id").GetGuid());
+			signalInstanceIds.Add(JsonElement.Parse(body).GetProperty("id").GetGuid());
 		}
 		return signalInstanceIds;
 	}
@@ -4278,7 +4281,7 @@ public sealed partial class LocalStudioInfrastructureTests(LocalStudioE2ETestHos
 				   TestContext.Current.CancellationToken);
 		var body = await start.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
 		Assert.True(start.IsSuccessStatusCode, body);
-		return JsonDocument.Parse(body).RootElement.GetProperty("id").GetGuid();
+		return JsonElement.Parse(body).GetProperty("id").GetGuid();
 	}
 
 	private async Task RunDebugTraceAsync(IPage page, string debugBpmn)
@@ -4352,7 +4355,7 @@ public sealed partial class LocalStudioInfrastructureTests(LocalStudioE2ETestHos
 			TestContext.Current.CancellationToken);
 		var body = await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
 		Assert.True(response.IsSuccessStatusCode, body);
-		return JsonDocument.Parse(body).RootElement.GetProperty("id").GetGuid();
+		return JsonElement.Parse(body).GetProperty("id").GetGuid();
 	}
 
 	private static async Task<Guid> StartMigrationInstanceAsync(HttpClient apiClient, string sourceKey, string businessKey, bool useRetry = false)
@@ -4366,7 +4369,7 @@ public sealed partial class LocalStudioInfrastructureTests(LocalStudioE2ETestHos
 					   TestContext.Current.CancellationToken));
 			var bodyB = await startB.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
 			Assert.True(startB.IsSuccessStatusCode, bodyB);
-			retriedId = JsonDocument.Parse(bodyB).RootElement.GetProperty("id").GetGuid();
+			retriedId = JsonElement.Parse(bodyB).GetProperty("id").GetGuid();
 			return retriedId;
 		}
 
@@ -4376,7 +4379,7 @@ public sealed partial class LocalStudioInfrastructureTests(LocalStudioE2ETestHos
 				   TestContext.Current.CancellationToken);
 		var body = await start.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
 		Assert.True(start.IsSuccessStatusCode, body);
-		return JsonDocument.Parse(body).RootElement.GetProperty("id").GetGuid();
+		return JsonElement.Parse(body).GetProperty("id").GetGuid();
 	}
 
 	private static async Task<Guid> ExecuteMigrationViaApiAsync(HttpClient apiClient, string sourceKey, string targetKey)
@@ -4388,12 +4391,12 @@ public sealed partial class LocalStudioInfrastructureTests(LocalStudioE2ETestHos
 				   TestContext.Current.CancellationToken);
 		var planBody = await planResponse.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
 		Assert.True(planResponse.IsSuccessStatusCode, planBody);
-		var planId = JsonDocument.Parse(planBody).RootElement.GetProperty("id").GetGuid();
+		var planId = JsonElement.Parse(planBody).GetProperty("id").GetGuid();
 		using var execResponse = await apiClient.PostAsync(
 			$"api/migration/execute/{planId}", null, TestContext.Current.CancellationToken);
 		var execBody = await execResponse.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
 		Assert.True(execResponse.IsSuccessStatusCode, execBody);
-		executionId = JsonDocument.Parse(execBody).RootElement.GetProperty("id").GetGuid();
+		executionId = JsonElement.Parse(execBody).GetProperty("id").GetGuid();
 		return executionId;
 	}
 
@@ -4536,7 +4539,7 @@ public sealed partial class LocalStudioInfrastructureTests(LocalStudioE2ETestHos
 				   TestContext.Current.CancellationToken);
 		var tenantBody = await tenantResponse.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
 		Assert.True(tenantResponse.IsSuccessStatusCode, tenantBody);
-		var tenantId = JsonDocument.Parse(tenantBody).RootElement.GetProperty("id").GetString();
+		var tenantId = JsonElement.Parse(tenantBody).GetProperty("id").GetString();
 		Assert.False(string.IsNullOrWhiteSpace(tenantId));
 		host.RegisterApiCleanup(HttpMethod.Delete, $"api/tenant/{Uri.EscapeDataString(tenantId)}");
 		return tenantId;

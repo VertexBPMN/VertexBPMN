@@ -184,7 +184,7 @@ public sealed class DmnDecisionGraph
 				foreach (var reference in clone.DescendantsAndSelf().Attributes("href"))
 				{
 					var href = reference.Value;
-					var fragmentIndex = href.LastIndexOf('#');
+					var fragmentIndex = href.LastIndexOf('#', StringComparison.Ordinal);
 					var targetNamespace = fragmentIndex == 0 ? ownerNamespace : href[..fragmentIndex];
 					var targetId = Uri.UnescapeDataString(href[(fragmentIndex + 1)..]);
 					if (!byNamespace.ContainsKey(targetNamespace)
@@ -772,7 +772,7 @@ public sealed class DmnDecisionGraph
 		if (match.Name.LocalName == "literalExpression")
 		{
 			var text = ExpressionText(match).Trim();
-			if (text.Length >= 2 && text.StartsWith('"') && text.EndsWith('"'))
+			if (text.Length >= 2 && text.StartsWith('"', StringComparison.Ordinal) && text.EndsWith('"', StringComparison.Ordinal))
 			{
 				throw new InvalidOperationException("DMN filter match expression must be boolean-compatible.");
 			}
@@ -2070,12 +2070,12 @@ public sealed class DmnDecisionGraph
 	private string LocalReference(XElement element, string attribute)
 	{
 		var reference = RequiredAttribute(element, attribute);
-		if (reference.StartsWith('#'))
+		if (reference.StartsWith('#', StringComparison.Ordinal))
 		{
 			return Uri.UnescapeDataString(reference[1..]);
 		}
 
-		var fragmentIndex = reference.LastIndexOf('#');
+		var fragmentIndex = reference.LastIndexOf('#', StringComparison.Ordinal);
 		var modelNamespace = (string?)_root.Attribute("namespace");
 		if (fragmentIndex > 0
 			&& string.Equals(reference[..fragmentIndex], modelNamespace, StringComparison.Ordinal))

@@ -14,7 +14,7 @@ internal static class EndpointPathParameters
         for (var index = 0; index < template.Length; index++)
         {
             var segment = template[index];
-            if (segment.StartsWith('{')) { values.Add(segment[1..^1], actual[index]); }
+            if (segment.StartsWith('{', StringComparison.Ordinal)) { values.Add(segment[1..^1], actual[index]); }
             else if (segment != actual[index]) { return null; }
         }
         return JsonSerializer.SerializeToElement(values);

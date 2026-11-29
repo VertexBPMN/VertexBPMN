@@ -17,39 +17,47 @@ public sealed class ProductionProcessInstanceStore : IProcessInstanceStore
     // BPMN
     public async Task SaveBpmnModelAsync(string processId, string bpmnXml)
     {
-        var existing = await _db.ProcessDefinitions.FirstOrDefaultAsync(p => p.Key == processId);
-        if (existing == null)
+        var currentVersion = await GlobalDefinitions(processId)
+            .Select(p => (int?)p.Version).FirstOrDefaultAsync() ?? 0;
+        _db.ProcessDefinitions.Add(new ProcessDefinition
         {
-            _db.ProcessDefinitions.Add(new ProcessDefinition
-            {
-                Id = Guid.NewGuid(),
-                Key = processId,
-                Name = processId,
-                Version = 1,
-                BpmnXml = bpmnXml,
-                CreatedAt = DateTime.UtcNow
-            });
-        }
-        else
-        {
-            existing.BpmnXml = bpmnXml;
-			existing.Version++;
-        }
+            Id = Guid.NewGuid(),
+            Key = processId,
+            Name = processId,
+            Version = checked(currentVersion + 1),
+            Deployment = new EngineDeployment { Id = Guid.NewGuid(), Name = processId, CreatedAt = DateTime.UtcNow },
+            BpmnXml = bpmnXml,
+            CreatedAt = DateTime.UtcNow
+        });
         await _db.SaveChangesAsync();
     }
 
     public async Task<string> GetBpmnModelAsync(string processId)
-        => (await _db.ProcessDefinitions.AsNoTracking()
-                .FirstOrDefaultAsync(p => p.Key == processId))
+        => (await GlobalDefinitions(processId).AsNoTracking().FirstOrDefaultAsync())
             ?.BpmnXml ?? throw new InvalidOperationException($"Process {processId} not found.");
 
     public async Task<IEnumerable<string>> ListProcessesAsync()
         => await _db.ProcessDefinitions.AsNoTracking()
+            .Where(p => p.TenantId == null)
             .Select(p => p.Key)
             .Distinct()
             .ToListAsync();
 
+    private IOrderedQueryable<ProcessDefinition> GlobalDefinitions(string processId) =>
+        _db.ProcessDefinitions.Where(p => p.Key == processId && p.TenantId == null)
+            .OrderByDescending(p => p.Version);
+
     // Instances
+    public async Task StartProcessInstanceAsync(ProcessInstance instance, string deploymentKey, string? deployedXml, CancellationToken cancellationToken = default)
+    {
+        instance.ProcessDefinitionId = await GlobalDefinitions(deploymentKey)
+            .Where(p => deployedXml == null || p.BpmnXml == deployedXml)
+            .Select(p => (Guid?)p.Id).FirstOrDefaultAsync(cancellationToken)
+            ?? throw new InvalidOperationException($"Process definition '{deploymentKey}' has not been deployed.");
+        _db.ProcessInstances.Add(instance);
+        await _db.SaveChangesAsync(cancellationToken);
+    }
+
     public async Task SaveInstanceAsync(ProcessInstance instance)
     {
         var tracked = await _db.ProcessInstances.FindAsync(instance.Id);
@@ -61,6 +69,7 @@ public sealed class ProductionProcessInstanceStore : IProcessInstanceStore
         {
             tracked.State = instance.State;
             tracked.EndedAt = instance.EndedAt;
+            tracked.Status = instance.Status;
         }
         await _db.SaveChangesAsync();
     }
@@ -96,6 +105,13 @@ public sealed class ProductionProcessInstanceStore : IProcessInstanceStore
         }
         else
         {
+            if (existing.ProcessInstanceId != token.ProcessInstanceId)
+            {
+                throw new InvalidOperationException("An execution token cannot move between process instances.");
+            }
+            existing.CurrentNodeId = token.CurrentNodeId;
+            existing.NodeType = token.NodeType;
+            existing.Variables = new(token.Variables, StringComparer.Ordinal);
             existing.State = token.State;
             existing.AssignedWorker = token.AssignedWorker;
             existing.AssignedAt = token.AssignedAt;
@@ -115,6 +131,10 @@ public sealed class ProductionProcessInstanceStore : IProcessInstanceStore
             .OrderBy(t => t.CreatedAt)
             .Take(500)
             .ToListAsync();
+
+    public async Task<IReadOnlyList<ExecutionToken>> GetTokensForInstanceAsync(Guid processInstanceId, CancellationToken cancellationToken = default)
+        => await _db.ExecutionTokens.AsNoTracking().Where(t => t.ProcessInstanceId == processInstanceId)
+            .OrderBy(t => t.CreatedAt).ThenBy(t => t.Id).ToListAsync(cancellationToken);
 
     // Worker
     public Task SaveWorkerAsync(WorkerNode worker) => Task.CompletedTask; // TODO: Implement persistence (Upsert)

@@ -205,7 +205,7 @@ public sealed partial class LocalStudioInfrastructureTests
 				TestContext.Current.CancellationToken);
 			var body = await correlate.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
 			Assert.True(correlate.IsSuccessStatusCode, body);
-			var resultType = JsonDocument.Parse(body).RootElement.GetProperty("resultType").GetString();
+			var resultType = JsonElement.Parse(body).GetProperty("resultType").GetString();
 			correlationSucceeded = string.Equals(resultType, "correlated", StringComparison.OrdinalIgnoreCase);
 			if (!correlationSucceeded)
 			{

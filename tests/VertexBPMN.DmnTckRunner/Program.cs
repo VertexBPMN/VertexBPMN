@@ -6,14 +6,16 @@ using System.Xml;
 using System.Xml.Linq;
 using VertexBPMN.Application;
 
-return DmnTckProgram.Run(args);
+namespace VertexBPMN.DmnTckRunner;
 
-internal static class DmnTckProgram
+internal static partial class Program
 {
     private static readonly XNamespace TestNamespace = "http://www.omg.org/spec/DMN/20160719/testcase";
     private static readonly XNamespace XsiNamespace = "http://www.w3.org/2001/XMLSchema-instance";
 
-    public static int Run(string[] args)
+    private static readonly JsonSerializerOptions ReportOptions = new() { WriteIndented = true };
+
+    private static int Main(string[] args)
     {
         if (args.Length == 0 || !Directory.Exists(args[0]))
         {
@@ -39,18 +41,7 @@ internal static class DmnTckProgram
                 return 2;
             }
 
-            var definitions = Directory.EnumerateFiles(
-                         levelDirectory,
-                         "*-test-*.xml",
-                         SearchOption.AllDirectories)
-                .Where(path => groupFilter is null
-                               || string.Equals(
-                                   Path.GetFileName(Path.GetDirectoryName(path)),
-                                   groupFilter,
-                                   StringComparison.Ordinal))
-                .Order(StringComparer.Ordinal)
-                .ToArray();
-            foreach (var testDefinitionPath in definitions)
+            foreach (var testDefinitionPath in EnumerateDefinitions(levelDirectory, groupFilter))
             {
                 RunDefinition(testDefinitionPath, failures, ref total, ref succeeded);
                 Console.Error.WriteLine(
@@ -69,9 +60,20 @@ internal static class DmnTckProgram
             failed = failures.Count,
             failures
         };
-        Console.WriteLine(JsonSerializer.Serialize(report, new JsonSerializerOptions { WriteIndented = true }));
+        Console.WriteLine(JsonSerializer.Serialize(report, ReportOptions));
+        if (total == 0)
+        {
+            Console.Error.WriteLine("No DMN-TCK test cases matched the selected corpus, levels and group.");
+            return 2;
+        }
         return failures.Count == 0 ? 0 : 1;
     }
+
+    private static IEnumerable<string> EnumerateDefinitions(string levelDirectory, string? groupFilter) =>
+        Directory.EnumerateFiles(levelDirectory, "*-test-*.xml", SearchOption.AllDirectories)
+            .Where(path => groupFilter is null
+                || string.Equals(Path.GetFileName(Path.GetDirectoryName(path)), groupFilter, StringComparison.Ordinal))
+            .Order(StringComparer.Ordinal);
 
     private static void RunDefinition(
         string testDefinitionPath,
@@ -90,7 +92,9 @@ internal static class DmnTckProgram
                 LoadOptions.SetLineInfo | LoadOptions.PreserveWhitespace);
             var modelName = tests.Root?.Element(TestNamespace + "modelName")?.Value;
             if (string.IsNullOrWhiteSpace(modelName))
+            {
                 throw new InvalidOperationException("testCases/modelName is missing.");
+            }
             var modelPath = Path.Combine(Path.GetDirectoryName(testDefinitionPath)!, modelName);
             dmnXml = File.ReadAllText(modelPath);
             importedDmnXml = Directory.EnumerateFiles(Path.GetDirectoryName(modelPath)!, "*.dmn")
@@ -138,7 +142,9 @@ internal static class DmnTckProgram
                 StringComparer.Ordinal);
         var resultNodes = testCase.Elements(TestNamespace + "resultNode").ToArray();
         if (resultNodes.Length == 0)
+        {
             throw new InvalidOperationException("The TCK case contains no resultNode.");
+        }
 
         var caseType = ((string?)testCase.Attribute("type") ?? "decision").Trim();
         var invocableName = (string?)testCase.Attribute("invocableName");
@@ -146,6 +152,7 @@ internal static class DmnTckProgram
         {
             var resultName = RequiredAttribute(resultNode, "name");
             var expectsError = (bool?)resultNode.Attribute("errorResult") == true;
+            IReadOnlyDictionary<string, object> actualVariables;
             try
             {
                 var targetName = caseType == "decisionService" && !string.IsNullOrWhiteSpace(invocableName)
@@ -153,38 +160,50 @@ internal static class DmnTckProgram
                     : resultName;
                 var targetId = ResolveTargetId(definitions, caseType, targetName);
                 graph ??= DmnDecisionGraph.Parse(dmnXml, targetId, importedDmnXml);
-                var actualVariables = graph.Evaluate(targetId, inputs);
-                if (expectsError)
-                {
-                    var expectedErrorElement = resultNode.Element(TestNamespace + "expected");
-                    var expectedErrorValue = expectedErrorElement is null ? null : ReadValue(expectedErrorElement);
-                    var actualErrorValue = ResolveActual(actualVariables, resultName, expectedErrorValue);
-                    if (actualErrorValue is null) continue;
-                    throw new TckAssertionException(
-                        $"Expected an error or null result for '{resultName}', but evaluation returned {Format(actualErrorValue)}.");
-                }
-
-                var expectedElement = resultNode.Element(TestNamespace + "expected")
-                    ?? throw new TckAssertionException($"Expected value for '{resultName}' is missing.");
-                var expected = ReadValue(expectedElement);
-                var actual = ResolveActual(actualVariables, resultName, expected);
-                if (!StructuralEquals(expected, actual))
-                    throw new TckAssertionException(
-                        $"Result '{resultName}' differs. Expected {Format(expected)}, actual {Format(actual)}.");
-            }
-            catch (TckAssertionException)
-            {
-                throw;
+                actualVariables = graph.Evaluate(targetId, inputs);
             }
             catch when (expectsError)
             {
                 // The TCK explicitly expects evaluation to fail for this result.
+                continue;
             }
             catch (Exception exception)
             {
                 throw new InvalidOperationException(
                     $"Result '{resultName}' could not be evaluated: {exception.Message}", exception);
             }
+
+            AssertResult(resultNode, resultName, expectsError, actualVariables);
+        }
+    }
+
+    private static void AssertResult(
+        XElement resultNode,
+        string resultName,
+        bool expectsError,
+        IReadOnlyDictionary<string, object> actualVariables)
+    {
+        if (expectsError)
+        {
+            var expectedErrorElement = resultNode.Element(TestNamespace + "expected");
+            var expectedErrorValue = expectedErrorElement is null ? null : ReadValue(expectedErrorElement);
+            var actualErrorValue = ResolveActual(actualVariables, resultName, expectedErrorValue);
+            if (actualErrorValue is null)
+            {
+                return;
+            }
+            throw new InvalidOperationException(
+                $"Expected an error or null result for '{resultName}', but evaluation returned {Format(actualErrorValue)}.");
+        }
+
+        var expectedElement = resultNode.Element(TestNamespace + "expected")
+            ?? throw new InvalidOperationException($"Expected value for '{resultName}' is missing.");
+        var expected = ReadValue(expectedElement);
+        var actual = ResolveActual(actualVariables, resultName, expected);
+        if (!StructuralEquals(expected, actual))
+        {
+            throw new InvalidOperationException(
+                $"Result '{resultName}' differs. Expected {Format(expected)}, actual {Format(actual)}.");
         }
     }
 
@@ -206,8 +225,14 @@ internal static class DmnTckProgram
         string resultName,
         object? expected)
     {
-        if (actualVariables.TryGetValue(resultName, out var value)) return value;
-        if (expected is IDictionary) return actualVariables;
+        if (actualVariables.TryGetValue(resultName, out var value))
+        {
+            return value;
+        }
+        if (expected is IDictionary)
+        {
+            return actualVariables;
+        }
         if (expected is IEnumerable and not string
             && actualVariables.Count > 1
             && actualVariables.Values.All(candidate => candidate is IEnumerable and not string))
@@ -224,8 +249,11 @@ internal static class DmnTckProgram
                     StringComparer.Ordinal))
                 .ToList();
         }
-        if (actualVariables.Count == 1) return actualVariables.Values.Single();
-        throw new TckAssertionException(
+        if (actualVariables.Count == 1)
+        {
+            return actualVariables.Values.Single();
+        }
+        throw new InvalidOperationException(
             $"Result '{resultName}' is absent. Returned keys: {string.Join(", ", actualVariables.Keys)}.");
     }
 
@@ -234,7 +262,10 @@ internal static class DmnTckProgram
         var value = container.Element(TestNamespace + "value");
         if (value is not null)
         {
-            if ((bool?)value.Attribute(XsiNamespace + "nil") == true) return null;
+            if ((bool?)value.Attribute(XsiNamespace + "nil") == true)
+            {
+                return null;
+            }
             var type = ((string?)value.Attribute(XsiNamespace + "type"))?.Split(':').LastOrDefault();
             return ParseScalar(value.Value, type, preserveTemporalType);
         }
@@ -242,7 +273,10 @@ internal static class DmnTckProgram
         var list = container.Element(TestNamespace + "list");
         if (list is not null)
         {
-            if ((bool?)list.Attribute(XsiNamespace + "nil") == true) return null;
+            if ((bool?)list.Attribute(XsiNamespace + "nil") == true)
+            {
+                return null;
+            }
             return list.Elements(TestNamespace + "item")
                 .Select(item => ReadValue(item, preserveTemporalType))
                 .ToList();
@@ -250,10 +284,12 @@ internal static class DmnTckProgram
 
         var components = container.Elements(TestNamespace + "component").ToArray();
         if (components.Length > 0)
+        {
             return components.ToDictionary(
                 component => AttributeValue(component, "name"),
                 component => ReadValue(component, preserveTemporalType),
                 StringComparer.Ordinal);
+        }
 
         return null;
     }
@@ -280,48 +316,68 @@ internal static class DmnTckProgram
 
     private static bool StructuralEquals(object? expected, object? actual)
     {
-        if (ReferenceEquals(expected, actual)) return true;
-        if (expected is null || actual is null) return false;
+        if (ReferenceEquals(expected, actual))
+        {
+            return true;
+        }
+        if (expected is null || actual is null)
+        {
+            return false;
+        }
         if (expected is IDictionary expectedDictionary && actual is IDictionary actualDictionary)
         {
-            if (expectedDictionary.Count != actualDictionary.Count) return false;
+            if (expectedDictionary.Count != actualDictionary.Count)
+            {
+                return false;
+            }
             foreach (var key in expectedDictionary.Keys)
+            {
                 if (!actualDictionary.Contains(key)
                     || !StructuralEquals(expectedDictionary[key], actualDictionary[key]))
+                {
                     return false;
+                }
+            }
             return true;
         }
 
         if (expected is IEnumerable expectedSequence and not string
             && actual is IEnumerable actualSequence and not string)
+        {
             return expectedSequence.Cast<object?>().SequenceEqual(
                 actualSequence.Cast<object?>(), StructuralComparer.Instance);
+        }
         if (TryGetDecimal(expected, out var expectedNumber)
             && TryGetDecimal(actual, out var actualNumber))
+        {
             return Math.Abs(expectedNumber - actualNumber) < 0.00000001m;
+        }
         if (expected is string expectedText && actual is string actualText)
         {
             if (TryCompareFeelDurations(expectedText, actualText, out var durationsEqual))
+            {
                 return durationsEqual;
+            }
             if (DateTimeOffset.TryParse(expectedText, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var expectedDateTime)
                 && DateTimeOffset.TryParse(actualText, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var actualDateTime))
+            {
                 return expectedDateTime.EqualsExact(actualDateTime);
+            }
         }
         return string.Equals(expected.ToString(), actual.ToString(), StringComparison.Ordinal);
     }
 
     private static bool TryCompareFeelDurations(string expected, string actual, out bool equal)
     {
-        const string yearMonthPattern = "^(?<sign>-)?P(?:(?<years>[0-9]+(?:\\.[0-9]+)?)Y)?(?:(?<months>[0-9]+(?:\\.[0-9]+)?)M)?$";
-        var expectedYearMonth = Regex.Match(expected, yearMonthPattern, RegexOptions.CultureInvariant);
-        var actualYearMonth = Regex.Match(actual, yearMonthPattern, RegexOptions.CultureInvariant);
+        var expectedYearMonth = YearMonthDuration().Match(expected);
+        var actualYearMonth = YearMonthDuration().Match(actual);
         if (expectedYearMonth.Success && actualYearMonth.Success)
         {
             equal = ToMonths(expectedYearMonth) == ToMonths(actualYearMonth);
             return true;
         }
 
-        if (IsDayTimeDuration(expected) && IsDayTimeDuration(actual))
+        if (DayTimeDuration().IsMatch(expected) && DayTimeDuration().IsMatch(actual))
         {
             try
             {
@@ -345,13 +401,16 @@ internal static class DmnTckProgram
             var months = match.Groups["months"].Success
                 ? decimal.Parse(match.Groups["months"].Value, CultureInfo.InvariantCulture)
                 : 0m;
-            var total = years * 12m + months;
+            var total = (years * 12m) + months;
             return match.Groups["sign"].Success ? -total : total;
         }
-
-        static bool IsDayTimeDuration(string value) =>
-            Regex.IsMatch(value, "^-?P(?=.+)(?:(?:[0-9]+(?:\\.[0-9]+)?)D)?(?:T(?=.+)(?:(?:[0-9]+(?:\\.[0-9]+)?)H)?(?:(?:[0-9]+(?:\\.[0-9]+)?)M)?(?:(?:[0-9]+(?:\\.[0-9]+)?)S)?)?$", RegexOptions.CultureInvariant);
     }
+
+    [GeneratedRegex("^(?<sign>-)?P(?:(?<years>[0-9]+(?:\\.[0-9]+)?)Y)?(?:(?<months>[0-9]+(?:\\.[0-9]+)?)M)?$", RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 1000)]
+    private static partial Regex YearMonthDuration();
+
+    [GeneratedRegex("^-?P(?=.+)(?:(?:[0-9]+(?:\\.[0-9]+)?)D)?(?:T(?=.+)(?:(?:[0-9]+(?:\\.[0-9]+)?)H)?(?:(?:[0-9]+(?:\\.[0-9]+)?)M)?(?:(?:[0-9]+(?:\\.[0-9]+)?)S)?)?$", RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 1000)]
+    private static partial Regex DayTimeDuration();
 
     private static bool TryGetDecimal(object value, out decimal number)
     {
@@ -387,12 +446,11 @@ internal static class DmnTckProgram
     private static string RelativeId(string path) => Path.GetFileName(Path.GetDirectoryName(path)) + "/" + Path.GetFileName(path);
 
     private sealed record TckFailure(string Definition, string TestCase, string Message);
-    private sealed class TckAssertionException(string message) : Exception(message);
 
     private sealed class StructuralComparer : IEqualityComparer<object?>
     {
         public static StructuralComparer Instance { get; } = new();
-        public new bool Equals(object? left, object? right) => StructuralEquals(left, right);
-        public int GetHashCode(object? value) => value?.GetHashCode() ?? 0;
+        public new bool Equals(object? x, object? y) => StructuralEquals(x, y);
+        public int GetHashCode(object? obj) => obj?.GetHashCode() ?? 0;
     }
 }

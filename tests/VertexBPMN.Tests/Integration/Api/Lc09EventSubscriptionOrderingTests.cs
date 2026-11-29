@@ -8,6 +8,7 @@ using VertexBPMN.Infrastructure.Operational;
 
 namespace VertexBPMN.Tests.Integration.Api;
 
+[Collection(Lc09ContractHost.CollectionName)]
 public sealed class Lc09EventSubscriptionOrderingTests
 {
     [Fact]

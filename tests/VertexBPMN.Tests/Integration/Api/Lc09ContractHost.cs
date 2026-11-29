@@ -18,6 +18,9 @@ namespace VertexBPMN.Tests.Integration.Api;
 // Contract host: test principal, not JWT/OIDC acceptance evidence.
 internal static class Lc09ContractHost
 {
+    // All contract hosts migrate and exercise the same database, including global retention jobs.
+    internal const string CollectionName = "Lc09PostgresContract";
+
     internal static string Connection => Environment.GetEnvironmentVariable("LC09_TEST_CONNECTION")
         ?? throw new InvalidOperationException("LC09_TEST_CONNECTION must point to an isolated store.");
     internal static BpmnDbContext Database() => new(new DbContextOptionsBuilder<BpmnDbContext>()

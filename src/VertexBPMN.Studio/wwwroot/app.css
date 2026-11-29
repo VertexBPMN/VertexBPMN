@@ -71,6 +71,14 @@ a {
     grid-template-columns: minmax(0, 1fr);
 }
 
+.bpmn-io-shell:has(> .bpmn-local-export) {
+    grid-template-rows: auto minmax(0, 1fr);
+}
+
+.bpmn-io-shell > .bpmn-local-export {
+    grid-column: 1 / -1;
+}
+
 .bpmn-io-canvas {
     min-width: 0;
     min-height: 560px;

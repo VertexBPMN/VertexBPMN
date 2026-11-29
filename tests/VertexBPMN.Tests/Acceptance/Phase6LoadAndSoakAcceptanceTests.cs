@@ -648,7 +648,7 @@ public sealed class Phase6LoadAndSoakAcceptanceTests(ITestOutputHelper output)
 			RedirectStandardError = true,
 			UseShellExecute = false
 		};
-		psi.ArgumentList.Add("src/VertexBPMN.Api/bin/Release/net10.0/VertexBPMN.Api.dll");
+		psi.ArgumentList.Add("src/VertexBPMN.Api/bin/Release/net11.0/VertexBPMN.Api.dll");
 		psi.Environment["ASPNETCORE_ENVIRONMENT"] = "Development";
 		psi.Environment["DOTNET_ENVIRONMENT"] = "Development";
 		psi.Environment["OperationalMode"] = "Development";

@@ -39,7 +39,7 @@ function Invoke-DotNet {
 
 function Invoke-LocalTestRunner {
     $runnerName = if ($IsWindows -or $env:OS -eq "Windows_NT") { "VertexBPMN.Studio.UiTests.exe" } else { "VertexBPMN.Studio.UiTests" }
-    $runner = Join-Path $repositoryRoot "tests/VertexBPMN.Studio.UiTests/bin/Release/net10.0/$runnerName"
+    $runner = Join-Path $repositoryRoot "tests/VertexBPMN.Studio.UiTests/bin/Release/net11.0/$runnerName"
     if (-not (Test-Path -LiteralPath $runner)) {
         throw "The local xUnit runner was not produced at '$runner'."
     }

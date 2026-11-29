@@ -89,7 +89,7 @@ Build und gezielte Ausführung:
 export DOTNET_ROOT=$HOME/.dotnet; export PATH=$HOME/.dotnet:$PATH
 cd ~/repo/VertexBPMN
 dotnet build tests/VertexBPMN.Tests/VertexBPMN.Tests.csproj -c Release --nologo -v q
-dotnet tests/VertexBPMN.Tests/bin/Release/net10.0/VertexBPMN.Tests.dll \
+dotnet tests/VertexBPMN.Tests/bin/Release/net11.0/VertexBPMN.Tests.dll \
   -class "VertexBPMN.Tests.Unit.Infrastructure.AzureServiceBusIntegrationTests"
 ```
 

@@ -36,7 +36,7 @@ function Invoke-Recorded {
 function Invoke-Suite {
     param([string]$Name, [string]$Project, [string[]]$Filter, [string[]]$Required)
     $suffix = if ($env:OS -eq 'Windows_NT') { '.exe' } else { '' }
-    $runner = Join-Path $repo "tests/$Project/bin/Release/net10.0/$Project$suffix"
+    $runner = Join-Path $repo "tests/$Project/bin/Release/net11.0/$Project$suffix"
     $report = Join-Path $output "$Name.xml"
     Write-Host "Running $Name..."
     $started = [DateTime]::UtcNow
@@ -81,8 +81,8 @@ try {
     Invoke-Recorded 'build' { dotnet build VertexBPMN.sln -c Release --no-restore -m:1 -p:SkipBpmnIoAssetBuild=true }
     $summary.Artifacts = @('src/VertexBPMN.Api', 'src/VertexBPMN.Studio', 'tests/VertexBPMN.Tests', 'tests/VertexBPMN.Studio.UiTests') | ForEach-Object {
         $name = Split-Path $_ -Leaf
-        $artifact = Join-Path $repo "$_/bin/Release/net10.0/$name.dll"
-        @{ Path = "$_/bin/Release/net10.0/$name.dll"; SHA256 = (Get-FileHash -LiteralPath $artifact -Algorithm SHA256).Hash }
+        $artifact = Join-Path $repo "$_/bin/Release/net11.0/$name.dll"
+        @{ Path = "$_/bin/Release/net11.0/$name.dll"; SHA256 = (Get-FileHash -LiteralPath $artifact -Algorithm SHA256).Hash }
     }
     Invoke-Recorded 'packages' { dotnet list VertexBPMN.sln package --include-transitive }
     if ($Infrastructure -eq 'Wslc') {

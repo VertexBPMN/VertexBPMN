@@ -39,7 +39,7 @@ internal sealed class DashboardLauncher
 			OpenBrowser(studioUrl);
 		}
 
-		await Console.Out.WriteLineAsync($"Dashboard: {studioUrl}");
+		await Console.Out.WriteLineAsync($"Dashboard: {studioUrl}", cancellationToken);
     }
 
     public void StopOwnedProcesses()

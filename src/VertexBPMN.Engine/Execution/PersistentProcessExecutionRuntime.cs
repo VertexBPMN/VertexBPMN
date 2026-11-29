@@ -142,7 +142,7 @@ public sealed partial class PersistentProcessExecutionRuntime(
 			LastModified = now,
 			State = "Running",
 			Status = ProcessInstanceStatus.Running,
-			Variables = variables is null ? [] : new Dictionary<string, object>(variables, StringComparer.Ordinal),
+			Variables = variables is null ? [with(StringComparer.Ordinal)] : new Dictionary<string, object>(variables, StringComparer.Ordinal),
 			Revision = 1
 		};
 	}
@@ -1434,12 +1434,12 @@ public sealed partial class PersistentProcessExecutionRuntime(
 	{
 		var value = expression.Trim();
 		if ((value.StartsWith("${", StringComparison.Ordinal) || value.StartsWith("#{", StringComparison.Ordinal))
-			&& value.EndsWith('}'))
+			&& value.EndsWith('}', StringComparison.Ordinal))
 		{
 			return value[2..^1].Trim();
 		}
 
-		return value.StartsWith('=') ? value[1..].Trim() : value;
+		return value.StartsWith('=', StringComparison.Ordinal) ? value[1..].Trim() : value;
 	}
 
 	private async Task CreateExternalTaskWaitAsync(
@@ -1486,7 +1486,7 @@ public sealed partial class PersistentProcessExecutionRuntime(
 			Revision = 1,
 			ActivityExecutionId = Guid.NewGuid(),
 			ScopeExecutionId = pending.MultiInstanceExecutionId ?? scopeId,
-			Variables = pending.LocalVariables is null ? [] : new(pending.LocalVariables, StringComparer.Ordinal),
+			Variables = pending.LocalVariables is null ? [with(StringComparer.Ordinal)] : new(pending.LocalVariables, StringComparer.Ordinal),
 			CreatedAt = _timeProvider.GetUtcNow().UtcDateTime
 		};
 		StoreExecutionContext(token, pending);
@@ -1505,7 +1505,7 @@ public sealed partial class PersistentProcessExecutionRuntime(
 			// Initial preview supports plain variable references; reject other expressions explicitly.
 			var name = mapping.Key[prefix.Length..];
 			var source = mapping.Value;
-			if (string.IsNullOrWhiteSpace(name) || name.StartsWith('$') || string.IsNullOrWhiteSpace(source)
+			if (string.IsNullOrWhiteSpace(name) || name.StartsWith('$', StringComparison.Ordinal) || string.IsNullOrWhiteSpace(source)
 				|| source.Any(character => !(char.IsLetterOrDigit(character) || character == '_')))
 			{
 				throw new InvalidOperationException("external_task_input_expression_unsupported");
@@ -2948,7 +2948,7 @@ public sealed partial class PersistentProcessExecutionRuntime(
 			State = "Running",
 			Status = ProcessInstanceStatus.Running,
 			Variables = variables is null
-				? []
+				? [with(StringComparer.Ordinal)]
 				: new Dictionary<string, object>(variables, StringComparer.Ordinal),
 			Revision = 1
 		};
@@ -3320,7 +3320,7 @@ public sealed partial class PersistentProcessExecutionRuntime(
 		var duration = node.TimeDuration;
 		if (string.IsNullOrWhiteSpace(duration) && !string.IsNullOrWhiteSpace(node.TimeCycle))
 		{
-			duration = node.TimeCycle.Split('/', StringSplitOptions.RemoveEmptyEntries).LastOrDefault(part => part.StartsWith('P'));
+			duration = node.TimeCycle.Split('/', StringSplitOptions.RemoveEmptyEntries).LastOrDefault(part => part.StartsWith('P', StringComparison.Ordinal));
 		}
 
 		if (string.IsNullOrWhiteSpace(duration))

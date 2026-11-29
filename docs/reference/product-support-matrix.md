@@ -1,7 +1,6 @@
 # Produkt-Support- und Acceptance-Matrix
 
-**Stand:** 01.11.2026
-**Geltungsbereich:** Full Product Support; bewertet wird der öffentlich nutzbare, persistente End-to-End-Pfad. Parser- oder Unit-Tests allein begründen keinen Produktsupport. Jede in dieser Matrix aufgeführte Fähigkeit ist qualifiziert und unterstützt.
+**Stand 28.11.2026.** Die Matrix beschreibt die öffentlich nutzbaren Ausführungspfade und ihre jeweilige Qualifikation. Die historischen Acceptance-Belege gelten für die dort getesteten Versionen und Profile. Der [Abnahmebericht für .NET 11](../reviews/2026-11-28-dotnet11-abnahme.md) nennt die auf diesem Stand ausgeführten Verträge und offenen Betriebsnachweise.
 
 ## Statusdefinitionen
 
@@ -29,7 +28,7 @@
 | Message-/Signal-Catch und Correlation | `supported` | Persistente Subscriptions werden tenantbezogen korreliert bzw. gesendet, konsumiert und genau einmal fortgesetzt. |
 | Kompensation | `supported` | Erfolgreich abgeschlossene Aktivitäten registrieren persistente Compensation-Subscriptions; standardkonforme Associations binden Boundary Events an Handler. Implizite Throws bleiben im aktuellen Scope, wiederholte Registrierungen werden nicht zusammengelegt und Handler laufen persistent, sequenziell und in umgekehrter Abschlussreihenfolge. Eingebettete Compensation Event Subprocesses sowie Transaction-Cancel mit vollständig abgeschlossener Kompensation vor dem Cancel-Boundary-Pfad sind durch P2-AC-03 und FPS-COMPENSATION-01 bis -04 belegt. |
 | Error, Escalation, Cancel und Terminate | `supported` | Hierarchische Error-/Escalation-Auflösung unterstützt Boundary Events und Event-Subprozesse einschließlich Root-Scope; interrupting Catches stornieren Queue, Tokens, Tasks, Jobs und Subscriptions, non-interrupting Escalations erhalten den ursprünglichen Pfad. Transaction Cancel und Scope-/Root-Terminate sind persistent über FPS-BPMN-06–09 und 17–18 belegt. |
-| Neustart, mehrere API-Replikate und Idempotenz | `supported` | Gemeinsame relationale Datenbank, Inbox-Constraint, Optimistic Concurrency und Lease/Locking sind durch Host-Neustart- und Zwei-Replika-Verträge belegt. |
+| Neustart, mehrere API-Replikate und Idempotenz | `supported` | Host-Neustart und konkurrierende Starts sind über die gemeinsame relationale Inbox abgesichert. Für SQL Server fehlt die providerspezifische Behandlung einer konkurrierenden Inbox-Einfügung. Der Zwei-Replika-Vertrag gilt derzeit nur für die geprüften Provider. |
 | Incident Recovery und Job Dead Letter | `supported` | Servicefehler erzeugen Incidents; Recovery setzt am betroffenen Knoten fort. Jobs besitzen Retry/Backoff, Lease und Dead-Letter-Zustand. |
 
 ## DMN
@@ -52,7 +51,7 @@
 | Fähigkeit | Status | Nachweis und Grenze |
 | --- | --- | --- |
 | REST API und .NET SDK für Deployment/Start | `supported` | REST startet qualifizierte BPMN-Modelle bis End-/Wait-State; die zentralen Verträge laufen über einen echten API-Host. |
-| gRPC | `supported` | gRPC und MCP verwenden dieselbe persistente CMMN-Runtime wie REST, geben stabile Case-Instance-IDs zurück und sind mit Lifecycle-, Case-File-, Event-, Discretionary-Item- und History-Verträgen belegt. |
+| gRPC | `supported` | Die zwei CMMN-gRPC-Verträge verwenden dieselbe persistente Case-Runtime wie REST. Die Bezeichnung MCP im zweiten Protokoll steht für Managed Case Processing. Der separate JSON-RPC-Adapter für KI-Werkzeuge hat einen eigenen Funktions- und Sicherheitsumfang. |
 | EF-Core-Runtime-Persistenz | `supported` | Instanzen, Tokens, Variablen, Tasks, Jobs, Subscriptions, Incidents, Inbox, Outbox und Worker-Registrierungen sind relational modelliert und migriert. |
 | Produktionskonfiguration und Mandantenschutz | `supported` | Production/Stage verlangen Connection Strings und persistenten Data-Protection-Keyring; Fake/InMemory/NoOp-Auflösungen und unsichere Script-/Connector-/Plug-in-Konfigurationen brechen den Start ab. |
 | Externe Brokerzustellung der Outbox | `supported` | Der persistente Publisher least Nachrichten atomar und replika-sicher und liefert mit stabilen Message-IDs, Retry-/Dead-Letter-Semantik und Broker-Readiness an RabbitMQ oder Kafka. Echte RabbitMQ-/PostgreSQL-Akzeptanztests werden lokal mit expliziten Verbindungsdaten qualifiziert; sie gehören nicht zum schnellen CI. |

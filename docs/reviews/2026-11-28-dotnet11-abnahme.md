@@ -1,5 +1,7 @@
 # VertexBPMN auf .NET 11
 
+Der [Maßnahmenplan zur .NET-11-Abnahme](2026-11-29-dotnet11-massnahmenplan.md) verfolgt die offenen Reviewbefunde bis zum Abnahmetest. Er nennt die bereits behobenen Fehler und die noch ausstehenden Nachweise je Betriebsprofil.
+
 Die Prüfung bezieht sich auf den Branch `codex/dotnet-11-solution` ab `b3fc1827d541ac6a78e57e089951825bd858573a`. Die Anwendung verwendet SDK 11.0.100, ASP.NET Core 11, EF Core 11 und die zu net11.0 gehörende Sprachversion C# 15. Das öffentliche SDK liefert Assemblies für .NET 10 und 11. Der Roslyn-Generator behält sein Compiler-Zielframework netstandard2.0. Alle 29 Projekte sind explizit in der Solution enthalten. [SDK-Auswahl](../../global.json) · [Solution](../../VertexBPMN.sln) · [SDK-Projekt](../../src/VertexBPMN.Sdk/VertexBPMN.Sdk.csproj)
 
 ## Änderungen mit Auswirkungen auf den Betrieb
@@ -85,3 +87,12 @@ Beim vollständigen CI-Lauf trat außerdem ein Problem mit der Isolation einer S
 | Weitere Prüfungen | DMN-TCK 3.391/3.391, Authentication 21/21 und EditorValidation 8/8 bestanden. |
 | Lokales PostgreSQL 17.11 und RabbitMQ 4.4.1 | Zusätzlich 5/5 PostgreSQL-Verträge (Registry und OIDC) und 4/4 P7-Konformitätsprüfungen bestanden, darunter der API-Wiederanlauf. Diese Läufe verwendeten den Zwischenbuild vor der letzten Korrektur im separaten verteilten ServiceTask-Pfad. |
 | Zentrale CI-Suite | Unveränderter lokaler Workflow-Befehl auf dem Endstand. 2.568 Fälle, davon 2.560 bestanden, 0 fehlgeschlagen und 8 planmäßig übersprungen. Fünf PostgreSQL-Fälle wurden im separaten Lauf ausgeführt. Zwei TypeSafe-Live-Tests und ein Azure-Keyring-Test setzen externe Zugangsdaten voraus. |
+
+## Nachtrag zur Paketabnahme am 29. November 2026
+
+Der Tag `v2.0.0` zeigt auf `d96706b7`. GitHub Actions baute beide Pakete und veröffentlichte sie über NuGet Trusted Publishing. Anschließend bezogen zwei unabhängige Verbraucher die Version 2.0.0 mit leeren Paket-Caches direkt von NuGet.org. [Release-Workflow](https://github.com/VertexBPMN/VertexBPMN/actions/runs/46282869538)
+
+| Paket | Beobachtung beim Test der öffentlichen Version |
+| --- | --- |
+| SDK | Auf .NET 10.0.15 und 11.0.0 wurde jeweils die zum Zielframework passende Assembly 2.0.0.0 mit dem Tag-Commit geladen. Gegen eine echte API mit frischer SQLite-Datenbank lieferte der Ablauf Deployment, Start, Einzelabfrage und Liste dieselbe abgeschlossene Instanz mit Modellschlüssel, Mandant, Geschäftsschlüssel und Variablen. Die Abfrage einer unbekannten ID lieferte keine Instanz. [NuGet-Paket](https://www.nuget.org/packages/VertexBPMN.Sdk/2.0.0) |
+| CLI | Nach der Installation in ein leeres Toolverzeichnis beendete sich `--help` mit Exitcode 0 und hinterließ im Aufrufverzeichnis keine Dateien. `register-bpmn ReleaseParent release.bpmn` und `execute-id ReleaseParent` erreichten `ChildDone` und `ParentDone`. Die unabhängige SQLite-Abfrage von `State` und `CallingActivityId` ergab genau die Zeilen `(Completed, NULL)` und `(Completed, CallReleaseChild)`. [NuGet-Paket](https://www.nuget.org/packages/VertexBPMN.Cli/2.0.0) |

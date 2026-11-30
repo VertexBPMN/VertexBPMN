@@ -8,6 +8,7 @@
   <Compile Include="../VertexBPMN.SourceControl.AuthHelper/BoundedProtocol.cs" Link="SourceControl/BoundedProtocol.cs" />
 </ItemGroup>
 <ItemGroup>
+  <PackageReference Include="Jint" Version="4.18.2" />
     <PackageReference Include="Microsoft.CodeAnalysis.CSharp.Workspaces" Version="5.12.0" PrivateAssets="all" />
     <PackageReference Include="Microsoft.CodeAnalysis.Workspaces.MSBuild" Version="5.12.0" PrivateAssets="all" />
     <PackageReference Include="Microsoft.EntityFrameworkCore" Version="11.0.0" />
@@ -22,7 +23,7 @@
     </PackageReference>
     <PackageReference Include="Microsoft.Extensions.Http.Resilience" Version="11.0.1" />
     <PackageReference Include="Confluent.Kafka" Version="2.16.0" />
-    <PackageReference Include="RabbitMQ.Client" Version="7.2.2" />
+    <PackageReference Include="RabbitMQ.Client" Version="7.3.0" />
     <PackageReference Include="Azure.Messaging.ServiceBus" Version="7.21.0" />
     <PackageReference Include="Azure.Identity" Version="1.21.0" />
     <PackageReference Include="Azure.Core" Version="1.65.0" />

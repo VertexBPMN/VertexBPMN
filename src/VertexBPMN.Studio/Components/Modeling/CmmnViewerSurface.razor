@@ -19,8 +19,8 @@
         if (!firstRender)
             return;
 
-        _module = await JSRuntime.InvokeAsync<IJSObjectReference>("import", "./js/cmmn-viewer.js");
-        _viewer = await _module.InvokeAsync<IJSObjectReference>("CmmnViewerInterop.createViewer", _canvasId, Xml);
+        _module = await JSRuntime.ImportModuleAsync("./js/cmmn-viewer.js");
+        _viewer = await _module.InvokeEditorAsync<IJSObjectReference>("CmmnViewerInterop.createViewer", _canvasId, Xml);
         _loadedXml = Xml;
         _initialized = true;
     }
@@ -29,7 +29,7 @@
     {
         if (_initialized && _module is not null && _viewer is not null && Xml != _loadedXml)
         {
-            await _module.InvokeVoidAsync("CmmnViewerInterop.loadXml", _viewer, Xml);
+            await _module.InvokeEditorAsync("CmmnViewerInterop.loadXml", _viewer, Xml);
             _loadedXml = Xml;
         }
     }

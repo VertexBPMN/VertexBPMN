@@ -149,7 +149,7 @@ public sealed class KeycloakRealmTemplateTests
 			.GetString();
 
 		Assert.False(root.TryGetProperty("unmanagedAttributePolicy", out _));
-		Assert.Equal(JsonSerializer.Serialize(root), JsonSerializer.Serialize(JsonDocument.Parse(embeddedProfile!).RootElement));
+		Assert.Equal(JsonSerializer.Serialize(root), JsonSerializer.Serialize(JsonElement.Parse(embeddedProfile!)));
 		Assert.False(tenant.GetProperty("multivalued").GetBoolean());
 		Assert.Equal(
 			["admin", "user"],

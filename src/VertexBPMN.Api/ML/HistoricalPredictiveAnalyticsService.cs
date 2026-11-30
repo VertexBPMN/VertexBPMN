@@ -96,7 +96,7 @@ internal sealed class HistoricalPredictiveAnalyticsService : IPredictiveAnalytic
 	public async Task<ProcessCompletionPrediction> PredictProcessCompletionAsync(Guid processInstanceId, string? tenantId = null)
 	{
 		var effectiveTenantId = EffectiveTenantId(tenantId);
-		var events = await _db.Events.AsNoTracking().Where(evt => evt.ProcessInstanceId == processInstanceId.ToString() && TenantMatches(evt.TenantId, effectiveTenantId)).OrderBy(evt => evt.Timestamp).ToListAsync().ConfigureAwait(false);
+		var events = await LoadTenantEventsAsync(effectiveTenantId, processInstanceId.ToString()).ConfigureAwait(false);
 		if (events.Count == 0)
 		{
 			throw new KeyNotFoundException($"Process instance '{processInstanceId}' was not found for the current tenant.");
@@ -105,12 +105,6 @@ internal sealed class HistoricalPredictiveAnalyticsService : IPredictiveAnalytic
 		var start = events.FirstOrDefault(IsProcessStart) ?? events[0];
 		var end = events.FirstOrDefault(IsProcessEnd);
 		var processDefinitionKey = ExtractProcessDefinitionKey(events) ?? "unknown";
-		var modelRecords = await LoadTrainingDataAsync(processDefinitionKey, effectiveTenantId).ConfigureAwait(false);
-		if (modelRecords.Count < MinimumTrainingSamples)
-		{
-			throw InsufficientData(processDefinitionKey, modelRecords.Count);
-		}
-
 		var duration = await PredictProcessDurationAsync(processDefinitionKey, new Dictionary<string, object>(StringComparer.Ordinal), effectiveTenantId).ConfigureAwait(false);
 		var now = end?.Timestamp ?? DateTimeOffset.UtcNow;
 		var elapsedMinutes = Math.Max(0, (now - start.Timestamp).TotalMinutes);
@@ -196,9 +190,27 @@ internal sealed class HistoricalPredictiveAnalyticsService : IPredictiveAnalytic
 		return events.GroupBy(evt => evt.ProcessInstanceId, StringComparer.Ordinal).Select(BuildTrainingRecord).Where(record => record is not null).Select(record => record!).Where(record => string.IsNullOrWhiteSpace(processDefinitionKey) || string.Equals(record.ProcessDefinitionKey, processDefinitionKey, StringComparison.OrdinalIgnoreCase)).ToList();
 	}
 
-	private async Task<List<ProcessMiningEvent>> LoadTenantEventsAsync(string? tenantId)
+	private async Task<List<ProcessMiningEvent>> LoadTenantEventsAsync(string? tenantId, string? processInstanceId = null)
 	{
-		return await _db.Events.AsNoTracking().Where(evt => TenantMatches(evt.TenantId, tenantId)).OrderBy(evt => evt.Timestamp).ToListAsync().ConfigureAwait(false);
+		var query = _db.Events.AsNoTracking();
+		if (tenantId is not null)
+		{
+			query = query.Where(evt => evt.TenantId == tenantId);
+		}
+		if (processInstanceId is not null)
+		{
+			query = query.Where(evt => evt.ProcessInstanceId == processInstanceId);
+		}
+
+		// Database collations may consider distinct tenant IDs equal. Apply the ordinal
+		// boundary before retaining any events for analytics. SQLite cannot order DateTimeOffset.
+		var cancellationToken = _httpContextAccessor.HttpContext?.RequestAborted ?? CancellationToken.None;
+		var events = await query.AsAsyncEnumerable()
+			.Where(evt => tenantId is null || string.Equals(evt.TenantId, tenantId, StringComparison.Ordinal))
+			.OrderBy(evt => evt.Timestamp)
+			.ThenBy(evt => evt.Id)
+			.ToListAsync(cancellationToken).ConfigureAwait(false);
+		return events;
 	}
 
 	private TrainedDurationModel TrainDurationModel(IReadOnlyList<TrainingRecord> records)
@@ -267,12 +279,20 @@ internal sealed class HistoricalPredictiveAnalyticsService : IPredictiveAnalytic
 	private string? EffectiveTenantId(string? requestedTenantId)
 	{
 		var user = _httpContextAccessor.HttpContext?.User;
-		if (user?.IsInRole("Admin") == true)
+		if (user?.Identity?.IsAuthenticated != true)
+		{
+			throw new UnauthorizedAccessException("An authenticated identity is required for predictive analytics.");
+		}
+		if (user.IsInRole("Admin"))
 		{
 			return string.IsNullOrWhiteSpace(requestedTenantId) ? null : requestedTenantId;
 		}
 
-		var claimTenantId = user?.FindFirstValue("tenant_id");
+		var claimTenantId = user.FindFirstValue("tenant_id");
+		if (string.IsNullOrWhiteSpace(claimTenantId))
+		{
+			throw new UnauthorizedAccessException("A tenant claim is required for predictive analytics.");
+		}
 		if (!string.IsNullOrWhiteSpace(requestedTenantId) && !string.Equals(requestedTenantId, claimTenantId, StringComparison.Ordinal))
 		{
 			throw new UnauthorizedAccessException("The requested tenant is not available to the current user.");
@@ -281,7 +301,6 @@ internal sealed class HistoricalPredictiveAnalyticsService : IPredictiveAnalytic
 		return claimTenantId;
 	}
 
-	private static bool TenantMatches(string? eventTenantId, string? tenantId) => tenantId is null || string.Equals(eventTenantId, tenantId, StringComparison.Ordinal);
 	private static string ModelKey(string? tenantId, string processDefinitionKey) => $"{tenantId ?? "*"}|{processDefinitionKey}";
 	private static void ValidateProcessDefinitionKey(string processDefinitionKey)
 	{

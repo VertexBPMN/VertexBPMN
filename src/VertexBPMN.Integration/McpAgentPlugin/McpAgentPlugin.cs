@@ -1,7 +1,7 @@
-using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using VertexBPMN.Api.Plugins;
+using VertexBPMN.Application;
 
 namespace VertexBPMN.McpAgentPlugin;
 /// <summary>
@@ -11,22 +11,18 @@ namespace VertexBPMN.McpAgentPlugin;
 public class McpAgentPlugin : IPlugin, IDisposable
 {
 	private Dictionary<string, AgentConfig> _agents = new(StringComparer.Ordinal);
-	private readonly HttpClient _httpClient;
-	private readonly bool _ownsHttpClient;
-	private int _maxRetries = 3;
+	private readonly McpAgentExchange _exchange;
+	private static readonly JsonSerializerOptions WebJson = new(JsonSerializerDefaults.Web);
 	private bool _enabled = true;
 
-	public McpAgentPlugin(HttpClient? httpClient = null)
-	{
-		_httpClient = httpClient ?? new HttpClient();
-		_ownsHttpClient = httpClient is null;
-	}
+	public McpAgentPlugin() : this(null) { }
+
+	public McpAgentPlugin(HttpClient? httpClient) => _exchange = new McpAgentExchange(httpClient);
 
 
 	// IPlugin: Initialisierung
 	public async Task InitializeAsync(PluginContext context)
 	{
-		_maxRetries = 3;
 		// Konfiguration laden
 		if (context.Configuration["agentsConfigPath"] is string configPath && File.Exists(configPath))
 		{
@@ -76,14 +72,22 @@ public class McpAgentPlugin : IPlugin, IDisposable
 		await Task.CompletedTask;
 	}
 
-	public async Task<object?> ExecuteMethodAsync(string methodName, params object[] parameters)
+	public Task<object?> ExecuteMethodAsync(string methodName, params object[] parameters)
+		=> ExecuteMethodAsync(methodName, parameters, CancellationToken.None);
+
+	public async Task<object?> ExecuteMethodAsync(string methodName, object[] parameters, CancellationToken cancellationToken)
 	{
-		// Ermöglicht dynamische Methodenaufrufe
+		if (methodName == "ExecuteAsync" && parameters is [JsonElement { ValueKind: JsonValueKind.Object } parameter])
+		{
+			var activity = parameter.Deserialize<ActivityExecutionContext>(WebJson) ?? throw new JsonException("Missing activity context.");
+			var result = await ExecuteAsync(activity, cancellationToken);
+			return result.Success ? result.OutputVariables : throw new InvalidOperationException(result.Error);
+		}
 		return methodName switch
 		{
 			"CallAgentAsync" => parameters.Length == 2 && parameters[0] is AgentConfig agent && parameters[1] is JsonNode input
-				? await CallAgentAsync(agent, input, CancellationToken.None) : null,
-			_ => null
+				? await CallAgentAsync(agent, input, cancellationToken) : null,
+			_ => throw new ArgumentException("Unsupported agent operation or parameters.", nameof(methodName))
 		};
 	}
 
@@ -105,7 +109,9 @@ public class McpAgentPlugin : IPlugin, IDisposable
 	}
 
 	// Optional: Handler für Service Tasks (kann über Extension Point angebunden werden)
-	public async Task<ActivityExecutionResult> ExecuteAsync(ActivityExecutionContext context)
+	public Task<ActivityExecutionResult> ExecuteAsync(ActivityExecutionContext context) => ExecuteAsync(context, CancellationToken.None);
+
+	public async Task<ActivityExecutionResult> ExecuteAsync(ActivityExecutionContext context, CancellationToken cancellationToken)
 	{
 		if (!_enabled)
 		{
@@ -117,49 +123,28 @@ public class McpAgentPlugin : IPlugin, IDisposable
 			return new ActivityExecutionResult { Success = false, Error = $"MCP-Agent '{agentName}' nicht gefunden." };
 		}
 		var input = JsonNode.Parse(JsonSerializer.Serialize(context.Variables))!;
-		var attempt = 0;
-		Exception? lastEx = null;
-		while (attempt < _maxRetries)
+		try
 		{
-			try
+			var response = await _exchange.ExecuteAsync(new Uri(agent.Url, UriKind.Absolute), input, cancellationToken);
+			var outputVars = new Dictionary<string, object?>(StringComparer.Ordinal);
+			foreach (var kv in response.AsObject())
 			{
-				var response = await CallAgentAsync(agent, input, CancellationToken.None);
-				// Korrigiere Typkonvertierung: JsonNode zu Dictionary<string, object>
-				var outputVars = new Dictionary<string, object?>(StringComparer.Ordinal);
-				foreach (var kv in response.AsObject())
-				{
-					outputVars[kv.Key] = kv.Value is JsonValue v ? v.GetValue<object>() : kv.Value?.ToJsonString();
-				}
+				outputVars[kv.Key] = kv.Value is JsonValue v ? v.GetValue<object>() : kv.Value?.ToJsonString();
+			}
 #pragma warning disable CS8619 // The legacy plugin contract has non-nullable values, but JSON null remains a valid output; preserve it without replacing it with a fabricated value.
-				return new ActivityExecutionResult { Success = true, OutputVariables = outputVars };
+			return new ActivityExecutionResult { Success = true, OutputVariables = outputVars };
 #pragma warning restore CS8619
-			}
-			catch (Exception ex)
-			{
-				lastEx = ex;
-				attempt++;
-				await Task.Delay(500);
-			}
 		}
-		return new ActivityExecutionResult { Success = false, Error = $"MCP-Agent-Call fehlgeschlagen: {lastEx?.Message}" };
+		catch (Exception ex) when (ex is not OperationCanceledException)
+		{
+			return new ActivityExecutionResult { Success = false, Error = ex.Message };
+		}
 	}
 
-	public async Task<JsonNode> CallAgentAsync(AgentConfig agent, JsonNode input, CancellationToken ct)
-	{
-		using var req = new StringContent(input.ToJsonString(), Encoding.UTF8, "application/json");
-		using var resp = await _httpClient.PostAsync(agent.Url, req, ct);
-		resp.EnsureSuccessStatusCode();
-		var respJson = await resp.Content.ReadAsStringAsync(ct);
-		return JsonNode.Parse(respJson) ?? throw new JsonException("Agent response must contain a JSON value.");
-	}
+	public Task<JsonNode> CallAgentAsync(AgentConfig agent, JsonNode input, CancellationToken ct) =>
+		_exchange.CallAsync(new Uri(agent.Url, UriKind.Absolute), input, ct);
 
-	// Optional: Demo-Response
-	[System.Diagnostics.CodeAnalysis.SuppressMessage("Performance", "S2325", Justification = "Instance signature retained for existing plugin consumers; this method is explicitly a demo response, not a production polling implementation.")]
-	public async Task<JsonNode> WaitForAgentResponseAsync(string correlationId, CancellationToken ct)
-	{
-		await Task.Delay(1000, ct);
-		return new JsonObject { ["correlationId"] = correlationId, ["result"] = "DemoResponse" };
-	}
+	public Task<JsonNode> WaitForAgentResponseAsync(string correlationId, CancellationToken ct) => _exchange.WaitAsync(correlationId, ct);
 
 	public class AgentConfig
 	{
@@ -177,9 +162,9 @@ public class McpAgentPlugin : IPlugin, IDisposable
 
 	protected virtual void Dispose(bool disposing)
 	{
-		if (disposing && _ownsHttpClient)
+		if (disposing)
 		{
-			_httpClient.Dispose();
+			_exchange.Dispose();
 		}
 	}
 }

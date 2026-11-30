@@ -54,6 +54,9 @@ jobs:
           --filter-not-trait "Category=Phase7ConformanceAcceptance"
           --filter-not-trait "Category=Phase8MonitoringAcceptance"
           --filter-not-trait "Category=ExternalTaskPostgres"
+          --filter-not-trait "Category=SqlServerInboxAcceptance"
+          --filter-not-trait "Category=SqlServerMigrationAcceptance"
+          --filter-not-trait "Category=SqlServerRecoveryAcceptance"
           --filter-not-trait "Category=ExternalAgentProcessRecovery"
           --filter-not-trait "Category=ContractReviewOllama"
           --filter-not-trait "Category=ContractReviewBenchmark"
@@ -62,13 +65,24 @@ jobs:
           --filter-not-class "VertexBPMN.Tests.Conformance.DistributedConformanceTests"
           --max-parallel-test-modules 1
 
+      - name: Test authentication and editor validation
+        run: |
+          dotnet test --project tests/VertexBPMN.Authentication.Tests/VertexBPMN.Authentication.Tests.csproj -c Release --no-build --no-restore
+          dotnet test --project tests/VertexBPMN.EditorValidation.Tests/VertexBPMN.EditorValidation.Tests.csproj -c Release --no-build --no-restore
+
       - name: Pack SDK and CLI
         if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
         shell: bash
         run: |
           version="${GITHUB_REF_NAME#v}"
-          dotnet pack src/VertexBPMN.Sdk/VertexBPMN.Sdk.csproj --configuration Release --no-build --no-restore -p:PackageVersion="$version" --output artifacts/nuget
-          dotnet pack src/VertexBPMN.Cli/VertexBPMN.Cli.csproj --configuration Release --no-build --no-restore -p:PackageVersion="$version" --output artifacts/nuget
+          for project in src/VertexBPMN.Sdk/VertexBPMN.Sdk.csproj src/VertexBPMN.Cli/VertexBPMN.Cli.csproj; do
+            build_version=$(dotnet msbuild "$project" -nologo -p:Configuration=Release -getProperty:Version)
+            if [[ "$build_version" != "$version" ]]; then
+              echo "::error::$project has build version $build_version, tag requires $version"
+              exit 1
+            fi
+            dotnet pack "$project" --configuration Release --no-build --no-restore -p:PackageVersion="$version" --output artifacts/nuget
+          done
 
       - name: Upload release packages
         if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
@@ -91,7 +105,7 @@ jobs:
     steps:
       - uses: actions/setup-dotnet@v6
         with:
-          dotnet-version: 10.0.x
+          dotnet-version: 11.0.x
 
       - uses: actions/download-artifact@v8
         with:

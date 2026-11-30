@@ -7,6 +7,7 @@ using VertexBPMN.Domain.Entities;
 namespace VertexBPMN.Tests.Integration.Api;
 
 // HTTP management contract (create/list/delete) with role policies; test principal only.
+[Collection(Lc09ContractHost.CollectionName)]
 public sealed class Lc09EventSubscriptionManagementTests
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;

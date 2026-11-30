@@ -39,7 +39,7 @@ internal sealed class HttpCaseManagementService(IHttpClientFactory httpClientFac
 		var instanceId = ResolveInstanceId(caseId);
 		var query = TenantQuery();
 		var instance = await _httpClient.GetFromJsonAsync<CaseInstanceResponse>($"api/case-definitions/instances/{instanceId:D}{query}", cancellationToken) ?? throw new InvalidOperationException("The API returned no CMMN case instance.");
-		var states = JsonSerializer.Deserialize<Dictionary<string, string>>(instance.PlanItemStatesJson) ?? [];
+		var states = JsonSerializer.Deserialize<Dictionary<string, string>>(instance.PlanItemStatesJson) ?? new Dictionary<string, string>(StringComparer.Ordinal);
 		var planItemId = states.FirstOrDefault(item => item.Value == "Discretionary").Key ?? throw new InvalidOperationException("The active case has no available discretionary item.");
 		using var response = await _httpClient.PostAsJsonAsync($"api/case-definitions/instances/{instanceId:D}/discretionary-items/{Uri.EscapeDataString(planItemId)}/activate", new TenantRequest(tenantContext.CurrentTenantId), cancellationToken);
 		await EnsureSuccessAsync(response, cancellationToken);

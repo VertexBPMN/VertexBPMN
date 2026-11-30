@@ -11,14 +11,14 @@ public static partial class SourceControlInputPolicy
 	public static string ValidateRelativePath(string path)
 	{
 		if (string.IsNullOrWhiteSpace(path) || path.Length > 240 || path != path.Trim()
-			|| path.Any(c => char.IsControl(c) || "\\:%*?\"<>|".Contains(c, StringComparison.Ordinal)) || path.StartsWith('/'))
+			|| path.Any(c => char.IsControl(c) || "\\:%*?\"<>|".Contains(c, StringComparison.Ordinal)) || path.StartsWith('/', StringComparison.Ordinal))
 		{
 			Reject();
 		}
 
 		foreach (var part in path.Split('/'))
 		{
-			if (part.Length == 0 || part is "." or ".." || part.EndsWith('.') || part.EndsWith(' ')
+			if (part.Length == 0 || part is "." or ".." || part.EndsWith('.', StringComparison.Ordinal) || part.EndsWith(' ', StringComparison.Ordinal)
 				|| part.Equals(".git", StringComparison.OrdinalIgnoreCase)
 				|| part.Equals(".gitmodules", StringComparison.OrdinalIgnoreCase)
 				|| DeviceName().IsMatch(part.Split('.')[0]))
@@ -54,8 +54,8 @@ public static partial class SourceControlInputPolicy
 
 	public static string ValidateBranch(string branch)
 	{
-		if (string.IsNullOrWhiteSpace(branch) || branch.Length > 240 || branch.StartsWith('-')
-			|| branch is "@" or "HEAD" || branch.EndsWith('.') || branch.Contains("..", StringComparison.Ordinal)
+		if (string.IsNullOrWhiteSpace(branch) || branch.Length > 240 || branch.StartsWith('-', StringComparison.Ordinal)
+			|| branch is "@" or "HEAD" || branch.EndsWith('.', StringComparison.Ordinal) || branch.Contains("..", StringComparison.Ordinal)
 			|| branch.Contains("@{", StringComparison.Ordinal)
 			|| branch.Any(c => char.IsControl(c) || char.IsWhiteSpace(c) || "~^:?*[\\".Contains(c, StringComparison.Ordinal)))
 		{
@@ -64,7 +64,7 @@ public static partial class SourceControlInputPolicy
 
 		foreach (var part in branch.Split('/'))
 		{
-			if (part.Length == 0 || part.StartsWith('.') || part.EndsWith(".lock", StringComparison.OrdinalIgnoreCase))
+			if (part.Length == 0 || part.StartsWith('.', StringComparison.Ordinal) || part.EndsWith(".lock", StringComparison.OrdinalIgnoreCase))
 			{
 				Reject();
 			}

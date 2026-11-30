@@ -7,6 +7,8 @@ param(
     [ValidatePattern("^[a-z0-9-]{0,40}$")]
     [string]$TestInstance = $env:VERTEXBPMN_KEYCLOAK_TEST_INSTANCE,
     [switch]$DiagnosticBuild,
+    [switch]$NoBuild,
+    [string]$ResultsDirectory,
     [switch]$GitIdentityAcceptance,
     [string]$TestMethod,
     [switch]$KeepKeycloak
@@ -17,12 +19,16 @@ $repositoryRoot = Split-Path -Parent $PSScriptRoot
 $keycloakScript = Join-Path $PSScriptRoot "keycloak-oidc-test.ps1"
 $apiProject = Join-Path $repositoryRoot "src/VertexBPMN.Api/VertexBPMN.Api.csproj"
 $studioProject = Join-Path $repositoryRoot "src/VertexBPMN.Studio/VertexBPMN.Studio.csproj"
-$studioPublishDirectory = Join-Path $repositoryRoot "tests/VertexBPMN.Studio.UiTests/TestResults/keycloak-oidc/studio-publish"
+if ([string]::IsNullOrWhiteSpace($ResultsDirectory)) {
+    $ResultsDirectory = Join-Path $repositoryRoot "tests/VertexBPMN.Studio.UiTests/TestResults/keycloak-oidc"
+} else {
+    $ResultsDirectory = [IO.Path]::GetFullPath($ResultsDirectory)
+}
+$studioPublishDirectory = Join-Path $ResultsDirectory "studio-publish"
 $studioPublishedAssembly = Join-Path $studioPublishDirectory "VertexBPMN.Studio.dll"
-$apiAssembly = Join-Path $repositoryRoot "src/VertexBPMN.Api/bin/Release/net10.0/VertexBPMN.Api.dll"
+$apiAssembly = Join-Path $repositoryRoot "src/VertexBPMN.Api/bin/Release/net11.0/VertexBPMN.Api.dll"
 $uiTestProject = Join-Path $repositoryRoot "tests/VertexBPMN.Studio.UiTests/VertexBPMN.Studio.UiTests.csproj"
-$uiTestAssembly = Join-Path $repositoryRoot "tests/VertexBPMN.Studio.UiTests/bin/Release/net10.0/VertexBPMN.Studio.UiTests.dll"
-$resultsDirectory = Join-Path $repositoryRoot "tests/VertexBPMN.Studio.UiTests/TestResults/keycloak-oidc"
+$uiTestAssembly = Join-Path $repositoryRoot "tests/VertexBPMN.Studio.UiTests/bin/Release/net11.0/VertexBPMN.Studio.UiTests.dll"
 $requiredVariables = @(
     "VERTEXBPMN_KEYCLOAK_ADMIN_PASSWORD",
     "VERTEXBPMN_KEYCLOAK_DB_PASSWORD",
@@ -120,17 +126,25 @@ foreach ($artifact in @(
     Remove-Item -LiteralPath $artifact -Force -ErrorAction SilentlyContinue
 }
 
-Write-Host "Building API, Studio and the local browser acceptance test..."
 $buildProperties = @('-p:SkipBpmnIoAssetBuild=true')
 if ($DiagnosticBuild) {
     Write-Warning 'Diagnostic build: analyzers are disabled. This run is not strict-build or production acceptance.'
     $buildProperties += @('-p:RunAnalyzers=false', '-p:EnforceCodeStyleInBuild=false', '-p:TreatWarningsAsErrors=false')
 }
-& dotnet build $apiProject --configuration Release --no-restore --disable-build-servers --maxcpucount:1 @buildProperties
-if ($LASTEXITCODE -ne 0) { throw "The API build failed with exit code $LASTEXITCODE." }
-& dotnet build $uiTestProject --configuration Release --no-restore --disable-build-servers --maxcpucount:1 @buildProperties
-if ($LASTEXITCODE -ne 0) { throw "The UI acceptance test build failed with exit code $LASTEXITCODE." }
-& dotnet publish $studioProject --configuration Release --no-restore --disable-build-servers --maxcpucount:1 --output $studioPublishDirectory @buildProperties
+if ($NoBuild) {
+    foreach ($assembly in @($apiAssembly, $uiTestAssembly)) {
+        if (-not (Test-Path -LiteralPath $assembly -PathType Leaf)) { throw "Missing prebuilt Release assembly: $assembly" }
+    }
+} else {
+    Write-Host "Building API, Studio and the local browser acceptance test..."
+    & dotnet build $apiProject --configuration Release --no-restore --disable-build-servers -m:1 @buildProperties
+    if ($LASTEXITCODE -ne 0) { throw "The API build failed with exit code $LASTEXITCODE." }
+    & dotnet build $uiTestProject --configuration Release --no-restore --disable-build-servers -m:1 @buildProperties
+    if ($LASTEXITCODE -ne 0) { throw "The UI acceptance test build failed with exit code $LASTEXITCODE." }
+}
+$publishOptions = @()
+if ($NoBuild) { $publishOptions += '--no-build' }
+& dotnet publish $studioProject --configuration Release --no-restore --disable-build-servers -m:1 --output $studioPublishDirectory @buildProperties @publishOptions
 if ($LASTEXITCODE -ne 0) { throw "The Studio publish failed with exit code $LASTEXITCODE." }
 
 try {
@@ -238,12 +252,14 @@ try {
     }
     if ($GitIdentityAcceptance) {
         $gitTestProject = Join-Path $repositoryRoot 'tests/VertexBPMN.SourceControl.Tests/VertexBPMN.SourceControl.Tests.csproj'
-        & dotnet build $gitTestProject --configuration Release --no-restore --disable-build-servers --maxcpucount:1 @buildProperties
-        if ($LASTEXITCODE -ne 0) { throw 'The Git identity acceptance build failed.' }
+        if (-not $NoBuild) {
+            & dotnet build $gitTestProject --configuration Release --no-restore --disable-build-servers -m:1 @buildProperties
+            if ($LASTEXITCODE -ne 0) { throw 'The Git identity acceptance build failed.' }
+        }
         $previousGitOptIn = $env:VERTEXBPMN_KEYCLOAK_GIT_ACCEPTANCE
         try {
             $env:VERTEXBPMN_KEYCLOAK_GIT_ACCEPTANCE = '1'
-            & dotnet test $gitTestProject --configuration Release --no-build --no-restore --filter-class '*KeycloakGitLocalAcceptanceTests' --timeout 10m
+            & dotnet test --project $gitTestProject --configuration Release --no-build --no-restore --filter-class '*KeycloakGitLocalAcceptanceTests' --timeout 10m --results-directory $resultsDirectory
             if ($LASTEXITCODE -ne 0) { throw 'The real Keycloak Git identity acceptance failed.' }
         }
         finally { $env:VERTEXBPMN_KEYCLOAK_GIT_ACCEPTANCE = $previousGitOptIn }

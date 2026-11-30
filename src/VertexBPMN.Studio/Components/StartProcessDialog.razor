@@ -146,7 +146,6 @@
         try
         {
             _isStarting = true;
-            StateHasChanged();
 
             // Create variables dictionary from the list
             var variables = _variables
@@ -169,7 +168,6 @@
         finally
         {
             _isStarting = false;
-            StateHasChanged();
         }
     }
 

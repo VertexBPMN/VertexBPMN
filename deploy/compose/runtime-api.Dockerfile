@@ -1,11 +1,11 @@
 # Lean runtime image for VertexBPMN.Api.
 # Builds from a HOST-side `dotnet publish` output (deploy/compose/publish/api) to
 # keep the heavy solution build off the container disk — deliberately mirrors the
-# FINAL stage of the repo-root Dockerfile (base aspnet:10.0.11, non-root).
+# FINAL stage of the repo-root Dockerfile (base aspnet:11.0.0, non-root).
 #
 # Build context: deploy/compose/
 #   docker build -f runtime-api.Dockerfile -t vertexbpmn-api:local .
-FROM mcr.microsoft.com/dotnet/aspnet:10.0.12 AS base
+FROM mcr.microsoft.com/dotnet/aspnet:11.0.0 AS base
 WORKDIR /app
 ENV ASPNETCORE_HTTP_PORTS=8080 \
     DOTNET_EnableDiagnostics=0

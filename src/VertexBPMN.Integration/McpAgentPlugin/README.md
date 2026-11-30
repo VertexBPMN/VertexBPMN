@@ -1,37 +1,32 @@
-# MCP-Agent-Plugin für VertexBPMN
+# HTTP-Agenten im Plug-in-Host
 
-## Zweck
-Dieses Plugin ermöglicht die Ausführung von Service Tasks mit MCP-Agenten (REST/WebSocket) in der bestehenden BPMN-Engine.
+Der API-Host lädt die freigegebene, signierte Assembly `VertexBPMN.McpAgentPlugin.dll`. Der Konfigurationswert `agentsConfigPath` bezeichnet die JSON-Datei mit den zugelassenen Agenten. Der Client wählt den symbolischen Namen. Der Betreiber legt den Zielendpunkt fest. [Vertrauenskonfiguration](../../../docs/runbooks/trusted-plugins.md)
 
-## Registrierung
-```csharp
-var plugin = new McpAgentPlugin("agents.json", engine.Logger);
-engine.RegisterPlugin(plugin);
-```
-
-## Beispielprozess
-Siehe `ExampleProcess.bpmn`:
-- Service Task mit `implementation="mcp-agent"` und `agentName="NLP"`
-
-## Konfiguration
-Agenten werden in `agents.json` definiert:
 ```json
 {
   "agents": [
-    { "name": "NLP", "type": "REST", "url": "http://localhost:6001/api/nlp" },
-    { "name": "Recommender", "type": "REST", "url": "http://localhost:6002/api/recommend" }
+    { "name": "classification", "type": "REST", "url": "https://agent.example/jobs" }
   ]
 }
 ```
 
-## Unit-Test
-```csharp
-var plugin = new McpAgentPlugin("agents.json", testLogger);
-engine.RegisterPlugin(plugin);
-engine.ExecuteProcess("ExampleProcess.bpmn");
+Ein authentisierter ProcessManager oder Admin kann `POST /api/plugins/execute/vertexbpmn-mcp-agent-plugin/ExecuteAsync` mit folgendem Inhalt aufrufen.
+
+```json
+{
+  "parameters": [{
+    "configuration": { "agentName": "classification" },
+    "variables": { "documentId": "document-42" }
+  }]
+}
 ```
 
-## Hinweise
-- Keine Änderungen am BPMN-Core nötig
-- Fehler und Retries werden geloggt
-- Erweiterbar für neue Agenten
+Der Agent erhält die Variablen als JSON per POST. Eine direkte erfolgreiche JSON-Antwort liefert das Ergebnis. Ein asynchroner Agent antwortet mit HTTP 202, einem gleichursprünglichen `Location`-Header und einem JSON-Objekt wie `{"correlationId":"remote-42"}`. Bei einer Abfrage dieses Statusendpunkts bedeutet HTTP 202, dass der Auftrag läuft. HTTP 200 beendet ihn mit dem zugehörigen Ergebnis, beispielsweise `{"correlationId":"remote-42","result":"accepted"}`. Eine abweichende Korrelation gilt als Fehler. Der Client wiederholt den initialen POST bei Fehlern nicht automatisch.
+
+Das Plug-in wartet innerhalb der Hostoperation auf die Antwort. Beim direkten .NET-Aufruf liefert `CallAgentAsync` für einen angenommenen Auftrag ein neu erzeugtes, einmalig nutzbares Ticket. Der Aufrufer übergibt dessen `correlationId` an `WaitForAgentResponseAsync` derselben Hostinstanz. Der Transport begrenzt laufende oder ausstehende Aufträge auf 128, Antwortinhalte auf 1 MiB und die Wartezeit ab Annahme auf 30 Sekunden. Standardmäßig liegen 250 ms zwischen Statusabfragen. Abbruch, Timeout, Verbrauch und Entladen geben die Zuordnung frei. Tickets gelten pro Hostprozess und werden bei einem Neustart verworfen.
+
+Die lokale Abnahme ruft das signierte Plug-in über die veröffentlichte API auf. Zwei überlappende Aufträge erhalten die Ergebnisse in umgekehrter Reihenfolge von einem echten Loopback-HTTP-Agenten.
+
+```powershell
+./scripts/verify-published-plugin.ps1 -PublishedApi D:/qualification/plugin-api/VertexBPMN.Api.dll -AgentPlugin D:/qualification/agent/VertexBPMN.McpAgentPlugin.dll -WorkDirectory D:/qualification/plugin-runs
+```

@@ -7,6 +7,7 @@ using VertexBPMN.Infrastructure.Operational;
 namespace VertexBPMN.Tests.Integration.Api;
 
 // Security contract with test principal; not authentication acceptance.
+[Collection(Lc09ContractHost.CollectionName)]
 public sealed class Lc09EventSubscriptionOwnershipTests
 {
     [Fact]

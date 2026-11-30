@@ -50,7 +50,7 @@ public sealed class RateLimitingLifecycleTests
 		var second = secondScope.ServiceProvider.GetRequiredService<IRateLimitingService>();
 
 		Assert.Same(first, second);
-		Assert.Same(first, Assert.Single(provider.GetServices<IHostedService>()));
+		Assert.Same(first, Assert.Single(provider.GetServices<IHostedService>().OfType<IRateLimitingService>()));
 		for (var request = 0; request < 100; request++)
 		{
 			Assert.True((request % 2 == 0 ? first : second).IsAllowed("test-client", "default"));

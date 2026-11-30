@@ -4,6 +4,7 @@ using VertexBPMN.Domain.Entities;
 
 namespace VertexBPMN.Tests.Integration.Api;
 
+[Collection(Lc09ContractHost.CollectionName)]
 public sealed class Lc09EventSubscriptionReadBoundaryTests
 {
     [Fact]
@@ -20,7 +21,7 @@ public sealed class Lc09EventSubscriptionReadBoundaryTests
         await using var host = await Lc09ContractHost.StartAsync(tenant);
         using var http = host.GetTestClient();
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
-        await db.Database.ExecuteSqlInterpolatedAsync(
+        await db.Database.ExecuteSqlAsync(
             $"SELECT 1 FROM \"EventStreamSubscriptions\" WHERE \"Id\" = {sub.Id} FOR UPDATE", ct);
         var read = http.GetAsync($"/api/event-subscriptions/{sub.Id}/events", ct);
         await Task.Delay(2000, ct);

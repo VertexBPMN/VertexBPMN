@@ -116,7 +116,7 @@ public sealed class VertexBpmnServiceImpl(ICaseExecutionRuntime cases, ILogger<V
 
 	internal static string FirstDiscretionaryItem(CaseInstanceRecord instance)
 	{
-		var states = JsonSerializer.Deserialize<Dictionary<string, string>>(instance.PlanItemStatesJson) ?? [];
+		var states = JsonSerializer.Deserialize<Dictionary<string, string>>(instance.PlanItemStatesJson) ?? [with(StringComparer.Ordinal)];
 		return states.FirstOrDefault(item => item.Value == "Discretionary").Key ?? throw new InvalidOperationException("The case has no available discretionary item.");
 	}
 

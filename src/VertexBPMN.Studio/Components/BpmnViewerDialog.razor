@@ -1,6 +1,6 @@
 @inject IJSRuntime JSRuntime
 @inject ILogger<BpmnViewerDialog> Logger
-@implements IDisposable
+@implements IAsyncDisposable
 
 <MudDialog>
     <TitleContent>
@@ -89,8 +89,16 @@
         }
     }
 
-    public void Dispose()
+    public async ValueTask DisposeAsync()
     {
-        _module?.DisposeAsync();
+        if (_module is null) return;
+        try
+        {
+            await _module.DisposeAsync();
+        }
+        catch (JSDisconnectedException)
+        {
+            // The circuit already released its browser references.
+        }
     }
 }

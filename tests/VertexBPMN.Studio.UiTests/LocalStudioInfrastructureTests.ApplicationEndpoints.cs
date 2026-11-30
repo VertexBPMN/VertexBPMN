@@ -57,12 +57,41 @@ public sealed partial class LocalStudioInfrastructureTests
             Assert.Equal("8", await page.GetByTestId("endpoint-timeout").InputValueAsync());
             await page.GetByTestId("publish").ClickAsync();
             await page.GetByText("Revision 2 veröffentlicht.", new() { Exact = true }).WaitForAsync();
+            var processKey = $"EndpointInvoice_{host.RunId}";
+            host.RegisterProcessDefinitionCleanup(processKey, host.TenantId);
+            var xml = $$"""
+                <definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL" targetNamespace="urn:vertexbpmn:ui-tests">
+                  <process id="{{processKey}}" isExecutable="true">
+                    <startEvent id="start"/><sequenceFlow id="toReview" sourceRef="start" targetRef="review"/>
+                    <userTask id="review" name="Review Invoice"/><sequenceFlow id="finish" sourceRef="review" targetRef="end"/>
+                    <endEvent id="end"/>
+                  </process>
+                </definitions>
+                """;
+            using var deployment = await api.PostAsJsonAsync("api/repository", new { tenantId = host.TenantId, name = "invoice.bpmn", bpmnXml = xml }, ct);
+            deployment.EnsureSuccessStatusCode();
+            var readerTask = await CreateAssignedInvoiceTaskAsync(api, processKey, "endpoint-reader", ct);
+            var otherTask = await CreateAssignedInvoiceTaskAsync(api, processKey, "other-invoice-reader", ct);
             using var runtime = await host.CreateEndpointRuntimeClientAsync(host.TenantId);
             using var response = await runtime.GetAsync($"api/apps/{key}/endpoints/search/Invoice", ct);
             Assert.Equal(HttpStatusCode.OK, response.StatusCode);
             using var body = await response.Content.ReadFromJsonAsync<JsonDocument>(ct);
-            Assert.Single(body!.RootElement.GetProperty("items").EnumerateArray());
+            var item = Assert.Single(body!.RootElement.GetProperty("items").EnumerateArray());
+            Assert.Equal(readerTask, item.GetProperty("id").GetGuid());
+            Assert.Equal("Review Invoice", item.GetProperty("name").GetString());
+            await CompleteTaskAsync(readerTask);
+            await CompleteTaskAsync(otherTask);
         }
         finally { await host.ClosePageAsync(page); }
+    }
+
+    private async Task<Guid> CreateAssignedInvoiceTaskAsync(HttpClient api, string processKey, string assignee, CancellationToken ct)
+    {
+        var instance = await StartProcessWithVariablesAsync(api, processKey, host.TenantId, $"invoice-{assignee}-{host.RunId}", new Dictionary<string, object>(StringComparer.Ordinal));
+        var task = Assert.Single(await GetOpenTasksAsync(instance));
+        var taskId = task.GetProperty("id").GetGuid();
+        using var claim = await api.PostAsJsonAsync($"api/task/{taskId}/claim", new { userId = assignee, tenantId = host.TenantId }, ct);
+        claim.EnsureSuccessStatusCode();
+        return taskId;
     }
 }

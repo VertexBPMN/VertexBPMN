@@ -10,6 +10,8 @@ public record BpmnTask(string Id, string Type, string? SubprocessId = null, Dict
 	public ExternalTaskDefinition? ExternalTask => ExternalTaskDefinition.FromAttributes(Attributes);
 	public LoopCharacteristics? Loop { get; init; }
 	public string? ProcessId { get; init; }
+	[System.Text.Json.Serialization.JsonIgnore]
+	public string? CalledElementNamespace { get; init; }
 	// Add Name property for compatibility
 	public string Name { get; init; } = string.Empty;
 

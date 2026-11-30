@@ -141,7 +141,7 @@ public sealed class ExternalTaskWorkerServiceTests
 	{
 		var now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
 		return new ExternalTaskLease(Guid.NewGuid(), Guid.NewGuid(), "test.work", "v1", null,
-			System.Text.Json.JsonDocument.Parse("{}").RootElement.Clone(), "{}", Guid.NewGuid(), 1,
+			System.Text.Json.JsonElement.Parse("{}"), "{}", Guid.NewGuid(), 1,
 			now + 10_000, now + 30_000, 1, 1);
 	}
 

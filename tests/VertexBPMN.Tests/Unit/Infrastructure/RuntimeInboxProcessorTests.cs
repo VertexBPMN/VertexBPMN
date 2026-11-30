@@ -114,7 +114,7 @@ public sealed class RuntimeInboxProcessorTests
 
 	private static InboxEnvelope Envelope(string? eventType = EventType, Guid? id = null, string payloadJson = "{\"k\":\"v\"}")
 	{
-		var payload = JsonDocument.Parse(payloadJson).RootElement.Clone();
+		var payload = JsonElement.Parse(payloadJson);
 		return new InboxEnvelope(id ?? Guid.NewGuid(), eventType, Guid.NewGuid(), "tenant-a", DateTimeOffset.UtcNow, payload);
 	}
 

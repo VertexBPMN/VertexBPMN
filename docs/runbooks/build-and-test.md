@@ -3,10 +3,10 @@
 ## Voraussetzungen
 
 - Git-Checkout ohne versionierte `bin`-/`obj`-Artefakte
-- .NET SDK `10.0.302` gemäß `global.json`
+- .NET SDK `11.0.100` gemäß `global.json`
 - Node.js 22 für die Studio-Web-Assets
 
-`dotnet --version` muss im Repository `10.0.302` ausgeben. `rollForward` ist deaktiviert, damit lokale Builds und CI denselben SDK-Feature-Band verwenden.
+`dotnet --version` zeigt im Repository ein SDK aus dem Featureband `11.0.1xx`. Die Einstellung `latestPatch` erlaubt dessen Wartungsupdates.
 
 ## Sauberer Lauf unter Linux/WSL und Windows
 
@@ -15,10 +15,9 @@ Die Befehle sind in Bash und PowerShell identisch:
 ```text
 dotnet restore VertexBPMN.sln --force --no-http-cache --disable-parallel
 dotnet build VertexBPMN.sln --configuration Release --no-restore -p:SkipBpmnIoAssetBuild=true -m:1 --disable-build-servers
-dotnet test tests/VertexBPMN.Tests/VertexBPMN.Tests.csproj --configuration Release --no-build --no-restore --filter-not-trait "Category=Phase3ExternalAcceptance" --max-parallel-test-modules 1
 ```
 
-Der Testaufruf zielt absichtlich auf das echte zentrale Testprojekt. Ein Solution-weiter `dotnet test` würde auch den interaktiven `PerformanceRunner` starten, der in einer nicht interaktiven CI-Session auf `Console.ReadKey()` scheitert.
+Den anschließenden Testaufruf einschließlich aller Ausschlüsse enthält der Schritt **Test (CI-safe suite)** in der [CI-Konfiguration](../../.github/workflows/ci.yml). Er zielt auf das zentrale Testprojekt. Ein Solution-weiter `dotnet test` würde auch den interaktiven `PerformanceRunner` starten, der in einer nicht interaktiven CI-Session auf `Console.ReadKey()` scheitert.
 
 Die Studio-Assets werden separat reproduziert:
 
@@ -67,10 +66,42 @@ VERTEXBPMN_TEST_POSTGRES_ADMIN=Host=...;Database=postgres;Username=...;Password=
 dotnet test tests/VertexBPMN.Tests/VertexBPMN.Tests.csproj --configuration Release --no-build --no-restore --filter-trait "Category=Phase3ExternalAcceptance" --max-parallel-test-modules 1
 ```
 
+Für den lokalen Wiederherstellungstest `Category=Phase5RecoveryAcceptance` muss `VERTEXBPMN_TEST_POSTGRES_ADMIN` auf den Testcontainer zeigen. Der Test startet dort `pg_dump` und `pg_restore` als Datenbankbenutzer aus der Verbindungszeichenfolge. Standardmäßig verwendet er Docker und den Container `vertexbpmn-e2e-pg`. Für einen eigenen WSLC-Container `VERTEXBPMN_TEST_WSLC` auf den Pfad von `wslc.exe` und `VERTEXBPMN_TEST_POSTGRES_CONTAINER` auf den Namen dieses Containers setzen. Der Benutzer benötigt `CREATEDB` und muss sich für die PostgreSQL-Werkzeuge im Container lokal anmelden können.
+
+Für die LC09-Abnahme der Ereignisabonnements verweist `LC09_TEST_CONNECTION` auf eine eigene, leere PostgreSQL-Datenbank und `LC09_TEST_RABBIT` auf den Test-Broker. Die Testklassen verwenden die Datenbank nacheinander, da sie dieselben Tabellen migrieren und globale Retention-Jobs ausführen. Die Replikat-Tests starten weiterhin mehrere Hosts innerhalb eines Testfalls. Die Datenbank nach dem Lauf entsorgen.
+
+```text
+dotnet test tests/VertexBPMN.Tests/VertexBPMN.Tests.csproj --configuration Release --no-build --no-restore --filter-trait "Category=Lc09PostgresContract" --max-parallel-test-modules 1
+```
+
+Für die vier LC10-Abnahmefälle zu Release-Aktivierung, Wiederanlauf und Rollback auf zwei API-Replikaten wird `VERTEXBPMN_TEST_POSTGRES_ADMIN` auf eine isolierte lokale PostgreSQL-Instanz gesetzt. Der Testbenutzer benötigt `CREATEDB`. Die Fixture erzeugt eine eigene Datenbank, migriert sie und entfernt sie nach dem Lauf. Ohne die Variable meldet der Runner die Fälle als übersprungen.
+
+```text
+dotnet test tests/VertexBPMN.Tests/VertexBPMN.Tests.csproj --configuration Release --no-build --no-restore --filter-trait "Category=Lc10PostgresContract" --max-parallel-test-modules 1
+```
+
 Migration und Modell müssen außerdem synchron sein:
 
 ```text
 dotnet ef migrations has-pending-model-changes --project src/VertexBPMN.Infrastructure --startup-project src/VertexBPMN.Api --context BpmnDbContext --no-build
+```
+
+## Portal-PWA im Release-Publish
+
+Der Chromium-Test öffnet das veröffentlichte Portal ohne konfigurierten Identity Provider. Er prüft den anonymen Posteingang, beide App-Symbole und das erneute Laden der Startseite im Offlinebetrieb. Das veröffentlichte Portal in einem Terminal auf Loopback starten:
+
+```powershell
+$portalPublish = Join-Path ([IO.Path]::GetTempPath()) ([Guid]::NewGuid().ToString("N"))
+dotnet publish src/VertexBPMN.Portal/VertexBPMN.Portal.csproj -c Release -o $portalPublish
+Push-Location $portalPublish
+try { dotnet VertexBPMN.Portal.dll --urls http://127.0.0.1:5298 } finally { Pop-Location }
+```
+
+Im zweiten Terminal im Repository-Stamm den Browsertest ausführen und den Portalhost danach beenden:
+
+```powershell
+$env:VERTEXBPMN_TEST_PUBLISHED_PORTAL = 'http://127.0.0.1:5298/'
+dotnet test tests/VertexBPMN.Studio.UiTests/VertexBPMN.Studio.UiTests.csproj -c Release --filter-trait 'Category=PublishedPortalPwa'
 ```
 
 ## Lokale Studio-GUI-End-to-End-Tests

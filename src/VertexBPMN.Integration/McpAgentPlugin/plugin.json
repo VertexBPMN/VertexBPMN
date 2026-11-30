@@ -5,7 +5,7 @@
   "Description": "Plugin zur Integration von MCP-Agenten als Service Task Handler.",
   "Author": "VertexBPMN Team",
   "Dependencies": [
-    { "Name": "VertexBPMN.Core", "Version": "*", "Required": true }
+    { "Name": "VertexBPMN.Api", "Version": "2.0.0", "Required": true }
   ],
   "Configuration": {
     "agentsConfigPath": "agents.json"

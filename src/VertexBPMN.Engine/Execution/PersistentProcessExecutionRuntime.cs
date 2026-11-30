@@ -30,6 +30,7 @@ public sealed partial class PersistentProcessExecutionRuntime(
 	TimeProvider? timeProvider = null) : IProcessExecutionRuntime, IValidatedTaskCompletionRuntime
 {
 	private const string ActiveSubscription = "Active";
+	private const string InboxClaimIndex = "IX_RuntimeInbox_TenantScope_Operation_IdempotencyKey";
 	private const string ScheduledJob = "Scheduled";
 	private const string EventGatewayVariable = "$vertex.eventGateway";
 	private const string TaskIdVariable = "$vertex.taskId";
@@ -142,7 +143,7 @@ public sealed partial class PersistentProcessExecutionRuntime(
 			LastModified = now,
 			State = "Running",
 			Status = ProcessInstanceStatus.Running,
-			Variables = variables is null ? [] : new Dictionary<string, object>(variables, StringComparer.Ordinal),
+			Variables = variables is null ? [with(StringComparer.Ordinal)] : new Dictionary<string, object>(variables, StringComparer.Ordinal),
 			Revision = 1
 		};
 	}
@@ -826,7 +827,7 @@ public sealed partial class PersistentProcessExecutionRuntime(
 		try
 		{
 			var variables = CreateActivityVariables(instance.Variables, localVariables);
-			await handler.ExecuteAsync(node.Attributes, variables, cancellationToken);
+			await handler.ExecuteForTenantAsync(instance.TenantId, node.Attributes, variables, cancellationToken);
 			MergeActivityOutputs(instance.Variables, variables, localVariables);
 			instance.Variables = new Dictionary<string, object>(instance.Variables, StringComparer.Ordinal);
 			AddHistory(instance, "SERVICE_TASK_COMPLETED", node.Id, new { node.Implementation });
@@ -1434,12 +1435,12 @@ public sealed partial class PersistentProcessExecutionRuntime(
 	{
 		var value = expression.Trim();
 		if ((value.StartsWith("${", StringComparison.Ordinal) || value.StartsWith("#{", StringComparison.Ordinal))
-			&& value.EndsWith('}'))
+			&& value.EndsWith('}', StringComparison.Ordinal))
 		{
 			return value[2..^1].Trim();
 		}
 
-		return value.StartsWith('=') ? value[1..].Trim() : value;
+		return value.StartsWith('=', StringComparison.Ordinal) ? value[1..].Trim() : value;
 	}
 
 	private async Task CreateExternalTaskWaitAsync(
@@ -1486,7 +1487,7 @@ public sealed partial class PersistentProcessExecutionRuntime(
 			Revision = 1,
 			ActivityExecutionId = Guid.NewGuid(),
 			ScopeExecutionId = pending.MultiInstanceExecutionId ?? scopeId,
-			Variables = pending.LocalVariables is null ? [] : new(pending.LocalVariables, StringComparer.Ordinal),
+			Variables = pending.LocalVariables is null ? [with(StringComparer.Ordinal)] : new(pending.LocalVariables, StringComparer.Ordinal),
 			CreatedAt = _timeProvider.GetUtcNow().UtcDateTime
 		};
 		StoreExecutionContext(token, pending);
@@ -1505,7 +1506,7 @@ public sealed partial class PersistentProcessExecutionRuntime(
 			// Initial preview supports plain variable references; reject other expressions explicitly.
 			var name = mapping.Key[prefix.Length..];
 			var source = mapping.Value;
-			if (string.IsNullOrWhiteSpace(name) || name.StartsWith('$') || string.IsNullOrWhiteSpace(source)
+			if (string.IsNullOrWhiteSpace(name) || name.StartsWith('$', StringComparison.Ordinal) || string.IsNullOrWhiteSpace(source)
 				|| source.Any(character => !(char.IsLetterOrDigit(character) || character == '_')))
 			{
 				throw new InvalidOperationException("external_task_input_expression_unsupported");
@@ -2948,7 +2949,7 @@ public sealed partial class PersistentProcessExecutionRuntime(
 			State = "Running",
 			Status = ProcessInstanceStatus.Running,
 			Variables = variables is null
-				? []
+				? [with(StringComparer.Ordinal)]
 				: new Dictionary<string, object>(variables, StringComparer.Ordinal),
 			Revision = 1
 		};
@@ -3269,13 +3270,32 @@ public sealed partial class PersistentProcessExecutionRuntime(
 		=> exception.InnerException switch
 		{
 			Npgsql.PostgresException postgres => postgres.SqlState == "23505"
-				&& postgres.ConstraintName == "IX_RuntimeInbox_TenantScope_Operation_IdempotencyKey",
+				&& postgres.ConstraintName == InboxClaimIndex,
 			Microsoft.Data.Sqlite.SqliteException sqlite => sqlite.SqliteExtendedErrorCode == 2067
 				&& sqlite.Message.Contains(
 					"UNIQUE constraint failed: RuntimeInbox.TenantScope, RuntimeInbox.Operation, RuntimeInbox.IdempotencyKey",
 					StringComparison.Ordinal),
+			Microsoft.Data.SqlClient.SqlException sql => sql.Number is 2601 or 2627 && NamesInboxClaimIndex(sql.Message),
 			_ => false
 		};
+
+	private static bool NamesInboxClaimIndex(string message)
+	{
+		// SqlClient exposes the index/constraint name only in the localized diagnostic.
+		// Duplicate key values follow in parentheses and may contain arbitrary caller text.
+		var description = message.AsSpan();
+		var values = description.IndexOf('(');
+		if (values >= 0)
+		{
+			description = description[..values];
+		}
+
+		return description.Contains("'" + InboxClaimIndex + "'", StringComparison.Ordinal)
+			|| description.Contains("\"" + InboxClaimIndex + "\"", StringComparison.Ordinal)
+			|| description.Contains("“" + InboxClaimIndex + "”", StringComparison.Ordinal)
+			|| description.Contains("«\u00a0" + InboxClaimIndex + "\u00a0»", StringComparison.Ordinal)
+			|| description.Contains(" " + InboxClaimIndex + "-Index ", StringComparison.Ordinal);
+	}
 
 	private static void CompleteInbox(RuntimeInboxMessage? inbox, string result)
 	{
@@ -3320,7 +3340,7 @@ public sealed partial class PersistentProcessExecutionRuntime(
 		var duration = node.TimeDuration;
 		if (string.IsNullOrWhiteSpace(duration) && !string.IsNullOrWhiteSpace(node.TimeCycle))
 		{
-			duration = node.TimeCycle.Split('/', StringSplitOptions.RemoveEmptyEntries).LastOrDefault(part => part.StartsWith('P'));
+			duration = node.TimeCycle.Split('/', StringSplitOptions.RemoveEmptyEntries).LastOrDefault(part => part.StartsWith('P', StringComparison.Ordinal));
 		}
 
 		if (string.IsNullOrWhiteSpace(duration))
@@ -3844,10 +3864,40 @@ public sealed partial class PersistentProcessExecutionRuntime(
 			{
 				ReadUserTaskBinding(element, attributes);
 			}
+			if (element.Name.LocalName == "serviceTask")
+			{
+				ReadServiceTaskConfiguration(element, attributes);
+			}
 
 			ReadMultiInstanceAttributes(element, attributes);
 			ReadScriptExecutionAttributes(element, attributes);
 			return attributes;
+		}
+
+		private static void ReadServiceTaskConfiguration(XElement task, Dictionary<string, string> attributes)
+		{
+			foreach (var extension in task.Elements(task.Name.Namespace + "extensionElements").Elements())
+			{
+				if (extension.Name.NamespaceName is not (BpmnXmlNamespaces.Zeebe or BpmnXmlNamespaces.CamundaZeebe))
+				{
+					continue;
+				}
+				if (extension.Name.LocalName == "taskDefinition" && extension.Attribute("type") is { } type)
+				{
+					attributes["zeebe:taskDefinition.type"] = type.Value;
+				}
+				if (extension.Name.LocalName == "taskHeaders")
+				{
+					foreach (var header in extension.Elements(extension.Name.Namespace + "header"))
+					{
+						if ((string?)header.Attribute("key") is { } key && header.Attribute("value") is { } value
+							&& (key.StartsWith("context:", StringComparison.Ordinal) || key.StartsWith("ai:", StringComparison.Ordinal)))
+						{
+							attributes[key] = value.Value;
+						}
+					}
+				}
+			}
 		}
 
 		private static ExecutionNode ReadExecutionNode(
@@ -3858,6 +3908,7 @@ public sealed partial class PersistentProcessExecutionRuntime(
 			var parentSubprocess = element.Ancestors().FirstOrDefault(ancestor => ancestor.Name.LocalName is "subProcess" or "transaction");
 			var attributes = ReadExecutionAttributes(element);
 			var implementation = (string?)element.Attribute("implementation")
+								 ?? attributes.GetValueOrDefault("zeebe:taskDefinition.type")
 								 ?? attributes.GetValueOrDefault("type")
 								 ?? attributes.GetValueOrDefault("taskDefinitionType");
 			if (element.Name.LocalName == "serviceTask"

@@ -9,7 +9,7 @@ namespace VertexBPMN.Infrastructure.Persistence.Migrations.Bpmn;
 
 [DbContext(typeof(BpmnDbContext))]
 [Migration("20260818090000_AddConnectorTemplates")]
-public class AddConnectorTemplates : Migration
+public class AddConnectorTemplates : SharedBpmnMigration
 {
     protected override void Up(MigrationBuilder migrationBuilder)
     {

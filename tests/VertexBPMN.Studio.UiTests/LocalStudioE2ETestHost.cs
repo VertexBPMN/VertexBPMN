@@ -1,10 +1,15 @@
 using System.Collections.Concurrent;
 using System.Diagnostics;
+using System.IdentityModel.Tokens.Jwt;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Runtime.CompilerServices;
+using System.Security.Claims;
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
+using Microsoft.IdentityModel.Tokens;
 using Microsoft.Playwright;
 using Npgsql;
 using Xunit;
@@ -17,7 +22,7 @@ namespace VertexBPMN.Studio.UiTests;
 /// WSLC as well as native local installations.
 /// </summary>
 [System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1515", Justification = "Public xUnit test fixture referenced via IClassFixture<T>.")]
-public sealed class LocalStudioE2ETestHost : IAsyncLifetime
+public sealed partial class LocalStudioE2ETestHost : IAsyncLifetime
 {
 	public const string EnabledEnvironmentVariable = "VERTEXBPMN_STUDIO_E2E_ENABLED";
 
@@ -31,7 +36,9 @@ public sealed class LocalStudioE2ETestHost : IAsyncLifetime
 	private Process? _studioProcess;
 	private IPlaywright? _playwright;
 	private string? _workingDirectory;
-	private string? _apiKey;
+	private readonly string _fixtureSigningKey = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
+	private string TokenIssuer => $"urn:vertexbpmn:studio-e2e:{RunId}";
+	private string StudioTokenFile => Path.Combine(_workingDirectory!, "studio-access-token");
 	private StudioUseCaseTraceability? _traceability;
 
 	public static bool IsEnabled =>
@@ -41,7 +48,7 @@ public sealed class LocalStudioE2ETestHost : IAsyncLifetime
 			StringComparison.OrdinalIgnoreCase);
 
 	public string RunId { get; private set; } = string.Empty;
-	public string TenantId => $"studio-e2e-{RunId}";
+	public string TenantId => CapacityEnabled ? "tenant-a" : $"studio-e2e-{RunId}";
 	public string AgentTenantName => $"Agent E2E {RunId}";
 	public Uri ApiBaseAddress { get; private set; } = null!;
 	public Uri StudioBaseAddress { get; private set; } = null!;
@@ -59,6 +66,7 @@ public sealed class LocalStudioE2ETestHost : IAsyncLifetime
 	/// </summary>
 	public async Task<IPage> CreatePageAsync([CallerMemberName] string scenarioName = "")
 	{
+		await WriteStudioAccessTokenAsync();
 		var context = await Browser.NewContextAsync();
 		await context.Tracing.StartAsync(new()
 		{
@@ -159,7 +167,7 @@ public sealed class LocalStudioE2ETestHost : IAsyncLifetime
 
     public async Task<HttpClient> CreateEndpointRuntimeClientAsync(string tenantId)
     {
-        var secret = Convert.ToHexString(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32));
+        var secret = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
         string Connection(string key)
         {
             var settings = new NpgsqlConnectionStringBuilder(RequiredEnvironment($"VERTEXBPMN_E2E_{key}_CONNECTION"));
@@ -167,32 +175,27 @@ public sealed class LocalStudioE2ETestHost : IAsyncLifetime
             return settings.ConnectionString;
         }
         var environment = BuildApiEnvironment(Connection("BPMN"), Connection("TENANT"), Connection("SIMULATION"), Connection("EVENTS"), Connection("DECISION"));
-        environment["Jwt__UseDevelopmentApiKey"] = "false";
         environment["Jwt__SecretKey"] = secret;
         environment["Database__ApplyMigrationsOnStartup"] = "false";
         var address = new Uri($"http://127.0.0.1:{GetFreePort()}/");
         var root = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "../../../../.."));
         _endpointApiProcess = StartProject(Path.Combine(root, "src", "VertexBPMN.Api", "VertexBPMN.Api.csproj"), "Release", address, environment, _apiLogs);
         await WaitForEndpointAsync(new Uri(address, "api/ready"), _endpointApiProcess, _apiLogs, "Endpoint JWT API");
-        var claims = new[] { new System.Security.Claims.Claim("tenant_id", tenantId), new System.Security.Claims.Claim("sub", "endpoint-reader"),
-            new System.Security.Claims.Claim(System.Security.Claims.ClaimTypes.Role, "ReadOnly") };
-        var token = new System.IdentityModel.Tokens.Jwt.JwtSecurityToken(audience: "vertexbpmn-api", claims: claims,
-            expires: DateTime.UtcNow.AddMinutes(5), signingCredentials: new Microsoft.IdentityModel.Tokens.SigningCredentials(
-                new Microsoft.IdentityModel.Tokens.SymmetricSecurityKey(System.Text.Encoding.UTF8.GetBytes(secret)), Microsoft.IdentityModel.Tokens.SecurityAlgorithms.HmacSha256));
         var client = new HttpClient { BaseAddress = address };
-        client.DefaultRequestHeaders.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", new System.IdentityModel.Tokens.Jwt.JwtSecurityTokenHandler().WriteToken(token));
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", IssueToken(secret, "endpoint-reader", tenantId, "ReadOnly"));
         return client;
     }
 
 	public HttpClient CreateApiClient()
 	{
-		if (string.IsNullOrWhiteSpace(_apiKey))
+		if (_workingDirectory is null)
 		{
 			throw new InvalidOperationException("The local Studio E2E host has not been initialized.");
 		}
 
 		var client = new HttpClient { BaseAddress = ApiBaseAddress };
-		client.DefaultRequestHeaders.Add("X-API-Key", _apiKey);
+		client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer",
+			_capacityAdminToken ?? IssueToken(_fixtureSigningKey, "ui-test-user", TenantId, "Admin"));
 		client.DefaultRequestHeaders.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
 		return client;
 	}
@@ -229,18 +232,17 @@ public sealed class LocalStudioE2ETestHost : IAsyncLifetime
 	{
 		RunId = Environment.GetEnvironmentVariable("VERTEXBPMN_STUDIO_E2E_RUN_ID")
 				?? Guid.NewGuid().ToString("N");
-		_workingDirectory = Path.Combine(Path.GetTempPath(), "VertexBPMN", "StudioE2E", RunId);
-		Directory.CreateDirectory(_workingDirectory);
+		_workingDirectory = Directory.CreateTempSubdirectory("VertexBPMN-Studio-E2E-").FullName;
 
 		var repositoryRoot = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "../../../../.."));
 		var configuration = new DirectoryInfo(AppContext.BaseDirectory).Parent?.Name ?? "Release";
 		_traceability = StudioUseCaseTraceability.Load(repositoryRoot, configuration);
 		var apiProject = Path.Combine(repositoryRoot, "src", "VertexBPMN.Api", "VertexBPMN.Api.csproj");
 		var studioProject = Path.Combine(repositoryRoot, "src", "VertexBPMN.Studio", "VertexBPMN.Studio.csproj");
-		_apiKey = $"local-studio-e2e-{RunId}";
+		await WriteStudioAccessTokenAsync();
 
 		ApiBaseAddress = new Uri($"http://127.0.0.1:{GetFreePort()}/");
-		StudioBaseAddress = new Uri($"http://127.0.0.1:{GetFreePort()}/");
+		StudioBaseAddress = CapacityEnabled ? new Uri("http://localhost:5263/") : new Uri($"http://127.0.0.1:{GetFreePort()}/");
 
 		var bpmnConnection = await CreateIsolatedDatabaseAsync(RequiredEnvironment("VERTEXBPMN_E2E_BPMN_CONNECTION"));
 		var tenantConnection = await CreateIsolatedDatabaseAsync(RequiredEnvironment("VERTEXBPMN_E2E_TENANT_CONNECTION"));
@@ -250,6 +252,11 @@ public sealed class LocalStudioE2ETestHost : IAsyncLifetime
 
 		var apiEnvironment = BuildApiEnvironment(
 			bpmnConnection, tenantConnection, simulationConnection, eventsConnection, decisionConnection);
+		var studioEnvironment = BuildStudioEnvironment();
+		if (CapacityEnabled)
+		{
+			await ConfigureCapacityAsync(apiEnvironment, studioEnvironment, bpmnConnection);
+		}
 
 		_apiProcess = StartProject(apiProject, configuration, ApiBaseAddress, apiEnvironment, _apiLogs);
 		await WaitForEndpointAsync(
@@ -259,11 +266,9 @@ public sealed class LocalStudioE2ETestHost : IAsyncLifetime
 			"API readiness");
 		await CreateAgentTenantAsync(tenantConnection);
 
-		var studioEnvironment = BuildStudioEnvironment();
-
 		_studioProcess = StartProject(studioProject, configuration, StudioBaseAddress, studioEnvironment, _studioLogs);
 		await WaitForEndpointAsync(
-			new Uri(StudioBaseAddress, "health"),
+			new Uri(StudioBaseAddress, CapacityEnabled ? "app.css" : "health"),
 			_studioProcess,
 			_studioLogs,
 			"Studio readiness");
@@ -311,19 +316,20 @@ public sealed class LocalStudioE2ETestHost : IAsyncLifetime
 			["AdvancedFeatures__LiveProcessMigration"] = "true",
 			["AdvancedFeatures__CmmnExecution"] = "true",
 			["Jwt__Audience"] = "vertexbpmn-api",
-			["Jwt__UseDevelopmentApiKey"] = "true",
+			["Jwt__Issuer"] = TokenIssuer,
+			["Jwt__SecretKey"] = _fixtureSigningKey,
+			["Jwt__UseDevelopmentApiKey"] = "false",
 			// The E2E suite runs ~27 tests from 127.0.0.1 in quick succession; the built-in global
 			// rate limiter (PermitLimit 120/60s per IP) would 429 legitimate test traffic, so it is
 			// effectively disabled for the test host.
 			["RateLimiting__PermitLimit"] = "100000",
-			["RateLimiting__WindowSeconds"] = "3600",
-			["ApiKeys__0"] = _apiKey,
-			["ApiKeyAuthentication__DevelopmentRoles__0"] = "Admin",
-			["ApiKeyAuthentication__DevelopmentRoles__1"] = "ProcessManager",
-			["ApiKeyAuthentication__DevelopmentRoles__2"] = "ReadOnly"
+			["RateLimiting__WindowSeconds"] = "3600"
 		};
 
-		ConfigureExternalTaskContracts(apiEnvironment);
+		if (!CapacityEnabled)
+		{
+			ConfigureExternalTaskContracts(apiEnvironment);
+		}
 
 		return apiEnvironment;
 	}
@@ -357,14 +363,31 @@ public sealed class LocalStudioE2ETestHost : IAsyncLifetime
 
 	private Dictionary<string, string?> BuildStudioEnvironment() => new(StringComparer.Ordinal)
 	{
-		["ASPNETCORE_ENVIRONMENT"] = "Development",
-		["DOTNET_ENVIRONMENT"] = "Development",
+		["ASPNETCORE_ENVIRONMENT"] = "UiTest",
+		["DOTNET_ENVIRONMENT"] = "UiTest",
 		["ApiBaseUrl"] = ApiBaseAddress.ToString(),
-		["StudioAuthentication__LocalDevelopmentEnabled"] = "true",
-		["StudioAuthentication__DevelopmentApiKey"] = _apiKey,
+		["StudioAuthentication__UiTestEnabled"] = "true",
+		["StudioAuthentication__UiTestAccessTokenFile"] = StudioTokenFile,
 		["StudioHttpsRedirection__Enabled"] = "false",
 		["Logging__EventLog__LogLevel__Default"] = "None"
 	};
+
+	private string IssueToken(string secret, string subject, string tenantId, string role)
+	{
+		Claim[] claims = [new("sub", subject), new("tenant_id", tenantId), new(ClaimTypes.Role, role)];
+		var signingKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(secret));
+		var token = new JwtSecurityToken(TokenIssuer, "vertexbpmn-api", claims,
+			expires: DateTime.UtcNow.AddMinutes(10), signingCredentials: new SigningCredentials(signingKey, SecurityAlgorithms.HmacSha256));
+		return new JwtSecurityTokenHandler().WriteToken(token);
+	}
+
+	private async Task WriteStudioAccessTokenAsync()
+	{
+		var temporaryFile = Path.Combine(_workingDirectory!, Path.GetRandomFileName());
+		var token = IssueToken(_fixtureSigningKey, "ui-test-user", TenantId, "Admin");
+		await File.WriteAllTextAsync(temporaryFile, token, TestContext.Current.CancellationToken);
+		File.Move(temporaryFile, StudioTokenFile, overwrite: true);
+	}
 
 	private static void AddContractField(
 		Dictionary<string, string?> environment, string direction, int index, string name, string type, int maxLength)
@@ -640,7 +663,7 @@ public sealed class LocalStudioE2ETestHost : IAsyncLifetime
 
 	private async Task ExecuteCleanupRequestsAsync()
 	{
-		if (string.IsNullOrWhiteSpace(_apiKey) || ApiBaseAddress is null)
+		if (_workingDirectory is null || ApiBaseAddress is null)
 		{
 			return;
 		}
@@ -743,11 +766,16 @@ public sealed class LocalStudioE2ETestHost : IAsyncLifetime
 			RedirectStandardError = true,
 			CreateNoWindow = true
 		};
-		foreach (var argument in new[]
-				 {
-					 "run", "--project", project, "--configuration", configuration,
-					 "--no-build", "--no-restore", "--no-launch-profile", "--urls", address.ToString()
-				 })
+		string[] arguments = ["run", "--project", project, "--configuration", configuration,
+			"--no-build", "--no-restore", "--no-launch-profile", "--urls", address.ToString()];
+		if (CapacityEnabled)
+		{
+			var assemblyName = Path.GetFileNameWithoutExtension(project);
+			var studio = RequiredEnvironment("VERTEXBPMN_CAPACITY_STUDIO_PUBLISH");
+			startInfo.WorkingDirectory = assemblyName == "VertexBPMN.Studio" ? studio : Path.GetFullPath(Path.Combine(studio, "..", "api"));
+			arguments = [Path.Combine(startInfo.WorkingDirectory, assemblyName + ".dll"), "--urls", address.ToString()];
+		}
+		foreach (var argument in arguments)
 		{
 			startInfo.ArgumentList.Add(argument);
 		}

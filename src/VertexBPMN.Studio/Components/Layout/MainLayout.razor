@@ -174,7 +174,6 @@
         if (!_canSelectTenant)
             return;
         TenantContext.SetTenant(tenantId);
-        StateHasChanged();
     }
 
     private async void OnTenantsChanged(object? sender, EventArgs args)
@@ -223,6 +222,13 @@
 
     public void Dispose()
     {
+        Dispose(true);
+        GC.SuppressFinalize(this);
+    }
+
+    protected virtual void Dispose(bool disposing)
+    {
+        if (!disposing) return;
         TenantContext.TenantsChanged -= OnTenantsChanged;
         ActiveEngineService.OnChange -= OnEngineStatusChanged;
         AuthenticationStateProvider.AuthenticationStateChanged -= OnAuthenticationStateChanged;

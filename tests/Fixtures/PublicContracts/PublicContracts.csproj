@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType><TargetFramework>net11.0</TargetFramework>
+    <Nullable>enable</Nullable><ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <Reference Include="VertexBPMN.Sdk" HintPath="$(SdkAssembly)" ExternallyResolved="true" />
+    <Reference Include="VertexBPMN.Api" HintPath="$(PublishedApiDirectory)/VertexBPMN.Api.dll" ExternallyResolved="true" />
+    <Reference Include="Google.Protobuf" HintPath="$(PublishedApiDirectory)/Google.Protobuf.dll" ExternallyResolved="true" />
+    <Reference Include="Grpc.Net.Client" HintPath="$(PublishedApiDirectory)/Grpc.Net.Client.dll" ExternallyResolved="true" />
+    <Reference Include="Grpc.Net.Common" HintPath="$(PublishedApiDirectory)/Grpc.Net.Common.dll" ExternallyResolved="true" />
+    <Reference Include="Grpc.Core.Api" HintPath="$(PublishedApiDirectory)/Grpc.Core.Api.dll" ExternallyResolved="true" />
+    <Reference Include="Microsoft.IdentityModel.JsonWebTokens" HintPath="$(PublishedApiDirectory)/Microsoft.IdentityModel.JsonWebTokens.dll" ExternallyResolved="true" />
+    <Reference Include="Microsoft.IdentityModel.Tokens" HintPath="$(PublishedApiDirectory)/Microsoft.IdentityModel.Tokens.dll" ExternallyResolved="true" />
+    <Reference Include="Microsoft.IdentityModel.Logging" HintPath="$(PublishedApiDirectory)/Microsoft.IdentityModel.Logging.dll" ExternallyResolved="true" />
+    <Reference Include="Microsoft.IdentityModel.Abstractions" HintPath="$(PublishedApiDirectory)/Microsoft.IdentityModel.Abstractions.dll" ExternallyResolved="true" />
+  </ItemGroup>
+</Project>

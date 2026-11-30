@@ -1127,7 +1127,7 @@ public class NormalizedProjectionSerializer(BpmnParserOptions options)
 			foreach (var moduleGroup in moduleGroups.OrderBy(g => g.Key, StringComparer.Ordinal))
 			{
 				var moduleEl = new XElement(cibNs + "aiModule");
-				if (!moduleGroup.Key.StartsWith('#'))
+				if (!moduleGroup.Key.StartsWith('#', StringComparison.Ordinal))
 				{
 					moduleEl.SetAttributeValue("type", moduleGroup.Key);
 				}
@@ -1218,7 +1218,7 @@ public class NormalizedProjectionSerializer(BpmnParserOptions options)
 			foreach (var handlerGroup in handlerGroups.OrderBy(g => g.Key, StringComparer.Ordinal))
 			{
 				var handlerEl = new XElement(jbpmNs + "workItemHandler");
-				if (!handlerGroup.Key.StartsWith('#'))
+				if (!handlerGroup.Key.StartsWith('#', StringComparison.Ordinal))
 				{
 					handlerEl.SetAttributeValue("name", handlerGroup.Key);
 				}

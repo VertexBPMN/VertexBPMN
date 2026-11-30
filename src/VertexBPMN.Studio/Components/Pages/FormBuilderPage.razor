@@ -259,6 +259,6 @@
     private async Task DownloadTextAsync(string fileName, string content, string contentType)
     {
         var dataUri = $"data:{contentType};base64,{Convert.ToBase64String(Encoding.UTF8.GetBytes(content))}";
-        await JSRuntime.InvokeVoidAsync("downloadFile", fileName, dataUri);
+        await JSRuntime.DownloadFileAsync(fileName, dataUri);
     }
 }

@@ -6,7 +6,7 @@
 dotnet add package VertexBPMN.Sdk
 ```
 
-Das Paket targetiert aktuell `net10.0` und enthält einen typisierten REST-Client. Es startet keine Engine und speichert keine Zugangsdaten.
+Das Paket unterstützt `net10.0` und `net11.0` und enthält einen typisierten REST-Client. Es startet keine Engine und speichert keine Zugangsdaten.
 
 ## Client verwenden
 

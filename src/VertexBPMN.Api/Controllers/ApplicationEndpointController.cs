@@ -69,7 +69,7 @@ public sealed class ApplicationEndpointController(BpmnDbContext db, IApplication
         else { result = await tasks.QueryInboxAsync(inboxQuery, ct); }
         var response = System.Text.Json.JsonSerializer.SerializeToElement(new
             { items = result.Items.Select(x => new { id = x.Id.ToString(), name = x.Name }).ToArray() });
-        if (System.Text.Encoding.UTF8.GetByteCount(response.GetRawText()) > endpoint.Limits.MaxResponseBytes)
+        if (System.Runtime.InteropServices.JsonMarshal.GetRawUtf8Value(response).Length > endpoint.Limits.MaxResponseBytes)
         { return StatusCode(StatusCodes.Status502BadGateway, new { code = "endpoint_response_too_large" }); }
         return EndpointJsonSchema.Matches(endpoint.OutputSchema, response)
             ? Ok(response) : StatusCode(StatusCodes.Status502BadGateway, new { code = "endpoint_output_invalid" });
@@ -182,7 +182,7 @@ public sealed class ApplicationEndpointController(BpmnDbContext db, IApplication
             || !(await authorization.AuthorizeAsync(User, null, permission)).Succeeded) { return Forbid(); }
 
         var result = string.IsNullOrEmpty(op.ResultJson)
-            ? null : (object)JsonDocument.Parse(op.ResultJson).RootElement.Clone();
+            ? null : (object)JsonElement.Parse(op.ResultJson);
         return Ok(new
         {
             operationId = op.OperationId, appKey = op.ApplicationKey, endpointKey = op.EndpointKey,

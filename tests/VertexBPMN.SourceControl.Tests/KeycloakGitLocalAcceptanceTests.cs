@@ -18,7 +18,8 @@ namespace VertexBPMN.SourceControl.Tests;
 /// <summary>Opt-in against the dedicated WSLC realm; never runs in ordinary CI.</summary>
 public sealed class KeycloakGitLocalAcceptanceTests
 {
-	private static readonly string[] KeycloakAdminArguments = ["exec", "vertexbpmn-keycloak-test", "/opt/keycloak/bin/kcadm.sh"];
+	private static readonly string[] KeycloakAdminArguments = ["exec",
+		Environment.GetEnvironmentVariable("VERTEXBPMN_KEYCLOAK_TEST_CONTAINER") ?? "vertexbpmn-keycloak-test", "/opt/keycloak/bin/kcadm.sh"];
 	[Fact]
 	[Trait("Category", "KeycloakGitLocalAcceptance")]
 	public async Task Real_keycloak_rechecks_roles_user_state_tenant_and_protected_credentials()

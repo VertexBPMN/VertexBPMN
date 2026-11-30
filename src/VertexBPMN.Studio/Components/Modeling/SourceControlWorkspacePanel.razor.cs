@@ -201,7 +201,7 @@ public sealed partial class SourceControlWorkspacePanel
 	});
 	private Task SelectRepository(Guid id) => RunAsync(async token =>
 	{
-		if (_document is not null && !await JS.InvokeAsync<bool>("confirm", token, "Detach the Git context? Editor content remains unchanged. Save/export uncommitted work first."))
+		if (_document is not null && !await JS.ConfirmBrowserActionAsync("Detach the Git context? Editor content remains unchanged. Save/export uncommitted work first.", token))
 		{
 			return;
 		}
@@ -257,7 +257,7 @@ public sealed partial class SourceControlWorkspacePanel
 
 	private Task OpenFile() => RunAsync(async token =>
 	{
-		if (!await JS.InvokeAsync<bool>("confirm", token, "Replace the current editor document? Export/save local changes first. Cancel keeps the editor unchanged."))
+		if (!await JS.ConfirmBrowserActionAsync("Replace the current editor document? Export/save local changes first. Cancel keeps the editor unchanged.", token))
 		{
 			return;
 		}
@@ -347,7 +347,7 @@ public sealed partial class SourceControlWorkspacePanel
 	});
 	private Task CommitSnapshot() => RunAsync(async token =>
 	{
-		if (!await JS.InvokeAsync<bool>("confirm", token, "Commit the current editor snapshot to an isolated workbranch? Later edits remain uncommitted."))
+		if (!await JS.ConfirmBrowserActionAsync("Commit the current editor snapshot to an isolated workbranch? Later edits remain uncommitted.", token))
 		{
 			return;
 		}
@@ -379,7 +379,7 @@ public sealed partial class SourceControlWorkspacePanel
 	private string? _pushKey;
 	private Task PushCommit() => RunAsync(async token =>
 	{
-		if (!await JS.InvokeAsync<bool>("confirm", token, "Push only the last confirmed local commit? Current later editor edits are NOT included."))
+		if (!await JS.ConfirmBrowserActionAsync("Push only the last confirmed local commit? Current later editor edits are NOT included.", token))
 		{
 			return;
 		}
@@ -481,7 +481,7 @@ public sealed partial class SourceControlWorkspacePanel
 				return;
 			}
 
-			if (!await JS.InvokeAsync<bool>("confirm", token, "Create a GitHub pull request for the confirmed pushed commit? Later editor edits are NOT included. No merge or deployment will occur."))
+			if (!await JS.ConfirmBrowserActionAsync("Create a GitHub pull request for the confirmed pushed commit? Later editor edits are NOT included. No merge or deployment will occur.", token))
 			{
 				return;
 			}
@@ -497,7 +497,7 @@ public sealed partial class SourceControlWorkspacePanel
 	});
 	private Task ExportOriginal() => RunAsync(async token =>
 	{
-		await JS.InvokeVoidAsync("downloadFile", token, Path.GetFileName(_document!.Path), "data:application/xml;base64," + Convert.ToBase64String(_document.Bytes));
+		await JS.DownloadFileAsync(Path.GetFileName(_document!.Path), "data:application/xml;base64," + Convert.ToBase64String(_document.Bytes), token);
 	});
 	private Task CreateRepository() => RunAsync(async token =>
 	{
@@ -523,7 +523,7 @@ public sealed partial class SourceControlWorkspacePanel
 	private Task SaveGrants() => RunAsync(async token =>
 	{
 		var grants = JsonSerializer.Deserialize<RepositoryGrant[]>(_grantsJson) ?? throw new InvalidOperationException("Invalid grants.");
-		if (!await JS.InvokeAsync<bool>("confirm", token, "Replace this repository's complete grant list? Changes take effect before subsequent operations."))
+		if (!await JS.ConfirmBrowserActionAsync("Replace this repository's complete grant list? Changes take effect before subsequent operations.", token))
 		{
 			return;
 		}

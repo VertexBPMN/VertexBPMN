@@ -2,10 +2,9 @@
 @inject VertexBPMN.Studio.Services.ITaskService TaskService
 @inject VertexBPMN.Studio.Services.ActiveEngineService ActiveEngineService
 @inject VertexBPMN.Studio.Services.StudioTenantContext TenantContext
-@inject AuthenticationStateProvider AuthenticationStateProvider
 @inject MudBlazor.IDialogService DialogService
 @inject MudBlazor.ISnackbar Snackbar
-@implements IDisposable
+@inherits SubscribedStudioComponent
 
 <PageTitle>Tasks</PageTitle>
 
@@ -70,21 +69,27 @@
     private string _searchString = "";
     private string? _currentUserSubject;
 
-    protected override async Task OnInitializedAsync()
+    [CascadingParameter] public Task<AuthenticationState> UserAuthentication { get; set; } = default!;
+
+    protected override async Task OnParametersSetAsync()
     {
-        var authenticationState = await AuthenticationStateProvider.GetAuthenticationStateAsync();
+        var authenticationState = await UserAuthentication;
         _currentUserSubject = authenticationState.User.FindFirstValue("sub")
             ?? authenticationState.User.FindFirstValue(ClaimTypes.NameIdentifier)
             ?? (authenticationState.User.Identity?.IsAuthenticated == true
                 && authenticationState.User.Identity?.AuthenticationType == UiTestAuthenticationHandler.Scheme
                     ? authenticationState.User.Identity?.Name
                     : null);
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
         ActiveEngineService.OnChange += OnEngineStatusChanged; // Subscribe to state changes
         TenantContext.Changed += OnTenantChanged;
         await LoadTasks();
     }
 
-    public void Dispose()
+    protected override void ReleaseSubscriptions()
     {
         ActiveEngineService.OnChange -= OnEngineStatusChanged; // Unsubscribe
         TenantContext.Changed -= OnTenantChanged;

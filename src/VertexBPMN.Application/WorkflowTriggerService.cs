@@ -421,7 +421,7 @@ public sealed class WorkflowTriggerService(
 	private static string NormalizePath(string? value)
 	{
 		var path = Required(value, "path", 512);
-		if (!path.StartsWith('/'))
+		if (!path.StartsWith('/', StringComparison.Ordinal))
 		{
 			path = "/" + path;
 		}

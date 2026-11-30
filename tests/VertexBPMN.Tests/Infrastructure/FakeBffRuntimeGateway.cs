@@ -19,6 +19,7 @@ internal sealed class FakeBffRuntimeGateway : IBffRuntimeGateway
     public Guid? LastClaimedTask { get; private set; }
     public string? LastClaimIdempotencyKey { get; private set; }
     public string? LastCompletedTenant { get; private set; }
+    public string? LastReplayedTenant { get; private set; }
     public Guid? LastCompletedTask { get; private set; }
     public string? LastExecutedBinding { get; private set; }
     public string? LastStartedTenant { get; private set; }
@@ -32,6 +33,7 @@ internal sealed class FakeBffRuntimeGateway : IBffRuntimeGateway
         LastClaimedTask = null;
         LastClaimIdempotencyKey = null;
         LastCompletedTenant = null;
+        LastReplayedTenant = null;
         LastCompletedTask = null;
         LastExecutedBinding = null;
         LastStartedTenant = null;
@@ -78,6 +80,13 @@ internal sealed class FakeBffRuntimeGateway : IBffRuntimeGateway
 
     public Task<string> GetInboxAsync(string tenantId, int page, int pageSize, CancellationToken ct = default)
         => Task.FromResult("{\"items\":[],\"total\":0,\"page\":1,\"pageSize\":20,\"hasMore\":false}");
+
+    public Task<string> ReplayOfflineAsync(string tenantId, IReadOnlyList<VertexBPMN.Domain.Entities.OfflineCompletionCommand> items, CancellationToken ct = default)
+    {
+        ct.ThrowIfCancellationRequested();
+        LastReplayedTenant = tenantId;
+        return Task.FromResult(System.Text.Json.JsonSerializer.Serialize(new { results = items.Select(item => new { taskId = item.TaskId, status = "Completed" }) }));
+    }
 
     public Task ClaimInboxTaskAsync(string tenantId, Guid taskId, string idempotencyKey, CancellationToken ct = default)
         => Task.CompletedTask;

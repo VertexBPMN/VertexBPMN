@@ -17,7 +17,7 @@ fachkundiger Vertragsprüfer die Referenzannotation unabhängig geprüft hat.
    gemeinsam mit Modellname, vollständigem Modelldigest und freizugebendem Commit archivieren.
 
 ```powershell
-dotnet tests/VertexBPMN.Tests/bin/Release/net10.0/VertexBPMN.Tests.dll `
+dotnet tests/VertexBPMN.Tests/bin/Release/net11.0/VertexBPMN.Tests.dll `
   -class '*ContractReviewBenchmarkManifestTests' -parallelMode none
 
 $env:VERTEXBPMN_TEST_OLLAMA_MODEL = 'qwen3:8b'

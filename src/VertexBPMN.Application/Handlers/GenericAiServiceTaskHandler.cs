@@ -1,83 +1,47 @@
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using OpenTelemetry.Trace;
-using VertexBPMN.Application.Extensions;
 using VertexBPMN.Domain.Exceptions;
 using VertexBPMN.Domain.Interfaces;
 
 namespace VertexBPMN.Application.Handlers;
 
-/// <summary>
-/// Generic AI service task handler that can work with any AI model or provider.
-/// Acts as a universal adapter for AI services with configurable endpoints, authentication, and response processing.
-/// Supports OpenAI, Anthropic, Google, Azure OpenAI, Cohere, and custom AI services.
-/// </summary>
-public class GenericAiServiceTaskHandler : IServiceTaskHandler
+/// <summary>Dispatches generic BPMN service tasks to the configured AI provider.</summary>
+public sealed class GenericAiServiceTaskHandler : IServiceTaskHandler
 {
-	private readonly ILogger<GenericAiServiceTaskHandler> _logger;
-	private readonly TracerProvider _tracerProvider;
+	private readonly AIServiceTaskHandler _providers;
+	private readonly string? _boundProvider;
 
 	public GenericAiServiceTaskHandler(HttpClient httpClient, ILogger<GenericAiServiceTaskHandler> logger, TracerProvider tracerProvider)
+		: this(new AIServiceTaskHandler(NullLogger<AIServiceTaskHandler>.Instance, httpClient, tracerProvider))
 	{
-		ArgumentNullException.ThrowIfNull(httpClient);
-		_logger = logger ?? throw new ArgumentNullException(nameof(logger));
-		_tracerProvider = tracerProvider ?? throw new ArgumentNullException(nameof(tracerProvider));
+		ArgumentNullException.ThrowIfNull(logger);
 	}
 
-	/// <summary>
-	/// Executes AI tasks using a generic, configurable approach that works with any AI provider.
-	/// </summary>
-	public async Task ExecuteAsync(IDictionary<string, string> attributes, IDictionary<string, object> variables, CancellationToken ct = default)
+	internal GenericAiServiceTaskHandler(AIServiceTaskHandler providers, string? boundProvider = null)
 	{
-		var tracer = _tracerProvider.GetTracer("VertexBPMN.AI.Generic");
-		using var span = tracer.StartActiveSpan("GenericAI.ExecuteTask");
+		_providers = providers;
+		_boundProvider = boundProvider;
+	}
 
-		try
+	internal GenericAiServiceTaskHandler ForProvider(string provider) => new(_providers, provider);
+
+	public Task ExecuteAsync(IDictionary<string, string> attributes, IDictionary<string, object> variables, CancellationToken ct = default)
+	{
+		ct.ThrowIfCancellationRequested();
+		attributes.TryGetValue("ai:provider", out var requested);
+		if (_boundProvider != null && requested != null && !string.Equals(_boundProvider, requested, StringComparison.OrdinalIgnoreCase))
 		{
-			var config = ParseConfiguration(attributes);
-			span.SetAttribute("ai.provider", config.Provider);
-			span.SetAttribute("ai.model", config.Model);
-			span.SetAttribute("ai.task_type", config.TaskType);
-
-			if (_logger.IsEnabled(Microsoft.Extensions.Logging.LogLevel.Information))
-			{
-				_logger.LogInformation("Executing generic AI task with provider {Provider}, model {Model}, and type {TaskType}",
-				config.Provider, config.Model, config.TaskType);
-			}
-
-			// Simple mock implementation for now
-			var result = $"Generic AI {config.Provider}:{config.Model} processed: {config.Prompt}";
-			variables[config.ResultVariable] = result;
-
-			span.SetStatus(Status.Ok);
-			_logger.LogInformation("Generic AI task completed successfully");
+			throw new ServiceTaskExecutionException("The requested AI provider conflicts with this service task alias.");
 		}
-		catch (Exception ex)
+		var provider = (_boundProvider ?? requested)?.ToLowerInvariant();
+		if (provider is not ("openai" or "anthropic" or "gemini" or "google" or "cohere" or "huggingface" or "ollama" or "local" or "custom"))
 		{
-			var errorMessage = $"Generic AI service task execution failed: {ex.Message}";
-			_logger.LogError("Generic AI service task execution failed.");
-			span.SetStatus(Status.Error.WithDescription(errorMessage));
-			throw new ServiceTaskExecutionException(errorMessage, ex);
+			throw new ServiceTaskExecutionException("A configured AI provider is required for this generic service task.");
 		}
-	}
-
-	private GenericAiConfiguration ParseConfiguration(IDictionary<string, string> attributes)
-	{
-		return new GenericAiConfiguration
-		{
-			Provider = attributes.GetValueOrDefault("ai:provider", "custom"),
-			Model = attributes.GetValueOrDefault("ai:model", ""),
-			TaskType = attributes.GetValueOrDefault("ai:taskType", "generation"),
-			Prompt = attributes.GetValueOrDefault("ai:prompt", ""),
-			ResultVariable = attributes.GetValueOrDefault("ai:resultVariable", "aiResult")
-		};
-	}
-
-	private sealed record GenericAiConfiguration
-	{
-		public string Provider { get; init; } = "custom";
-		public string Model { get; init; } = "";
-		public string TaskType { get; init; } = "generation";
-		public string Prompt { get; init; } = "";
-		public string ResultVariable { get; init; } = "aiResult";
+		var effective = new Dictionary<string, string>(attributes, StringComparer.Ordinal) { ["ai:provider"] = provider };
+		effective.Remove("ai:mcpIntegration");
+		effective.Remove("ai:contextEnrichment");
+		return _providers.ExecuteAsync(effective, variables, ct);
 	}
 }

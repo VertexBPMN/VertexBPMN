@@ -1,8 +1,8 @@
-<Project Sdk="Aspire.AppHost.Sdk/13.5.3">
+<Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
     <OutputType>Exe</OutputType>
-    <TargetFramework>net10.0</TargetFramework>
+    <TargetFramework>net11.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <AspireUseCliBundle>true</AspireUseCliBundle>
@@ -10,16 +10,18 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <PackageReference Include="Aspire.Hosting.AppHost" Version="17.0.0" />
+    <PackageReference Include="Aspire.Hosting.Dotnet" Version="17.0.0" />
     <PackageReference Include="Aspire.Hosting.PostgreSQL" Version="17.0.0" />
     <PackageReference Include="Aspire.Hosting.RabbitMQ" Version="17.0.0" />
     <PackageReference Include="Grpc.Net.Client" Version="2.85.0" />
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\VertexBPMN.Api\VertexBPMN.Api.csproj" />
-    <ProjectReference Include="..\VertexBPMN.AgentWorker\VertexBPMN.AgentWorker.csproj" />
-    <ProjectReference Include="..\VertexBPMN.Studio\VertexBPMN.Studio.csproj" />
-    <ProjectReference Include="..\VertexBPMN.Portal\VertexBPMN.Portal.csproj" />
+    <ProjectReference Include="..\VertexBPMN.Api\VertexBPMN.Api.csproj" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="..\VertexBPMN.AgentWorker\VertexBPMN.AgentWorker.csproj" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="..\VertexBPMN.Studio\VertexBPMN.Studio.csproj" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="..\VertexBPMN.Portal\VertexBPMN.Portal.csproj" ReferenceOutputAssembly="false" />
   </ItemGroup>
 
 </Project>

@@ -1,6 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-    <TargetFramework>net10.0</TargetFramework>
+    <TargetFramework>net11.0</TargetFramework>
     <OutputType>Exe</OutputType>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
@@ -19,7 +19,7 @@
   </ItemGroup>
   <Target Name="CopyAuthHelperForAcceptance" AfterTargets="Build">
     <ItemGroup>
-      <AuthHelperFiles Include="../../src/VertexBPMN.SourceControl.AuthHelper/bin/$(Configuration)/net10.0/VertexBPMN.SourceControl.AuthHelper.*" />
+      <AuthHelperFiles Include="../../src/VertexBPMN.SourceControl.AuthHelper/bin/$(Configuration)/$(TargetFramework)/VertexBPMN.SourceControl.AuthHelper.*" />
     </ItemGroup>
     <Copy SourceFiles="@(AuthHelperFiles)" DestinationFolder="$(OutDir)auth-helper" />
   </Target>

@@ -75,10 +75,10 @@ internal sealed class CliApplication
 
 	private async Task<int> RunInteractiveAsync(CancellationToken cancellationToken)
 	{
-		await _output.WriteLineAsync($"VertexBPMN CLI - {GetEngineType()} engine");
+		await _output.WriteLineAsync($"VertexBPMN CLI - {GetEngineType()} engine", cancellationToken);
 		while (!cancellationToken.IsCancellationRequested)
 		{
-			await _output.WriteAsync("vertexbpmn> ");
+			await _output.WriteAsync("vertexbpmn> ", cancellationToken);
 			var line = await Console.In.ReadLineAsync(cancellationToken);
 			if (line is null)
 			{
@@ -122,17 +122,18 @@ internal sealed class CliApplication
 		}
 		catch (OperationCanceledException)when (cancellationToken.IsCancellationRequested)
 		{
-			await _error.WriteLineAsync("Operation cancelled.");
+			// Diagnostics must still be written after the command token has been cancelled.
+			await _error.WriteLineAsync("Operation cancelled.", CancellationToken.None);
 			return 130;
 		}
 		catch (CliUsageException exception)
 		{
-			await _error.WriteLineAsync($"Usage error: {exception.Message}");
+			await _error.WriteLineAsync($"Usage error: {exception.Message}", CancellationToken.None);
 			return 2;
 		}
 		catch (Exception exception)
 		{
-			await _error.WriteLineAsync($"Error: {exception.Message}");
+			await _error.WriteLineAsync($"Error: {exception.Message}", CancellationToken.None);
 			return 1;
 		}
 	}
@@ -141,16 +142,16 @@ internal sealed class CliApplication
 	{
 		if (_engine is not IDistributedProcessEngine distributedEngine)
 		{
-			await _output.WriteLineAsync($"Engine: {GetEngineType()}");
-			await _output.WriteLineAsync("Workers: unavailable, pending tokens: unavailable, pending case tokens: unavailable");
+			await _output.WriteLineAsync($"Engine: {GetEngineType()}", cancellationToken);
+			await _output.WriteLineAsync("Workers: unavailable, pending tokens: unavailable, pending case tokens: unavailable", cancellationToken);
 			return;
 		}
 
 		var workers = await _workerManager.GetActiveWorkersAsync();
 		var pending = await distributedEngine.GetPendingTokensAsync(cancellationToken);
 		var cases = await distributedEngine.GetPendingCaseTokensAsync(cancellationToken);
-		await _output.WriteLineAsync($"Engine: {GetEngineType()}");
-		await _output.WriteLineAsync($"Workers: {workers.Count}, pending tokens: {pending.Count}, pending case tokens: {cases.Count}");
+		await _output.WriteLineAsync($"Engine: {GetEngineType()}", cancellationToken);
+		await _output.WriteLineAsync($"Workers: {workers.Count}, pending tokens: {pending.Count}, pending case tokens: {cases.Count}", cancellationToken);
 	}
 
 	private async Task PrintPendingAsync(CancellationToken cancellationToken)
@@ -159,16 +160,16 @@ internal sealed class CliApplication
 		var distributedEngine = (IDistributedProcessEngine)_engine;
 		var tokens = await distributedEngine.GetPendingTokensAsync(cancellationToken);
 		var caseTokens = await distributedEngine.GetPendingCaseTokensAsync(cancellationToken);
-		await _output.WriteLineAsync($"Execution tokens: {tokens.Count}");
+		await _output.WriteLineAsync($"Execution tokens: {tokens.Count}", cancellationToken);
 		foreach (var token in tokens)
 		{
-			await _output.WriteLineAsync($"  {token.Id} -> {token.CurrentNodeId} ({token.State})");
+			await _output.WriteLineAsync($"  {token.Id} -> {token.CurrentNodeId} ({token.State})", cancellationToken);
 		}
 
-		await _output.WriteLineAsync($"Case tokens: {caseTokens.Count}");
+		await _output.WriteLineAsync($"Case tokens: {caseTokens.Count}", cancellationToken);
 		foreach (var token in caseTokens)
 		{
-			await _output.WriteLineAsync($"  {token.Id} -> {token.CurrentPlanItemId}");
+			await _output.WriteLineAsync($"  {token.Id} -> {token.CurrentPlanItemId}", cancellationToken);
 		}
 	}
 
@@ -204,14 +205,14 @@ internal sealed class CliApplication
 			case "create":
 				RequireArguments(args, 4);
 				var created = await _triggerService.CreateAsync(args[2], args[3], args.Length > 4 ? args[4] : null, cancellationToken);
-				await _output.WriteLineAsync($"Trigger registered: {created.Trigger.Id}");
-				await _output.WriteLineAsync($"Invoke path: {created.InvokePath}");
-				await _output.WriteLineAsync($"Secret (store securely; shown once): {created.Secret}");
+				await _output.WriteLineAsync($"Trigger registered: {created.Trigger.Id}", cancellationToken);
+				await _output.WriteLineAsync($"Invoke path: {created.InvokePath}", cancellationToken);
+				await _output.WriteLineAsync($"Secret (store securely; shown once): {created.Secret}", cancellationToken);
 				break;
 			case "list":
 				foreach (var trigger in await _triggerService.ListAsync(args.Length > 2 ? args[2] : null, cancellationToken))
 				{
-					await _output.WriteLineAsync($"{trigger.Id}  {trigger.Name}  {trigger.ProcessDefinitionKey}  {(trigger.Enabled ? "enabled" : "disabled")}  invocations={trigger.InvocationCount}");
+					await _output.WriteLineAsync($"{trigger.Id}  {trigger.Name}  {trigger.ProcessDefinitionKey}  {(trigger.Enabled ? "enabled" : "disabled")}  invocations={trigger.InvocationCount}", cancellationToken);
 				}
 
 				break;
@@ -230,7 +231,7 @@ internal sealed class CliApplication
 					throw new CliUsageException($"Trigger invocation failed: {result.Status}.");
 				}
 
-				await _output.WriteLineAsync($"Process started: {result.ProcessInstance!.Id}");
+				await _output.WriteLineAsync($"Process started: {result.ProcessInstance!.Id}", cancellationToken);
 				break;
 			case "enable":
 			case "disable":
@@ -240,7 +241,7 @@ internal sealed class CliApplication
 					throw new CliUsageException("Trigger not found.");
 				}
 
-				await _output.WriteLineAsync($"Trigger {args[1].ToLowerInvariant()}d: {args[2]}");
+				await _output.WriteLineAsync($"Trigger {args[1].ToLowerInvariant()}d: {args[2]}", cancellationToken);
 				break;
 			case "delete":
 				RequireArguments(args, 3);
@@ -249,7 +250,7 @@ internal sealed class CliApplication
 					throw new CliUsageException("Trigger not found.");
 				}
 
-				await _output.WriteLineAsync($"Trigger deleted: {args[2]}");
+				await _output.WriteLineAsync($"Trigger deleted: {args[2]}", cancellationToken);
 				break;
 			default:
 				throw new CliUsageException("Usage: trigger create <name> <process-key> [tenant] | list [tenant] | invoke <id> <secret> [variables-json] [business-key] | enable|disable <id> [tenant] | delete <id> [tenant]");
@@ -267,12 +268,12 @@ internal sealed class CliApplication
 				var attributes = JsonSerializer.Deserialize<Dictionary<string, string>>(attributesJson) ?? throw new CliUsageException("ConnectorAttributes must be a JSON object.");
 				var interval = args.Length > 6 && int.TryParse(args[6], out var parsedInterval) ? parsedInterval : 60;
 				var createdTrigger = await _pollingTriggerService.CreateAsync(new PollingTriggerWriteRequest(args[2], args[3], args[4], JsonSerializer.Serialize(attributes), null, interval), TenantAt(args, 7), cancellationToken);
-				await _output.WriteLineAsync($"Polling trigger created: {createdTrigger.Trigger.Id}");
+				await _output.WriteLineAsync($"Polling trigger created: {createdTrigger.Trigger.Id}", cancellationToken);
 				break;
 			case "list":
 				foreach (var trigger in await _pollingTriggerService.ListAsync(TenantAt(args, 2), cancellationToken))
 				{
-					await _output.WriteLineAsync($"{trigger.Id}  {trigger.Name}  {trigger.ProcessDefinitionKey}  {trigger.ConnectorType}  {(trigger.Enabled ? "enabled" : "disabled")}  failures={trigger.ConsecutiveFailures}");
+					await _output.WriteLineAsync($"{trigger.Id}  {trigger.Name}  {trigger.ProcessDefinitionKey}  {trigger.ConnectorType}  {(trigger.Enabled ? "enabled" : "disabled")}  failures={trigger.ConsecutiveFailures}", cancellationToken);
 				}
 
 				break;
@@ -284,7 +285,7 @@ internal sealed class CliApplication
 					throw new CliUsageException("Polling trigger not found.");
 				}
 
-				await _output.WriteLineAsync($"Polling trigger {args[1].ToLowerInvariant()}d: {args[2]}");
+				await _output.WriteLineAsync($"Polling trigger {args[1].ToLowerInvariant()}d: {args[2]}", cancellationToken);
 				break;
 			case "delete":
 				RequireArguments(args, 3);
@@ -293,12 +294,12 @@ internal sealed class CliApplication
 					throw new CliUsageException("Polling trigger not found.");
 				}
 
-				await _output.WriteLineAsync($"Polling trigger deleted: {args[2]}");
+				await _output.WriteLineAsync($"Polling trigger deleted: {args[2]}", cancellationToken);
 				break;
 			case "poll-now":
 				RequireArguments(args, 3);
 				var polledTrigger = await _pollingTriggerService.PollNowAsync(ParseGuid(args[2]), TenantAt(args, 3), cancellationToken) ?? throw new CliUsageException("Polling trigger not found.");
-				await _output.WriteLineAsync($"Polled: NextDueAt={polledTrigger.NextDueAt} failures={polledTrigger.ConsecutiveFailures}");
+				await _output.WriteLineAsync($"Polled: NextDueAt={polledTrigger.NextDueAt} failures={polledTrigger.ConsecutiveFailures}", cancellationToken);
 				break;
 			default:
 				throw new CliUsageException("Usage: polling-trigger create <name> <process-key> <connector-type> [attributes-json] [interval] [tenant] | list [tenant] | enable|disable <id> [tenant] | delete <id> [tenant] | poll-now <id> [tenant]");
@@ -314,12 +315,12 @@ internal sealed class CliApplication
 				RequireArguments(args, 5);
 				var secrets = JsonSerializer.Deserialize<Dictionary<string, string>>(args[4]) ?? throw new CliUsageException("Secrets must be a JSON object.");
 				var credential = await _credentialService.CreateAsync(TenantAt(args, 6), new(args[2], args[3], args.Length > 5 ? args[5] : null, secrets), cancellationToken);
-				await _output.WriteLineAsync($"Credential created: {credential.Id}");
+				await _output.WriteLineAsync($"Credential created: {credential.Id}", cancellationToken);
 				break;
 			case "list":
 				foreach (var item in await _credentialService.ListAsync(TenantAt(args, 2), cancellationToken))
 				{
-					await _output.WriteLineAsync($"{item.Id}  {item.Name}  {item.Type}");
+					await _output.WriteLineAsync($"{item.Id}  {item.Name}  {item.Type}", cancellationToken);
 				}
 
 				break;
@@ -330,7 +331,7 @@ internal sealed class CliApplication
 					throw new CliUsageException("Credential not found.");
 				}
 
-				await _output.WriteLineAsync($"Credential secret rotated: {args[2]}");
+				await _output.WriteLineAsync($"Credential secret rotated: {args[2]}", cancellationToken);
 				break;
 			default:
 				throw new CliUsageException("Usage: credential create <name> <type> <secrets-json> [description] [tenant] | list [tenant] | rotate <id> <key> <value> [tenant]");
@@ -345,19 +346,19 @@ internal sealed class CliApplication
 			case "list":
 				foreach (var item in await _connectorService.ListAsync(TenantAt(args, 2), cancellationToken))
 				{
-					await _output.WriteLineAsync($"{item.Id}  {item.Name}  {item.Type}  {(item.Enabled ? "enabled" : "disabled")}");
+					await _output.WriteLineAsync($"{item.Id}  {item.Name}  {item.Type}  {(item.Enabled ? "enabled" : "disabled")}", cancellationToken);
 				}
 
 				break;
 			case "create":
 				RequireArguments(args, 4);
 				var connector = await _connectorService.CreateAsync(TenantAt(args, 7), new(args[2], args[3], null, args.Length > 4 ? args[4] : null, args.Length > 5 ? args[5] : null, args.Length > 6 ? args[6] : null), cancellationToken);
-				await _output.WriteLineAsync($"Connector created: {connector.Id}");
+				await _output.WriteLineAsync($"Connector created: {connector.Id}", cancellationToken);
 				break;
 			case "test":
 				RequireArguments(args, 3);
 				var result = await _connectorService.TestAsync(TenantAt(args, 3), args[2], cancellationToken) ?? throw new CliUsageException("Connector not found.");
-				await _output.WriteLineAsync($"Connector test: {(result.Success ? "success" : "failed")} - {result.Message}");
+				await _output.WriteLineAsync($"Connector test: {(result.Success ? "success" : "failed")} - {result.Message}", cancellationToken);
 				break;
 			case "import-openapi":
 				RequireArguments(args, 3);
@@ -370,7 +371,7 @@ internal sealed class CliApplication
 
 				foreach (var item in openApiResult.Report)
 				{
-					await _output.WriteLineAsync($"{item.Disposition}: {item.OperationId} - {item.Message}");
+					await _output.WriteLineAsync($"{item.Disposition}: {item.OperationId} - {item.Message}", cancellationToken);
 				}
 
 				break;
@@ -388,11 +389,11 @@ internal sealed class CliApplication
 
 		foreach (var template in await _connectorTemplateService.ListAsync(TenantAt(args, 2), cancellationToken))
 		{
-			await _output.WriteLineAsync($"{template.Id}  {template.Name}  {template.Category}");
+			await _output.WriteLineAsync($"{template.Id}  {template.Name}  {template.Category}", cancellationToken);
 		}
 	}
 
-	private async Task PrintValidationAsync(string bpmnXml)
+	private async Task<bool> PrintValidationAsync(string bpmnXml)
 	{
 		var validation = await _validationService.ValidateBpmnAsync(bpmnXml);
 		await _output.WriteLineAsync(validation.IsValid ? "BPMN is valid." : "BPMN is invalid.");
@@ -405,6 +406,7 @@ internal sealed class CliApplication
 		{
 			await _output.WriteLineAsync($"Warning: {warning}");
 		}
+		return validation.IsValid;
 	}
 
 	private static Guid ParseGuid(string value) => Guid.TryParse(value, out var id) ? id : throw new CliUsageException($"Invalid trigger id: {value}");
@@ -415,7 +417,7 @@ internal sealed class CliApplication
 		{
 			foreach (var entry in await _dependencyRegistry.ListAsync(cancellationToken))
 			{
-				await _output.WriteLineAsync($"{entry.Key}={entry.Value}");
+				await _output.WriteLineAsync($"{entry.Key}={entry.Value}", cancellationToken);
 			}
 
 			return;
@@ -431,12 +433,12 @@ internal sealed class CliApplication
 					throw new CliUsageException($"Configuration key not found: {args[2]}");
 				}
 
-				await _output.WriteLineAsync(entry.Value);
+				await _output.WriteLineAsync(entry.Value, cancellationToken);
 				break;
 			case "set":
 				RequireArguments(args, 4);
 				await _dependencyRegistry.SetAsync(args[2], args[3], cancellationToken);
-				await _output.WriteLineAsync($"Configuration saved: {args[2]}");
+				await _output.WriteLineAsync($"Configuration saved: {args[2]}", cancellationToken);
 				break;
 			case "remove":
 			case "delete":
@@ -446,7 +448,7 @@ internal sealed class CliApplication
 					throw new CliUsageException($"Configuration key not found: {args[2]}");
 				}
 
-				await _output.WriteLineAsync($"Configuration removed: {args[2]}");
+				await _output.WriteLineAsync($"Configuration removed: {args[2]}", cancellationToken);
 				break;
 			default:
 				throw new CliUsageException("Usage: config list | get <key> | set <key> <value> | remove <key>");
@@ -648,8 +650,7 @@ internal sealed class CliApplication
 	private async Task<int> RunValidateCommandAsync(string[] args)
 	{
 		RequireArguments(args, 2);
-		await PrintValidationAsync(await ReadFileAsync(args[1]));
-		return 0;
+		return await PrintValidationAsync(await ReadFileAsync(args[1])) ? 0 : 1;
 	}
 
 	private async Task<int> RunImportN8nCommandAsync(string[] args, CancellationToken cancellationToken)
@@ -659,10 +660,10 @@ internal sealed class CliApplication
 		var imported = _n8nImporter.Import(await ReadFileAsync(args[1]), await _credentialService.ListAsync(importTenant, cancellationToken));
 		var outputPath = args.Length > 2 ? args[2] : Path.ChangeExtension(args[1], ".bpmn");
 		await File.WriteAllTextAsync(outputPath, imported.BpmnXml, cancellationToken);
-		await _output.WriteLineAsync($"n8n workflow imported: {outputPath}");
+		await _output.WriteLineAsync($"n8n workflow imported: {outputPath}", cancellationToken);
 		foreach (var item in imported.Report)
 		{
-			await _output.WriteLineAsync($"{item.Disposition}: {item.NodeName} - {item.Message}");
+			await _output.WriteLineAsync($"{item.Disposition}: {item.NodeName} - {item.Message}", cancellationToken);
 		}
 
 		return 0;
@@ -687,7 +688,7 @@ internal sealed class CliApplication
 	{
 		RequireArguments(args, 2);
 		var deployed = await _repositoryService.DeployAsync(await ReadFileAsync(args[1]), Path.GetFileName(args[1]), args.Length > 2 ? args[2] : null, cancellationToken);
-		await _output.WriteLineAsync($"BPMN deployed: {deployed.Key} ({deployed.Id})");
+		await _output.WriteLineAsync($"BPMN deployed: {deployed.Key} ({deployed.Id})", cancellationToken);
 		return 0;
 	}
 
@@ -707,7 +708,7 @@ internal sealed class CliApplication
 		var formPath = args[1];
 		var formKey = Path.GetFileNameWithoutExtension(formPath);
 		var form = await _formDefinitionService.CreateAsync(TenantAt(args, 2), new(formKey, formKey, await ReadFileAsync(formPath)), cancellationToken);
-		await _output.WriteLineAsync($"Form deployed: {form.Key} ({form.Id})");
+		await _output.WriteLineAsync($"Form deployed: {form.Key} ({form.Id})", cancellationToken);
 		return 0;
 	}
 
@@ -725,16 +726,16 @@ internal sealed class CliApplication
 			var parsedModel = await _bpmnParser.ParseAsync(await ReadFileAsync(testPath), cancellationToken);
 			var replayModel = await _recordedOutputReplayService.RewriteForReplayAsync(tenant ?? "default", testDefinition.Key, parsedModel, cancellationToken);
 			var trace = await _engine.ExecuteAsync(replayModel, cancellationToken);
-			await _output.WriteLineAsync($"Test run (recorded-output replay) {testDefinition.Key}:");
+			await _output.WriteLineAsync($"Test run (recorded-output replay) {testDefinition.Key}:", cancellationToken);
 			foreach (var line in trace)
 			{
-				await _output.WriteLineAsync("  " + line);
+				await _output.WriteLineAsync("  " + line, cancellationToken);
 			}
 		}
 		else
 		{
 			var instance = await _runtimeService.StartProcessByKeyAsync(testDefinition.Key, variables, $"cli-test-{Guid.NewGuid():N}", tenant, null, cancellationToken);
-			await _output.WriteLineAsync($"Test run started: {instance.Id} ({testDefinition.Key})");
+			await _output.WriteLineAsync($"Test run started: {instance.Id} ({testDefinition.Key})", cancellationToken);
 		}
 
 		return 0;
@@ -744,7 +745,7 @@ internal sealed class CliApplication
 	{
 		RequireArguments(args, 3);
 		await _engine.RegisterBpmnModelAsync(args[1], await ReadFileAsync(args[2]), cancellationToken);
-		await _output.WriteLineAsync($"BPMN registered: {args[1]}");
+		await _output.WriteLineAsync($"BPMN registered: {args[1]}", cancellationToken);
 		return 0;
 	}
 

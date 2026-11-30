@@ -2,7 +2,7 @@
 @inject VertexBPMN.Studio.Services.IEngineEventService EngineEventService
 @inject VertexBPMN.Studio.Services.IHistoryService HistoryService
 @inject VertexBPMN.Studio.Services.StudioTenantContext TenantContext
-@implements IDisposable
+@inherits SubscribedStudioComponent
 
 <PageTitle>Event Log</PageTitle>
 
@@ -51,7 +51,7 @@ else
         await LoadAsync();
     }
 
-    public void Dispose()
+    protected override void ReleaseSubscriptions()
     {
         EngineEventService.OnEventEmitted -= HandleEventEmitted;
         TenantContext.Changed -= OnTenantChanged;

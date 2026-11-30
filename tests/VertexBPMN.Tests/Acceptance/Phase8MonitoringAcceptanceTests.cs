@@ -187,7 +187,7 @@ public sealed class Phase8MonitoringAcceptanceTests(ITestOutputHelper output)
 	public async Task P8_AC_04_Sdk_And_Cli_Work_From_Created_Packages_In_Fresh_Env()
 	{
 		var root = FindRepositoryRoot();
-		var cli = Path.Combine(root, "src/VertexBPMN.Cli/bin/Release/net10.0/VertexBPMN.Cli.dll");
+		var cli = Path.Combine(root, "src/VertexBPMN.Cli/bin/Release/net11.0/VertexBPMN.Cli.dll");
 		Assert.True(File.Exists(cli), "CLI-Release-DLL fehlt (Release bauen).");
 
 		// Frische Umgebung: eigener HOME, keine Projektquelle, nur die gebaute CLI-DLL.
@@ -227,15 +227,15 @@ public sealed class Phase8MonitoringAcceptanceTests(ITestOutputHelper output)
 
 	private static async Task<JsonElement> ReadMetricsAsync(HttpClient client)
 	{
-		var resp = await client.GetAsync("/api/metrics", TestContext.Current.CancellationToken);
+		using var resp = await client.GetAsync("/api/metrics", TestContext.Current.CancellationToken);
 		resp.EnsureSuccessStatusCode();
-		return JsonDocument.Parse(await resp.Content.ReadAsStringAsync(TestContext.Current.CancellationToken)).RootElement;
+		return JsonElement.Parse(await resp.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
 	}
 
 	private static async Task<JsonElement> PollUntilAsync(HttpClient client, Func<JsonElement, bool> predicate, int deadlineSec, string reason)
 	{
 		var deadline = DateTime.UtcNow.AddSeconds(deadlineSec);
-		var last = JsonDocument.Parse("{}").RootElement;
+		var last = JsonElement.Parse("{}");
 		while (DateTime.UtcNow < deadline)
 		{
 			last = await ReadMetricsAsync(client);
@@ -421,7 +421,7 @@ public sealed class Phase8MonitoringAcceptanceTests(ITestOutputHelper output)
 			RedirectStandardError = true,
 			UseShellExecute = false
 		};
-		psi.ArgumentList.Add("src/VertexBPMN.Api/bin/Release/net10.0/VertexBPMN.Api.dll");
+		psi.ArgumentList.Add("src/VertexBPMN.Api/bin/Release/net11.0/VertexBPMN.Api.dll");
 		ConfigureAcceptanceApiEnvironment(psi, connectionString, port);
 		var process = new Process { StartInfo = psi };
 		var started = false;

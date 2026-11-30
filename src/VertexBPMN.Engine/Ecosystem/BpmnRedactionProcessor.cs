@@ -35,7 +35,7 @@ public sealed class BpmnRedactionProcessor(BpmnRedactionPolicies policies, ILogg
 		var redactionStats = new RedactionStatistics();
 
 		// Apply redaction to different model components
-		var redactedTasks = ApplyTaskRedaction(model.Tasks ?? [], redactionStats);
+		var redactedTasks = (model.Tasks ?? []).Select(task => RedactTask(task, redactionStats)).ToList();
 		var redactedEvents = ApplyEventRedaction(model.Events ?? [], redactionStats);
 		var redactedSubprocesses = ApplySubprocessRedaction(model.Subprocesses ?? [], redactionStats);
 		var redactedFlows = ApplySequenceFlowRedaction(model.SequenceFlows ?? [], redactionStats);
@@ -44,6 +44,9 @@ public sealed class BpmnRedactionProcessor(BpmnRedactionPolicies policies, ILogg
 		var redactedModel = model with
 		{
 			Tasks = redactedTasks,
+			CallableElements = model.CallableElements?.Select(declaration => declaration.GlobalTask is { } task
+				? declaration with { GlobalTask = RedactTask(task, redactionStats) }
+				: declaration).ToArray(),
 			Events = redactedEvents,
 			Subprocesses = redactedSubprocesses,
 			SequenceFlows = redactedFlows,
@@ -59,23 +62,13 @@ public sealed class BpmnRedactionProcessor(BpmnRedactionPolicies policies, ILogg
 		return redactedModel;
 	}
 
-	private List<BpmnTask> ApplyTaskRedaction(IReadOnlyList<BpmnTask> tasks, RedactionStatistics stats)
+	private BpmnTask RedactTask(BpmnTask task, RedactionStatistics stats)
 	{
-		var redactedTasks = new List<BpmnTask>();
-
-		foreach (var task in tasks)
+		var attributes = RedactAttributes(task.Attributes, stats);
+		return task with
 		{
-			var redactedAttributes = RedactAttributes(task.Attributes, stats);
-			var redactedTask = task with
-			{
-				Attributes = redactedAttributes is null
-					? null
-					: new Dictionary<string, string>(redactedAttributes, StringComparer.Ordinal)
-			};
-			redactedTasks.Add(redactedTask);
-		}
-
-		return redactedTasks;
+			Attributes = attributes is null ? null : new Dictionary<string, string>(attributes, StringComparer.Ordinal)
+		};
 	}
 
 	private List<BpmnEvent> ApplyEventRedaction(IReadOnlyList<BpmnEvent> events, RedactionStatistics stats)

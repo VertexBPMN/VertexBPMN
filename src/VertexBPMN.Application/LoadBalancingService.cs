@@ -1,236 +1,76 @@
+using System.Text.Json;
+using VertexBPMN.Application.Configuration;
 using VertexBPMN.Domain.Entities;
 using VertexBPMN.Domain.Interfaces;
 
 namespace VertexBPMN.Application;
 
-/// <summary>
-/// Load balancing service implementation
-/// </summary>
-public class LoadBalancingService : ILoadBalancingService
+public sealed class LoadBalancingService(IWorkerNodeManager workers, IWorkerAssignmentStore assignments, IDependencyRegistry registry)
+    : ILoadBalancingService
 {
-	private readonly IDistributedProcessEngine _distributedEngine;
-	private readonly Dictionary<string, WorkerNode> _workers = new(StringComparer.Ordinal);
-	private readonly Lock _workersLock = new();
-	private LoadBalancingConfig _config = new();
+    private const string ConfigurationKey = "LoadBalancing:Configuration";
 
-	public LoadBalancingService(IDistributedProcessEngine distributedEngine)
-	{
-		_distributedEngine = distributedEngine;
-	}
+    public async Task<object> GetStatusAsync(CancellationToken cancellationToken = default)
+    {
+        var config = await GetConfigurationAsync(cancellationToken);
+        var registered = await GetWorkersAsync(cancellationToken);
+        var now = DateTime.UtcNow;
+        var active = registered.Count(worker => now - worker.LastHeartbeat < config.WorkerTimeout);
+        var capacity = registered.Sum(worker => (long)worker.MaxCapacity);
+        var load = registered.Sum(worker => (long)worker.CurrentLoad);
+        return new
+        {
+            TotalWorkers = registered.Count, ActiveWorkers = active, TotalCapacity = capacity, TotalLoad = load,
+            AverageLoad = registered.Count == 0 ? 0 : Math.Round((double)load / registered.Count, 2),
+            LoadPercentage = capacity == 0 ? 0 : Math.Round((double)load / capacity * 100, 1),
+            config.Strategy, IsHealthy = active > 0 && active >= config.MinimumWorkers, Timestamp = now
+        };
+    }
 
-	public async Task<object> GetStatusAsync()
-	{
-		lock (_workersLock)
-		{
-			var totalCapacity = _workers.Values.Sum(w => w.MaxCapacity);
-			var totalLoad = _workers.Values.Sum(w => w.CurrentLoad);
-			var averageLoad = _workers.Count > 0 ? (double)totalLoad / _workers.Count : 0;
+    public Task RegisterWorkerAsync(WorkerRegistrationRequest worker) => workers.RegisterWorkerAsync(worker);
 
-			return new
-			{
-				TotalWorkers = _workers.Count,
-				ActiveWorkers = _workers.Values.Count(w => DateTime.UtcNow - w.LastHeartbeat < TimeSpan.FromMinutes(2)),
-				TotalCapacity = totalCapacity,
-				TotalLoad = totalLoad,
-				AverageLoad = Math.Round(averageLoad, 2),
-				LoadPercentage = totalCapacity > 0 ? Math.Round((double)totalLoad / totalCapacity * 100, 1) : 0,
-				_config.Strategy,
-				IsHealthy = CheckSystemHealth(),
-				Timestamp = DateTime.UtcNow
-			};
-		}
-	}
+    public Task UnregisterWorkerAsync(string workerId) => workers.UnregisterWorkerAsync(workerId);
 
-	public void RegisterWorker(WorkerNode worker)
-	{
-		lock (_workersLock)
-		{
-			_workers[worker.Id] = worker;
-		}
-	}
+    public Task<bool> UpdateWorkerHeartbeatAsync(string workerId, int currentLoad, CancellationToken cancellationToken = default)
+        => assignments.UpdateHeartbeatAsync(workerId, currentLoad, cancellationToken);
 
-	public void UnregisterWorker(string workerId)
-	{
-		lock (_workersLock)
-		{
-			_workers.Remove(workerId);
-		}
-	}
+    public Task<List<WorkerNode>> GetWorkersAsync(CancellationToken cancellationToken = default)
+        => assignments.ListWorkersAsync(cancellationToken);
 
-	public void UpdateWorkerHeartbeat(string workerId, int currentLoad)
-	{
-		lock (_workersLock)
-		{
-			if (_workers.TryGetValue(workerId, out var worker))
-			{
-				_workers[workerId] = worker with
-				{
-					LastHeartbeat = DateTime.UtcNow,
-					CurrentLoad = currentLoad
-				};
-			}
-		}
-	}
+    public async Task<object?> GetWorkerHealthAsync(string workerId, CancellationToken cancellationToken = default)
+    {
+        var worker = await assignments.FindWorkerAsync(workerId, cancellationToken);
+        if (worker is null)
+        {
+            return null;
+        }
 
-	public async Task<List<WorkerNode>> GetWorkersAsync()
-	{
-		lock (_workersLock)
-		{
-			return _workers.Values.ToList();
-		}
-	}
+        var config = await GetConfigurationAsync(cancellationToken);
+        var timeSinceHeartbeat = DateTime.UtcNow - worker.LastHeartbeat;
+        var healthy = timeSinceHeartbeat < config.WorkerTimeout;
+        return new
+        {
+            WorkerId = worker.Id, IsHealthy = healthy, worker.LastHeartbeat, TimeSinceHeartbeat = timeSinceHeartbeat,
+            worker.CurrentLoad, worker.MaxCapacity, worker.SupportedNodeTypes,
+            LoadPercentage = worker.MaxCapacity == 0 ? 0 : Math.Round((double)worker.CurrentLoad / worker.MaxCapacity * 100, 1),
+            Status = healthy ? "Online" : "Offline"
+        };
+    }
 
-	public async Task<object?> GetWorkerHealthAsync(string workerId)
-	{
-		lock (_workersLock)
-		{
-			if (!_workers.TryGetValue(workerId, out var worker))
-			{
-				return null;
-			}
+    public async Task<object> RebalanceAsync(CancellationToken cancellationToken = default)
+    {
+        var config = await GetConfigurationAsync(cancellationToken);
+        var count = await assignments.RebalanceAsync(config, cancellationToken);
+        return new { Message = "Rebalancing completed", RebalancedTokens = count, config.Strategy, Timestamp = DateTime.UtcNow };
+    }
 
-			var timeSinceHeartbeat = DateTime.UtcNow - worker.LastHeartbeat;
-			var isHealthy = timeSinceHeartbeat < TimeSpan.FromMinutes(2);
-			var loadPercentage = worker.MaxCapacity > 0 ? (double)worker.CurrentLoad / worker.MaxCapacity * 100 : 0;
+    public async Task<LoadBalancingConfig> GetConfigurationAsync(CancellationToken cancellationToken = default)
+    {
+        var entry = await registry.GetAsync(ConfigurationKey, cancellationToken);
+        return entry is null ? new LoadBalancingConfig() : JsonSerializer.Deserialize<LoadBalancingConfig>(entry.Value)
+            ?? throw new InvalidOperationException("Invalid persisted load balancing configuration.");
+    }
 
-			return new
-			{
-				WorkerId = worker.Id,
-				IsHealthy = isHealthy,
-				worker.LastHeartbeat,
-				TimeSinceHeartbeat = timeSinceHeartbeat,
-				worker.CurrentLoad,
-				worker.MaxCapacity,
-				LoadPercentage = Math.Round(loadPercentage, 1),
-				worker.SupportedNodeTypes,
-				Status = isHealthy ? "Online" : "Offline"
-			};
-		}
-	}
-
-	public async Task<object> RebalanceAsync()
-	{
-		var pendingTokens = await _distributedEngine.GetPendingTokensAsync();
-		var rebalancedCount = 0;
-
-		lock (_workersLock)
-		{
-			var healthyWorkers = _workers.Values
-				.Where(w => DateTime.UtcNow - w.LastHeartbeat < TimeSpan.FromMinutes(2))
-				.OrderBy(w => w.CurrentLoad)
-				.ToList();
-
-			if (healthyWorkers.Count == 0)
-			{
-				return new
-				{
-					Message = "No healthy workers available for rebalancing",
-					RebalancedTokens = 0
-				};
-			}
-
-			// Redistribute tokens using configured strategy
-			foreach (var token in pendingTokens)
-			{
-				var bestWorker = SelectWorkerForToken(token, healthyWorkers);
-				if (bestWorker != null)
-				{
-					// This would reassign the token
-					rebalancedCount++;
-				}
-			}
-		}
-
-		return new
-		{
-			Message = "Rebalancing completed",
-			RebalancedTokens = rebalancedCount,
-			_config.Strategy,
-			Timestamp = DateTime.UtcNow
-		};
-	}
-
-	public LoadBalancingConfig GetConfiguration()
-	{
-		return _config;
-	}
-
-	public void UpdateConfiguration(LoadBalancingConfig config)
-	{
-		_config = config;
-	}
-
-	private WorkerNode? SelectWorkerForToken(ExecutionToken token, List<WorkerNode> workers)
-	{
-		var eligibleWorkers = workers
-			.Where(w => w.SupportedNodeTypes.Contains(token.NodeType) && w.CurrentLoad < w.MaxCapacity)
-			.ToList();
-
-		if (eligibleWorkers.Count == 0)
-		{
-			return null;
-		}
-
-		return _config.Strategy switch
-		{
-			LoadBalancingStrategy.RoundRobin => SelectRoundRobin(eligibleWorkers),
-			LoadBalancingStrategy.LeastLoaded => SelectLeastLoaded(eligibleWorkers),
-			LoadBalancingStrategy.WeightedRoundRobin => SelectWeightedRoundRobin(eligibleWorkers),
-			LoadBalancingStrategy.Random => SelectRandom(eligibleWorkers),
-			_ => SelectLeastLoaded(eligibleWorkers)
-		};
-	}
-
-	private static WorkerNode SelectRoundRobin(List<WorkerNode> workers)
-	{
-		// Simplified round-robin implementation
-		var index = DateTime.UtcNow.Millisecond % workers.Count;
-		return workers[index];
-	}
-
-	private static WorkerNode SelectLeastLoaded(List<WorkerNode> workers)
-	{
-		return workers.OrderBy(w => w.CurrentLoad).First();
-	}
-
-	private static WorkerNode SelectWeightedRoundRobin(List<WorkerNode> workers)
-	{
-		// Weight by available capacity
-		var totalWeight = workers.Sum(w => w.MaxCapacity - w.CurrentLoad);
-		if (totalWeight <= 0)
-		{
-			return workers.First();
-		}
-
-		var random = System.Security.Cryptography.RandomNumberGenerator.GetInt32(totalWeight);
-		var currentWeight = 0;
-
-		foreach (var worker in workers)
-		{
-			currentWeight += worker.MaxCapacity - worker.CurrentLoad;
-			if (random < currentWeight)
-			{
-				return worker;
-			}
-		}
-
-		return workers.Last();
-	}
-
-	private static WorkerNode SelectRandom(List<WorkerNode> workers)
-	{
-		var index = System.Security.Cryptography.RandomNumberGenerator.GetInt32(workers.Count);
-		return workers[index];
-	}
-
-	private bool CheckSystemHealth()
-	{
-		lock (_workersLock)
-		{
-			var healthyWorkers = _workers.Values
-				.Count(w => DateTime.UtcNow - w.LastHeartbeat < TimeSpan.FromMinutes(2));
-
-			return healthyWorkers > 0 && healthyWorkers >= _config.MinimumWorkers;
-		}
-	}
+    public Task UpdateConfigurationAsync(LoadBalancingConfig config, CancellationToken cancellationToken = default)
+        => registry.SetAsync(ConfigurationKey, JsonSerializer.Serialize(config), cancellationToken);
 }

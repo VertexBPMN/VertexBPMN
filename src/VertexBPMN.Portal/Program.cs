@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authentication.OpenIdConnect;
 using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.DataProtection;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Protocols.OpenIdConnect;
 using VertexBPMN.Authentication;
 using VertexBPMN.Portal.Bff;
@@ -33,7 +34,7 @@ builder.Services.AddControllersWithViews();
 // Shared server-side OIDC session/token holding and cookie refresh. The BFF retains
 // its own relational session store (SQLite locally; Npgsql for replicas) and its own
 // Data Protection keys, separate from Studio's.
-RegisterOidcSessionStore(builder);
+var sessionProvider = RegisterOidcSessionStore(builder);
 
 // Released application runtime gateway (server-side API proxy).
 builder.Services.AddScoped<IBffRuntimeGateway, VertexBffRuntimeGateway>();
@@ -48,11 +49,12 @@ if (!string.IsNullOrWhiteSpace(oidcAuthority))
         .AddAuthentication(options =>
         {
             options.DefaultScheme = CookieAuthenticationDefaults.AuthenticationScheme;
-            options.DefaultChallengeScheme = OpenIdConnectDefaults.AuthenticationScheme;
+            options.DefaultChallengeScheme = CookieAuthenticationDefaults.AuthenticationScheme;
         })
         .AddCookie(options =>
         {
             options.Cookie.Name = "vertexbpmn.portal";
+            options.LoginPath = "/authentication/login";
             options.Cookie.HttpOnly = true;
             options.Cookie.SameSite = SameSiteMode.Lax;
             options.Cookie.SecurePolicy = oidcRequireHttpsMetadata ? CookieSecurePolicy.Always : CookieSecurePolicy.SameAsRequest;
@@ -108,8 +110,21 @@ if (!string.IsNullOrWhiteSpace(oidcAuthority))
             };
             options.Scope.Add("openid");
             options.Scope.Add("profile");
-            options.Scope.Add("roles");
-            options.Scope.Add("tenant_id");
+            foreach (var scope in builder.Configuration.GetSection("Oidc:Scopes").Get<string[]>() ?? [])
+            {
+                options.Scope.Add(scope);
+            }
+        });
+}
+else
+{
+    // The public shell can boot without an identity provider. Protected BFF calls
+    // still need an HTTP challenge, and no previous login may authenticate here.
+    builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme)
+        .AddCookie(options => options.Events.OnValidatePrincipal = context =>
+        {
+            context.RejectPrincipal();
+            return Task.CompletedTask;
         });
 }
 
@@ -117,37 +132,40 @@ builder.Services.AddAuthorization();
 
 var app = builder.Build();
 
+if (!string.IsNullOrWhiteSpace(oidcAuthority) &&
+    builder.Configuration.GetValue("Database:ApplyMigrationsOnStartup", OidcSessionStoreProvider.IsSqlite(sessionProvider)))
+{
+    var factory = app.Services.GetRequiredService<IDbContextFactory<OidcSessionStoreDbContext>>();
+    await using var sessions = await factory.CreateDbContextAsync(app.Lifetime.ApplicationStopping);
+    await sessions.Database.MigrateAsync(app.Lifetime.ApplicationStopping);
+}
+
 app.UseHttpsRedirection();
-app.UseStaticFiles();
 app.UseAuthentication();
 app.UseAuthorization();
 app.UseAntiforgery();
 
 app.MapControllers();
+app.MapGet("/authentication/login", () => string.IsNullOrWhiteSpace(oidcAuthority)
+    ? Results.StatusCode(StatusCodes.Status503ServiceUnavailable)
+    : Results.Challenge(new Microsoft.AspNetCore.Authentication.AuthenticationProperties { RedirectUri = "/inbox" },
+        [OpenIdConnectDefaults.AuthenticationScheme])).AllowAnonymous();
+app.MapStaticAssets();
 
 // Blazor-WebAssembly-Client (Portal.Client) als Fallback ausliefern.
 app.MapFallbackToFile("index.html");
 
 await app.RunAsync();
 
-static void RegisterOidcSessionStore(WebApplicationBuilder builder)
+static string RegisterOidcSessionStore(WebApplicationBuilder builder)
 {
     var connectionString = builder.Configuration.GetConnectionString("OidcSessionStore")
         ?? builder.Configuration["OidcSessionStore:ConnectionString"]
         ?? "Data Source=portal-oidc-sessions.db";
     var provider = OidcSessionStoreProvider.Resolve(connectionString, builder.Configuration["OidcSessionStore:Provider"]);
 
-    if (OidcSessionStoreProvider.IsSqlite(provider) || string.IsNullOrWhiteSpace(connectionString))
-    {
-        // Shared encrypted relational store on SQLite for single-host operation.
-        builder.Services.AddVertexBpmnPersistentOidcSessions(options =>
-            OidcSessionStoreProvider.Configure(options, provider, connectionString));
-        builder.Services.AddDataProtection().SetApplicationName("VertexBPMN.Portal");
-        return;
-    }
-
-    // PostgreSQL for multi-host replicas (shared durable sessions + Data Protection keys).
     builder.Services.AddVertexBpmnPersistentOidcSessions(options =>
         OidcSessionStoreProvider.Configure(options, provider, connectionString));
     builder.Services.AddDataProtection().SetApplicationName("VertexBPMN.Portal");
+    return provider;
 }

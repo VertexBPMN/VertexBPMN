@@ -334,7 +334,7 @@ public sealed class ExternalAgentProcessRecoveryAcceptanceTests(ITestOutputHelpe
 
 	private static Process StartApi(string connectionString, string authority, int port)
 	{
-		var psi = DotnetProcess("src/VertexBPMN.Api/bin/Release/net10.0/VertexBPMN.Api.dll");
+		var psi = DotnetProcess("src/VertexBPMN.Api/bin/Release/net11.0/VertexBPMN.Api.dll");
 		psi.Environment["ASPNETCORE_ENVIRONMENT"] = "OidcTest";
 		psi.Environment["DOTNET_ENVIRONMENT"] = "OidcTest";
 		psi.Environment["OperationalMode"] = "OidcTest";
@@ -357,7 +357,7 @@ public sealed class ExternalAgentProcessRecoveryAcceptanceTests(ITestOutputHelpe
 
 	private static Process StartWorker(int apiPort, string authority, string secret, string model)
 	{
-		var psi = DotnetProcess("src/VertexBPMN.AgentWorker/bin/Release/net10.0/VertexBPMN.AgentWorker.dll");
+		var psi = DotnetProcess("src/VertexBPMN.AgentWorker/bin/Release/net11.0/VertexBPMN.AgentWorker.dll");
 		psi.Environment["ExternalTaskWorker__Enabled"] = "true";
 		psi.Environment["ExternalTaskWorker__BaseAddress"] = $"http://127.0.0.1:{apiPort}/";
 		psi.Environment["ExternalTaskWorker__TokenEndpoint"] = $"{authority.TrimEnd('/')}/protocol/openid-connect/token";

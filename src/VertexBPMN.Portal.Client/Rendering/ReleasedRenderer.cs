@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Frozen;
 using System.Collections.Generic;
 using System.Text.Json;
 
@@ -14,9 +15,8 @@ namespace VertexBPMN.Portal.Client.Rendering;
 public static class ReleasedRenderer
 {
     /// <summary>The closed set of component types the renderer knows how to sink (mirrors the LC05 catalog).</summary>
-    public static IReadOnlySet<string> Allowlist { get; } = new HashSet<string>(
-        new[] { "table", "detail-card", "text", "form-js", "button", "status-diagram", "page-container" },
-        StringComparer.Ordinal);
+    public static IReadOnlySet<string> Allowlist { get; } = FrozenSet.Create<string>(
+        StringComparer.Ordinal, "table", "detail-card", "text", "form-js", "button", "status-diagram", "page-container");
 
     /// <summary>Renders the released application's component tree from its ContentJson.</summary>
     public static RenderedApplication Render(string contentJson, IReadOnlySet<string>? allowlist = null)

@@ -6,7 +6,7 @@
 @inject IHistoryService HistoryService;
 @inject ActiveEngineService ActiveEngineService;
 @inject ILogger<Home> Logger;
-@implements IDisposable
+@inherits SubscribedStudioComponent
 
 <PageTitle>Dashboard - VertexBPMN Studio</PageTitle>
 
@@ -304,7 +304,7 @@ else if (_error != null)
         return total == 0 ? 0 : Math.Min(100, _metrics.PendingTasks * 100d / total);
     }
 
-    public void Dispose()
+    protected override void ReleaseSubscriptions()
     {
         ActiveEngineService.OnEngineChanged -= OnEngineChanged;
         _refreshTimer?.Dispose();

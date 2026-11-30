@@ -54,7 +54,7 @@ public class RuntimeService : IRuntimeService
 	{
 		// Lookup process definition by key
 		var def = await _defRepo.GetLatestByKeyAsync(processDefinitionKey, tenantId, cancellationToken);
-		if (def == null)
+		if (def == null || !string.Equals(def.TenantId, tenantId, StringComparison.Ordinal))
 		{
 			throw new InvalidOperationException($"Process definition with key '{processDefinitionKey}' not found.");
 		}

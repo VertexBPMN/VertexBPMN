@@ -9,7 +9,7 @@ public static class BpmnDeploymentValidator
 	{
 		var issues = new List<ValidationDiagnostic>();
 		string Scope(string? process, string? parent) => parent ?? process ?? model.ProcessId;
-		bool Compensation(Dictionary<string, string>? attributes) =>
+		static bool Compensation(Dictionary<string, string>? attributes) =>
 			attributes?.GetValueOrDefault("isForCompensation") is "true" or "1";
 		var events = model.Events ?? [];
 		var gateways = model.Gateways ?? [];

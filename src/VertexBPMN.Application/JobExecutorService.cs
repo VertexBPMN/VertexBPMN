@@ -102,7 +102,7 @@ public class JobExecutorService : BackgroundService
 		var snapshotRecorder = scope.ServiceProvider.GetService<ITaskIoSnapshotRecorder>();
 		try
 		{
-			await handler.ExecuteAsync(payload.Attributes, payload.Variables, stoppingToken);
+			await handler.ExecuteForTenantAsync(job.TenantId, payload.Attributes, payload.Variables, stoppingToken);
 		}
 		catch (Exception ex)
 		{

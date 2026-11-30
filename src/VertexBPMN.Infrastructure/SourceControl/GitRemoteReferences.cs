@@ -21,7 +21,7 @@ internal static class GitRemoteReferences
 		{
 			var text = new UTF8Encoding(false, true).GetString(output);
 			var parts = text[..^1].Split('\t');
-			if (!text.EndsWith('\n') || parts.Length != 2 || parts[1] != "refs/heads/" + branch)
+			if (!text.EndsWith('\n', StringComparison.Ordinal) || parts.Length != 2 || parts[1] != "refs/heads/" + branch)
 			{
 				throw new SourceControlSecurityException(SourceControlErrorCode.ContentUnsafe);
 			}
@@ -59,7 +59,7 @@ internal static class GitRemoteReferences
 		{
 			throw new SourceControlSecurityException(SourceControlErrorCode.ContentUnsafe);
 		}
-		if (text.Length != 0 && !text.EndsWith('\n'))
+		if (text.Length != 0 && !text.EndsWith('\n', StringComparison.Ordinal))
 		{
 			throw new SourceControlSecurityException(SourceControlErrorCode.ContentUnsafe);
 		}

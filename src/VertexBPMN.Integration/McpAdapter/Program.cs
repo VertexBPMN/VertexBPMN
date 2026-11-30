@@ -1,186 +1,143 @@
+using System.Buffers;
 using System.Net.WebSockets;
 using System.Text;
-using System.Text.Json;
-using System.Threading.Channels;
+using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Serilog;
-using VertexBPMN.Domain.Interfaces;
-using VertexBPMN.Engine.Execution;
-using VertexBPMN.Engine.Parsing;
+using VertexBPMN.Api.Security;
+using VertexBPMN.ServiceDefaults.Security;
 
 namespace VertexBPMN.McpAdapter;
 
 internal static class Program
 {
-	public static void Main(string[] args)
+	internal const int MaxRpcRequestBytes = 256 * 1024;
+	private const string McpPolicy = "McpTenantAccess";
+	private const char UriPathSeparator = '/';
+
+	public static void Main(string[] args) => BuildApplication(WebApplication.CreateBuilder(args)).Run();
+
+	public static WebApplication BuildApplication(WebApplicationBuilder builder)
 	{
-		// ...existing code...
-		var builder = WebApplication.CreateBuilder(args);
-		builder.Host.UseSerilog((_, lc) => lc.WriteTo.Console());
-		builder.Services.AddMcpAdapterTelemetry(builder.Configuration); // updated telemetry setup
-		builder.Services.AddSingleton<IDistributedProcessEngine, DistributedProcessEngine>();
-		builder.Services.AddSingleton<IBpmnParser, BpmnParser>();
-		builder.Services.AddSingleton<IBpmnEngine, BpmnEngine>();
-		builder.Services.AddSingleton<McpServer>();
+		builder.Host.UseSerilog((_, configuration) => configuration.WriteTo.Console());
+		builder.Services.AddMcpAdapterTelemetry(builder.Configuration);
+		ConfigureAuthentication(builder.Services, builder.Configuration);
+		var api = GetRuntimeApiBaseAddress(builder.Configuration);
+		builder.Services.AddHttpContextAccessor();
+		builder.Services.AddHttpClient<McpServer>(client =>
+		{
+			client.BaseAddress = api;
+			client.MaxResponseContentBufferSize = 8 * 1024 * 1024;
+		}).ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false });
+
 		var app = builder.Build();
-
 		app.UseWebSockets();
-
-		app.Map("/mcp/ws", HandleWebSocketAsync);
-
-		app.MapPost("/mcp/jsonrpc", async (HttpContext ctx, McpServer mcp) =>
-		{
-			using var reader = new StreamReader(ctx.Request.Body);
-			var json = await reader.ReadToEndAsync(ctx.RequestAborted);
-			await mcp.HandleJsonRpcAsync(json,
-				async resp =>
-				{
-					ctx.Response.ContentType = "application/json";
-					await ctx.Response.WriteAsync(JsonSerializer.Serialize(resp), ctx.RequestAborted);
-				});
-		});
-
-		app.Run();
+		app.UseAuthentication();
+		app.UseAuthorization();
+		app.MapPost("/mcp/jsonrpc", HandleHttpAsync).RequireAuthorization(McpPolicy);
+		app.Map("/mcp/ws", HandleWebSocketAsync).RequireAuthorization(McpPolicy);
+		return app;
 	}
-	[System.Diagnostics.CodeAnalysis.SuppressMessage("Reliability", "CA2025", Justification = "Both concurrent loops are explicitly awaited in nested finally blocks after cancellation, before the socket and send semaphore are disposed; the analyzer does not model this shutdown flow.")]
-	private static async Task HandleWebSocketAsync(HttpContext ctx, McpServer mcp)
+
+	private static void ConfigureAuthentication(IServiceCollection services, ConfigurationManager configuration)
 	{
-		if (!await AuthorizeWebSocketAsync(ctx))
+		var hasAuthority = !string.IsNullOrWhiteSpace(configuration["Jwt:Authority"]);
+		if (!hasAuthority && (string.IsNullOrWhiteSpace(configuration["Jwt:Issuer"]) || string.IsNullOrWhiteSpace(configuration["Jwt:SecretKey"])))
 		{
+			throw new InvalidOperationException("Configure Jwt:Authority or both Jwt:Issuer and Jwt:SecretKey for the MCP adapter.");
+		}
+
+		services.AddProductionSecurity(configuration);
+		if (!hasAuthority)
+		{
+			services.PostConfigure<JwtBearerOptions>(JwtBearerDefaults.AuthenticationScheme, options =>
+				options.Events.OnTokenValidated = context =>
+				{
+					if (!VertexOidcClaims.TryNormalize(context.Principal!, out var error))
+					{
+						context.Fail(error);
+					}
+
+					return Task.CompletedTask;
+				});
+		}
+
+		services.AddAuthorizationBuilder().AddPolicy(McpPolicy, policy => policy
+			.AddAuthenticationSchemes(JwtBearerDefaults.AuthenticationScheme)
+			.RequireAuthenticatedUser()
+			.RequireClaim(VertexOidcClaims.TenantClaimType)
+			.RequireRole("ReadOnly", "ProcessManager", "Admin"));
+	}
+
+	private static Uri GetRuntimeApiBaseAddress(ConfigurationManager configuration)
+	{
+		if (!Uri.TryCreate(configuration["Mcp:RuntimeApiBaseUrl"], UriKind.Absolute, out var uri)
+			|| (uri.Scheme != Uri.UriSchemeHttps && (uri.Scheme != Uri.UriSchemeHttp || !uri.IsLoopback))
+			|| uri.UserInfo.Length != 0 || uri.Query.Length != 0 || uri.Fragment.Length != 0)
+		{
+			throw new InvalidOperationException("Mcp:RuntimeApiBaseUrl must name an HTTPS runtime API or a loopback HTTP API.");
+		}
+
+		return uri.AbsolutePath.EndsWith(UriPathSeparator, StringComparison.Ordinal)
+			? uri
+			: new UriBuilder(uri) { Path = uri.AbsolutePath + UriPathSeparator }.Uri;
+	}
+
+	private static async Task<IResult> HandleHttpAsync(HttpContext context, McpServer server)
+	{
+		if (context.Request.ContentLength > MaxRpcRequestBytes)
+		{
+			return Results.StatusCode(StatusCodes.Status413PayloadTooLarge);
+		}
+
+		var bytes = new ArrayBufferWriter<byte>();
+		var body = context.Request.Body;
+		int count;
+		do
+		{
+			var remaining = MaxRpcRequestBytes - bytes.WrittenCount + 1;
+			var chunk = Math.Min(4096, remaining);
+			count = await body.ReadAsync(bytes.GetMemory(chunk)[..chunk], context.RequestAborted);
+			bytes.Advance(count);
+			if (bytes.WrittenCount > MaxRpcRequestBytes)
+			{
+				return Results.StatusCode(StatusCodes.Status413PayloadTooLarge);
+			}
+		}
+		while (count != 0);
+
+		var response = await server.HandleJsonRpcAsync(Encoding.UTF8.GetString(bytes.WrittenSpan), context.User, allowStreaming: false, context.RequestAborted);
+		return Results.Json(response.Payload);
+	}
+
+	private static async Task HandleWebSocketAsync(HttpContext context, McpServer server)
+	{
+		if (!context.WebSockets.IsWebSocketRequest)
+		{
+			context.Response.StatusCode = StatusCodes.Status400BadRequest;
 			return;
 		}
-		if (ctx.WebSockets.IsWebSocketRequest)
-		{
-			using var ws = await ctx.WebSockets.AcceptWebSocketAsync();
-			ChannelReader<JsonElement>? eventStream = null;
-			using var lifetime = CancellationTokenSource.CreateLinkedTokenSource(ctx.RequestAborted);
-			using var sendGate = new SemaphoreSlim(1, 1);
-			var receiveTask = ReceiveRequestsAsync(ws, mcp, stream => Volatile.Write(ref eventStream, stream), sendGate, lifetime.Token);
-			var eventTask = StreamEventsAsync(ws, () => Volatile.Read(ref eventStream), sendGate, lifetime.Token);
-			try
-			{
-				await await Task.WhenAny(receiveTask, eventTask);
-			}
-			finally
-			{
-				await lifetime.CancelAsync();
-				try
-				{
-					await receiveTask;
-				}
-				catch (OperationCanceledException) when (lifetime.IsCancellationRequested)
-				{
-					// Expected when the other loop completes or the request is aborted.
-				}
-				finally
-				{
-					try
-					{
-						await eventTask;
-					}
-					catch (OperationCanceledException) when (lifetime.IsCancellationRequested)
-					{
-						// Both loops are observed before disposing the socket or send gate.
-					}
-				}
-			}
-		}
-		else
-		{
-			ctx.Response.StatusCode = 400;
-		}
-	}
 
-	private static async Task<bool> AuthorizeWebSocketAsync(HttpContext ctx)
-	{
-		// Test-Bypass: Authentifizierung nur, wenn TEST_NO_AUTH nicht gesetzt ist
-		var noAuth = Environment.GetEnvironmentVariable("TEST_NO_AUTH") == "1";
-		if (!noAuth)
+		var authentication = await context.AuthenticateAsync(JwtBearerDefaults.AuthenticationScheme);
+		var remaining = authentication.Properties?.ExpiresUtc - DateTimeOffset.UtcNow;
+		if (remaining is null || remaining <= TimeSpan.Zero)
 		{
-			const string JwtIssuer = "https://your-oidc-provider"; // TODO: Konfiguration
-			const string JwtAudience = "vertexbpmn-api";
-			const string JwtSigningKey = "dev-signing-key-please-change";
-			var authHeader = ctx.Request.Headers["Authorization"].FirstOrDefault();
-			if (string.IsNullOrWhiteSpace(authHeader) || !authHeader.StartsWith("Bearer ", StringComparison.Ordinal))
-			{
-				ctx.Response.StatusCode = 401;
-				await ctx.Response.WriteAsync("Missing or invalid Authorization header", ctx.RequestAborted);
-				return false;
-			}
-			var token = authHeader.Substring("Bearer ".Length).Trim();
-			var principal = JwtHelper.ValidateJwt(token, JwtIssuer, JwtAudience, JwtSigningKey);
-			if (principal == null)
-			{
-				ctx.Response.StatusCode = 401;
-				await ctx.Response.WriteAsync("Invalid or expired JWT token", ctx.RequestAborted);
-				return false;
-			}
-		}
-		return true;
-	}
-
-	private static async Task StreamEventsAsync(WebSocket ws, Func<ChannelReader<JsonElement>?> getEventStream, SemaphoreSlim sendGate, CancellationToken cancellationToken)
-	{
-
-		while (ws.State == WebSocketState.Open)
-		{
-			var eventStream = getEventStream();
-			if (eventStream is not null)
-			{
-				while (await eventStream.WaitToReadAsync(cancellationToken))
-				{
-					while (eventStream.TryRead(out var evt))
-					{
-						// Alle Event-Typen werden als JSON übertragen
-						var evtJson = JsonSerializer.Serialize(evt);
-						var evtBytes = Encoding.UTF8.GetBytes(evtJson);
-						await SendBytesAsync(ws, evtBytes, sendGate, cancellationToken);
-					}
-				}
-			}
-			await Task.Delay(100, cancellationToken); // Polling-Intervall
+			context.Response.StatusCode = StatusCodes.Status401Unauthorized;
+			return;
 		}
 
-	}
-
-
-
-	private static async Task ReceiveRequestsAsync(WebSocket ws, McpServer mcp, Action<ChannelReader<JsonElement>?> updateSubscription, SemaphoreSlim sendGate, CancellationToken cancellationToken)
-	{
-		var buffer = new byte[4096];
-		while (ws.State == WebSocketState.Open)
-		{
-			var result = await ws.ReceiveAsync(buffer, cancellationToken);
-			if (result.MessageType == WebSocketMessageType.Close)
-			{ return; }
-			var json = Encoding.UTF8.GetString(buffer, 0, result.Count);
-			await mcp.HandleJsonRpcAsync(json,
-				async resp =>
-				{
-					var respJson = JsonSerializer.Serialize(resp);
-					var respBytes = Encoding.UTF8.GetBytes(respJson);
-					await SendBytesAsync(ws, respBytes, sendGate, cancellationToken);
-					// Wenn der Client sich für einen Event-Stream subscribed hat, merken
-					if (json.Contains("bpmn.instanceEvent", StringComparison.Ordinal))
-					{
-						try
-						{
-							using var doc = JsonDocument.Parse(json);
-							var root = doc.RootElement;
-							var @params = root.TryGetProperty("params", out var p) ? p : default;
-							var instId = @params.GetProperty("instanceId").GetString();
-							updateSubscription(mcp.GetInstanceEventStream(instId!));
-						}
-						catch (JsonException) { /* Malformed subscription JSON is rejected by the RPC handler; keep the existing subscription. */ }
-					}
-				});
-		}
-	}
-
-	private static async Task SendBytesAsync(WebSocket socket, byte[] bytes, SemaphoreSlim sendGate, CancellationToken cancellationToken)
-	{
-		await sendGate.WaitAsync(cancellationToken);
+		using var lifetime = CancellationTokenSource.CreateLinkedTokenSource(context.RequestAborted);
+		// A socket must reconnect with a fresh ticket by the end of the JWT lifetime.
+		var maximumTimerInterval = TimeSpan.FromMilliseconds(uint.MaxValue - 1);
+		lifetime.CancelAfter(remaining < maximumTimerInterval ? remaining.Value : maximumTimerInterval);
+		using var socket = await context.WebSockets.AcceptWebSocketAsync();
 		try
-		{ await socket.SendAsync(bytes, WebSocketMessageType.Text, true, cancellationToken); }
-		finally { sendGate.Release(); }
+		{
+			await McpWebSocket.RunAsync(socket, server, context.User, lifetime);
+		}
+		catch (OperationCanceledException) when (lifetime.IsCancellationRequested)
+		{
+			// The peer disconnected or the ticket expired.
+		}
 	}
 }

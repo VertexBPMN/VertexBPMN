@@ -19,8 +19,8 @@
         if (!firstRender)
             return;
 
-        _module = await JSRuntime.InvokeAsync<IJSObjectReference>("import", "./js/form-builder.js");
-        _form = await _module.InvokeAsync<IJSObjectReference>("FormBuilderInterop.createForm", _canvasId, Json);
+        _module = await JSRuntime.ImportModuleAsync("./js/form-builder.js");
+        _form = await _module.InvokeEditorAsync<IJSObjectReference>("FormBuilderInterop.createForm", _canvasId, Json);
         _loadedJson = Json;
         _initialized = true;
     }
@@ -29,7 +29,7 @@
     {
         if (_initialized && _module is not null && _form is not null && Json != _loadedJson)
         {
-            await _module.InvokeVoidAsync("FormBuilderInterop.loadJson", _form, Json);
+            await _module.InvokeEditorAsync("FormBuilderInterop.loadJson", _form, Json);
             _loadedJson = Json;
         }
     }
@@ -39,7 +39,7 @@
         if (_module is null || _form is null)
             return Json;
 
-        var json = await _module.InvokeAsync<string>("FormBuilderInterop.getJson", _form);
+        var json = await _module.InvokeEditorAsync<string>("FormBuilderInterop.getJson", _form);
         _loadedJson = json;
         return json;
     }
@@ -52,7 +52,7 @@
         if (_module is null || _form is null)
             return;
 
-        await _module.InvokeVoidAsync("FormBuilderInterop.addTextField", _form, key, label);
+        await _module.InvokeEditorAsync("FormBuilderInterop.addTextField", _form, key, label);
         _loadedJson = await GetJsonAsync();
     }
 

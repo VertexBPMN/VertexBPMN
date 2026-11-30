@@ -4,13 +4,17 @@ param(
     [string]$OllamaEndpoint = "http://127.0.0.1:11434/",
     [ValidateRange(1, 65535)]
     [int]$PostgresPort = 55439,
+    [ValidateRange(1, 65535)]
+    [int]$KeycloakPort = 58080,
     [switch]$NoBuild
 )
 
 $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent $PSScriptRoot
 $keycloak = Join-Path $PSScriptRoot "keycloak-oidc-test.ps1"
-$container = "vertexbpmn-agent-recovery-pg-$([Guid]::NewGuid().ToString('N').Substring(0, 10))"
+$runId = [Guid]::NewGuid().ToString('N').Substring(0, 10)
+$container = "vertexbpmn-agent-recovery-pg-$runId"
+$realmProfile = "agent-recovery-$runId"
 $postgresVolume = "$container-data"
 $databasePassword = [Guid]::NewGuid().ToString("N") + "Aa1!"
 $ownsPostgresContainer = $false
@@ -85,11 +89,7 @@ try {
     }
     $postgresAdminConnection = "Host=127.0.0.1;Port=$PostgresPort;Username=vertexbpmn;Password=$databasePassword;Database=postgres;Pooling=false;Timeout=2;SSL Mode=Disable"
 
-    # This runner generates fresh secrets for every invocation. Remove only its
-    # dedicated Keycloak test profile first so a volume initialized with an older
-    # random database password can never be reused with the new credentials.
-    & $keycloak -Action Remove | Out-Null
-    & $keycloak -Action Start
+    & $keycloak -Action Start -TestInstance $realmProfile -KeycloakPort $KeycloakPort
     if ($LASTEXITCODE -ne 0) { throw "Dedicated Keycloak setup failed." }
 
     if (-not $NoBuild) {
@@ -101,11 +101,11 @@ try {
     $env:VERTEXBPMN_TEST_POSTGRES_ADMIN = $postgresAdminConnection
     $env:VERTEXBPMN_TEST_POSTGRES_CONTAINER = $container
     $env:VERTEXBPMN_TEST_POSTGRES_VOLUME = $postgresVolume
-    $env:VERTEXBPMN_TEST_WORKER_AUTHORITY = "http://localhost:58080/realms/vertexbpmn"
+    $env:VERTEXBPMN_TEST_WORKER_AUTHORITY = "http://localhost:$KeycloakPort/realms/vertexbpmn"
     $env:VERTEXBPMN_TEST_WORKER_CLIENT_SECRET = $env:VERTEXBPMN_KEYCLOAK_WORKER_CLIENT_SECRET
     $env:VERTEXBPMN_TEST_OLLAMA_MODEL = $Model
     $env:VERTEXBPMN_TEST_OLLAMA_ENDPOINT = $OllamaEndpoint
-    & dotnet (Join-Path $root "tests/VertexBPMN.Tests/bin/Release/net10.0/VertexBPMN.Tests.dll") `
+    & dotnet (Join-Path $root "tests/VertexBPMN.Tests/bin/Release/net11.0/VertexBPMN.Tests.dll") `
         -class "*ExternalAgentProcessRecoveryAcceptanceTests" -parallelMode none
     if ($LASTEXITCODE -ne 0) { throw "External-agent process recovery acceptance failed." }
 }
@@ -117,7 +117,7 @@ finally {
         "VERTEXBPMN_TEST_OLLAMA_MODEL", "VERTEXBPMN_TEST_OLLAMA_ENDPOINT")) {
         Remove-Item "Env:$name" -ErrorAction SilentlyContinue
     }
-    try { & $keycloak -Action Remove | Out-Null } catch { }
+    try { & $keycloak -Action Remove -TestInstance $realmProfile -KeycloakPort $KeycloakPort | Out-Null } catch { }
     if ($ownsPostgresContainer) {
         Invoke-Wslc @("container", "remove", "--force", $container) -IgnoreExitCode
         Invoke-Wslc @("volume", "remove", $postgresVolume) -IgnoreExitCode

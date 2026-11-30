@@ -69,12 +69,12 @@ public sealed class VertexBpmnClient
         string? tenantId = null,
         CancellationToken cancellationToken = default)
     {
-        var uri = BuildUri("api/vertex/process-instance", ("processDefinitionId", processDefinitionId?.ToString()), ("tenantId", tenantId ?? options.TenantId));
+        var uri = BuildUri("api/runtime", ("processDefinitionId", processDefinitionId?.ToString()), ("tenantId", tenantId ?? options.TenantId));
         return await SendAsync<List<ProcessInstance>>(HttpMethod.Get, uri, cancellationToken) ?? [];
     }
 
     public Task<ProcessInstance?> GetProcessInstanceAsync(Guid id, CancellationToken cancellationToken = default)
-        => SendForNullableAsync<ProcessInstance>(HttpMethod.Get, $"api/vertex/process-instance/{id}", cancellationToken);
+        => SendForNullableAsync<ProcessInstance>(HttpMethod.Get, $"api/runtime/{id}", cancellationToken);
 
     public Task<ProcessInstance?> StartProcessAsync(
         string processDefinitionKey,

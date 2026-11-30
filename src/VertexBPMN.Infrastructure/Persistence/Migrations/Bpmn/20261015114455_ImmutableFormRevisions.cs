@@ -6,7 +6,7 @@ using Microsoft.EntityFrameworkCore.Migrations;
 
 namespace VertexBPMN.Infrastructure.Persistence.Migrations.Bpmn;
     /// <inheritdoc />
-    public partial class ImmutableFormRevisions : Migration
+    public partial class ImmutableFormRevisions : SharedBpmnMigration
     {
         private static readonly string[] RevisionIndexColumns = ["FormDefinitionId", "Version"];
         /// <inheritdoc />

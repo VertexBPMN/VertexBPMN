@@ -98,7 +98,7 @@ public sealed class ConnectorDestinationPolicy(IConfiguration configuration)
 			host = host[4..].Trim();
 		}
 
-		if (host.StartsWith('['))
+		if (host.StartsWith('[', StringComparison.Ordinal))
 		{
 			var closingBracket = host.IndexOf(']', StringComparison.Ordinal);
 			if (closingBracket > 1)
@@ -113,7 +113,7 @@ public sealed class ConnectorDestinationPolicy(IConfiguration configuration)
 			host = host[..separator];
 		}
 
-		var colon = host.LastIndexOf(':');
+		var colon = host.LastIndexOf(':', StringComparison.Ordinal);
 		if (colon > 0 && host.Count(character => character == ':') == 1
 					  && int.TryParse(host[(colon + 1)..], out _))
 		{

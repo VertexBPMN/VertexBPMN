@@ -18,7 +18,7 @@
 @inject IJSRuntime JSRuntime
 @inject IWebHostEnvironment HostEnvironment
 @inject IHttpClientFactory HttpClientFactory
-@implements IDisposable
+@inherits SubscribedStudioComponent
 
 <PageTitle>BPMN Modeler</PageTitle>
 
@@ -396,7 +396,7 @@
         await LoadDeployedDefinitionsAsync();
     }
 
-    public void Dispose()
+    protected override void ReleaseSubscriptions()
     {
         ActiveEngineService.OnChange -= OnEngineStatusChanged;
         TenantContext.Changed -= OnTenantChanged;
@@ -744,7 +744,7 @@
     private async Task DownloadTextAsync(string fileName, string content, string contentType)
     {
         var dataUri = $"data:{contentType};base64,{Convert.ToBase64String(Encoding.UTF8.GetBytes(content))}";
-        await JSRuntime.InvokeVoidAsync("downloadFile", fileName, dataUri);
+        await JSRuntime.DownloadFileAsync(fileName, dataUri);
     }
 
     private sealed record LowCodeNode(string Kind, string Name, string Category, string Icon);

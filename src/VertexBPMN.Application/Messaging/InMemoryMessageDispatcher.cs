@@ -40,7 +40,7 @@ public class InMemoryMessageDispatcher : IMessageDispatcher
 		if (_registry.TryResolve(implementation, out var handler) && handler is not null)
 		{
 			// Fire & forget; echte Engine würde ExecutionContext etc. mitgeben.
-			_ = ExecuteHandlerSafeAsync(handler, attributes, variables, cancellationToken);
+			_ = ExecuteHandlerSafeAsync(handler, tenantId, attributes, variables, cancellationToken);
 		}
 		return Task.CompletedTask;
 	}
@@ -117,11 +117,11 @@ public class InMemoryMessageDispatcher : IMessageDispatcher
 
 	// ---------- Helpers / Safe Invocation ----------
 
-	private static async Task ExecuteHandlerSafeAsync(IServiceTaskHandler handler, IDictionary<string, string> attributes, IDictionary<string, object> variables, CancellationToken ct)
+	private static async Task ExecuteHandlerSafeAsync(IServiceTaskHandler handler, string? tenantId, IDictionary<string, string> attributes, IDictionary<string, object> variables, CancellationToken ct)
 	{
 		try
 		{
-			await handler.ExecuteAsync(attributes, variables, ct).ConfigureAwait(false);
+			await handler.ExecuteForTenantAsync(tenantId, attributes, variables, ct).ConfigureAwait(false);
 		}
 		catch
 		{

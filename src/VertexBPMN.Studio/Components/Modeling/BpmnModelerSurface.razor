@@ -43,13 +43,13 @@
             if (_resizePending && _module is not null && _modeler is not null)
             {
                 _resizePending = false;
-                await _module.InvokeVoidAsync("BpmnModelerInterop.resize", _modeler);
+                await _module.InvokeEditorAsync("BpmnModelerInterop.resize", _modeler);
             }
             return;
         }
 
-        _module = await JSRuntime.InvokeAsync<IJSObjectReference>("import", "./js/bpmn-modeler.js");
-        _modeler = await _module.InvokeAsync<IJSObjectReference>("BpmnModelerInterop.createModeler", _canvasId, Xml, _propertiesPanelId);
+        _module = await JSRuntime.ImportModuleAsync("./js/bpmn-modeler.js");
+        _modeler = await _module.InvokeEditorAsync<IJSObjectReference>("BpmnModelerInterop.createModeler", _canvasId, Xml, _propertiesPanelId);
         _loadedXml = Xml;
         _initialized = true;
         await ConfigureQuickInsertAsync(ConnectorTemplates);
@@ -61,7 +61,7 @@
     {
         if (_initialized && _module is not null && _modeler is not null && Xml != _loadedXml)
         {
-            await _module.InvokeVoidAsync("BpmnModelerInterop.loadXml", _modeler, Xml);
+            await _module.InvokeEditorAsync("BpmnModelerInterop.loadXml", _modeler, Xml);
             _loadedXml = Xml;
         }
 
@@ -77,7 +77,7 @@
     {
         if (_module is null || _modeler is null)
             throw new InvalidOperationException("The BPMN editor is not ready.");
-        await _module.InvokeVoidAsync("BpmnModelerInterop.loadXml", _modeler, xml);
+        await _module.InvokeEditorAsync("BpmnModelerInterop.loadXml", _modeler, xml);
         _loadedXml = xml;
     }
 
@@ -86,7 +86,7 @@
         if (_module is null || _modeler is null)
             return;
 
-        await _module.InvokeVoidAsync("BpmnModelerInterop.insertConnectorTemplate", _modeler, template, values);
+        await _module.InvokeEditorAsync("BpmnModelerInterop.insertConnectorTemplate", _modeler, template, values);
         _loadedXml = await GetXmlAsync();
     }
 
@@ -95,7 +95,7 @@
         if (_module is null || _modeler is null)
             return;
 
-        await _module.InvokeVoidAsync("BpmnModelerInterop.insertLowCodeNode", _modeler, nodeKind);
+        await _module.InvokeEditorAsync("BpmnModelerInterop.insertLowCodeNode", _modeler, nodeKind);
         _loadedXml = await GetXmlAsync();
     }
 
@@ -104,7 +104,7 @@
         if (_module is null || _modeler is null)
             return;
 
-        await _module.InvokeVoidAsync("BpmnModelerInterop.insertLowCodePattern", _modeler, patternId);
+        await _module.InvokeEditorAsync("BpmnModelerInterop.insertLowCodePattern", _modeler, patternId);
         _loadedXml = await GetXmlAsync();
     }
 
@@ -113,7 +113,7 @@
         if (_module is null || _modeler is null)
             return;
 
-        await _module.InvokeVoidAsync("BpmnModelerInterop.configureQuickInsert", _modeler, templates);
+        await _module.InvokeEditorAsync("BpmnModelerInterop.configureQuickInsert", _modeler, templates);
     }
 
     public async Task ConfigureDecisionPickerAsync(IReadOnlyList<StudioDecisionOption> decisions)
@@ -121,7 +121,7 @@
         if (_module is null)
             return;
 
-        await _module.InvokeVoidAsync("BpmnModelerInterop.configureDecisionPicker", decisions);
+        await _module.InvokeEditorAsync("BpmnModelerInterop.configureDecisionPicker", decisions);
     }
 
     public async Task ConfigureAgentProfilesAsync(IReadOnlyList<StudioExternalTaskProfile> profiles)
@@ -129,7 +129,7 @@
         if (_module is null)
             return;
 
-        await _module.InvokeVoidAsync("BpmnModelerInterop.configureAgentProfiles", profiles);
+        await _module.InvokeEditorAsync("BpmnModelerInterop.configureAgentProfiles", profiles);
     }
 
     public async Task<string> GetXmlAsync()
@@ -137,7 +137,7 @@
         if (_module is null || _modeler is null)
             return Xml;
 
-        var xml = await _module.InvokeAsync<string>("BpmnModelerInterop.getXml", _modeler);
+        var xml = await _module.InvokeEditorAsync<string>("BpmnModelerInterop.getXml", _modeler);
         _loadedXml = xml;
         return xml;
     }
@@ -147,13 +147,13 @@
         if (_module is null || _modeler is null)
             return [new StudioValidationIssue("DEP-VALIDATOR-UNAVAILABLE", "error", null, "The BPMN editor is still loading.")];
 
-        return await _module.InvokeAsync<StudioValidationIssue[]>("BpmnModelerInterop.getValidationIssues", _modeler);
+        return await _module.InvokeEditorAsync<StudioValidationIssue[]>("BpmnModelerInterop.getValidationIssues", _modeler);
     }
 
     public async Task FocusElementAsync(string? elementId)
     {
         if (_module is not null && _modeler is not null && elementId is not null)
-            await _module.InvokeVoidAsync("BpmnModelerInterop.focusElement", _modeler, elementId);
+            await _module.InvokeEditorAsync("BpmnModelerInterop.focusElement", _modeler, elementId);
     }
 
     public Task StartSimulationAsync() => InvokeSimulationActionAsync("BpmnModelerInterop.startSimulation");
@@ -173,7 +173,7 @@
     private async Task InvokeSimulationActionAsync(string identifier)
     {
         if (_module is not null && _modeler is not null)
-            await _module.InvokeVoidAsync(identifier, _modeler);
+            await _module.InvokeEditorAsync(identifier, _modeler);
     }
 
     public async ValueTask DisposeAsync()

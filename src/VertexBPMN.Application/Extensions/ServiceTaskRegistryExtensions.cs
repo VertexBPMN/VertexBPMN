@@ -85,15 +85,13 @@ public static class ServiceTaskRegistryExtensions
 		registry.Register("dataEnrichment", provider.GetRequiredService<ContextEnrichmentServiceTaskHandler>());
 		registry.Register("externalDataFetch", provider.GetRequiredService<ContextEnrichmentServiceTaskHandler>());
 
-		registry.Register("ai:generic", provider.GetRequiredService<GenericAiServiceTaskHandler>());
-		registry.Register("genericAi", provider.GetRequiredService<GenericAiServiceTaskHandler>());
-
-		// Additional AI provider mappings
-		registry.Register("ai:cohere", provider.GetRequiredService<GenericAiServiceTaskHandler>());
-		registry.Register("ai:huggingface", provider.GetRequiredService<GenericAiServiceTaskHandler>());
-		registry.Register("ai:ollama", provider.GetRequiredService<GenericAiServiceTaskHandler>());
-		registry.Register("ai:local", provider.GetRequiredService<GenericAiServiceTaskHandler>());
-		registry.Register("ai:custom", provider.GetRequiredService<GenericAiServiceTaskHandler>());
+		var generic = provider.GetRequiredService<GenericAiServiceTaskHandler>();
+		registry.Register("ai:generic", generic);
+		registry.Register("genericAi", generic);
+		foreach (var name in new[] { "cohere", "huggingface", "ollama", "local", "custom" })
+		{
+			registry.Register($"ai:{name}", generic.ForProvider(name));
+		}
 	}
 
 	private static readonly string[] AiImplementations = new[] { "aiServiceTask", "ai:universal", "ai:smart", "ai:openai", "openAiServiceTask", "ai:anthropic", "ai:claude", "anthropicServiceTask", "ai:google", "ai:gemini", "ai:gemini:pro", "geminiServiceTask", "ai:generic", "genericAi", "ai:cohere", "ai:huggingface", "ai:ollama", "ai:local", "ai:custom" };
@@ -265,12 +263,19 @@ public static class ServiceTaskRegistryExtensions
 
 		// ✅ NEW: Universal AI Service Task Handler (Primary)
 		services.AddSingleton<AIServiceTaskHandler>();
+		services.AddKeyedSingleton<HttpClient>(AIServiceTaskHandler.LoopbackProviderClient, (_, _) =>
+			new HttpClient(new SocketsHttpHandler
+			{
+				AllowAutoRedirect = false, UseProxy = false, UseCookies = false,
+				PooledConnectionLifetime = TimeSpan.FromMinutes(2)
+			}));
 
 		// ✅ Specialized AI Service Task Handlers (Secondary)
 		services.AddSingleton<OpenAiServiceTaskHandler>();
 		services.AddSingleton<AnthropicServiceTaskHandler>();
 		services.AddSingleton<GeminiServiceTaskHandler>();
+		services.TryAddSingleton<ContextEnrichmentCache>();
 		services.AddSingleton<ContextEnrichmentServiceTaskHandler>();
-		services.AddSingleton<GenericAiServiceTaskHandler>();
+		services.AddSingleton(provider => new GenericAiServiceTaskHandler(provider.GetRequiredService<AIServiceTaskHandler>()));
 	}
 }

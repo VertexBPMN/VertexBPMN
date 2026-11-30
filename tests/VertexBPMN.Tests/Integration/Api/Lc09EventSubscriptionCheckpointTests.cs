@@ -9,6 +9,7 @@ using VertexBPMN.Infrastructure.Operational;
 namespace VertexBPMN.Tests.Integration.Api;
 
 // PostgreSQL + real outbox publisher/broker + HTTP contract; test principal only.
+[Collection(Lc09ContractHost.CollectionName)]
 public sealed class Lc09EventSubscriptionCheckpointTests
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;

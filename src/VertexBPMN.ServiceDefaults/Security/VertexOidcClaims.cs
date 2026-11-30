@@ -16,6 +16,7 @@ public static class VertexOidcClaims
 
     private static readonly HashSet<string> AllowedRoles =
     [
+        with(StringComparer.Ordinal),
         "Admin",
         "ProcessManager",
         "ReadOnly",

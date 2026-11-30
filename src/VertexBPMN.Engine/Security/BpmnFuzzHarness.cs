@@ -196,7 +196,7 @@ public sealed class BpmnFuzzHarness
 		var idIndex = xmlStr.IndexOf("id=\"", StringComparison.Ordinal);
 		if (idIndex >= 0)
 		{
-			var endQuote = xmlStr.IndexOf('"', idIndex + 4);
+			var endQuote = xmlStr.IndexOf('"', idIndex + 4, StringComparison.Ordinal);
 			if (endQuote > idIndex)
 			{
 				var scrambled = GenerateRandomId();

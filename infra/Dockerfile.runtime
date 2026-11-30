@@ -2,7 +2,7 @@
 # (avoids in-container solution restore that fails on small VM disk).
 # Build: docker build -f infra/Dockerfile.runtime -t <name>:<tag> \
 #          --build-arg APP_DIR=../../publish/api --build-arg ENTRY_DLL=VertexBPMN.Api.dll .
-ARG ASPNET_RUNTIME=mcr.microsoft.com/dotnet/aspnet:10.0.11
+ARG ASPNET_RUNTIME=mcr.microsoft.com/dotnet/aspnet:11.0.0
 FROM ${ASPNET_RUNTIME} AS base
 WORKDIR /app
 ENV ASPNETCORE_HTTP_PORTS=8080 \

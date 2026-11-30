@@ -1,4 +1,4 @@
-using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 using OpenTelemetry.Trace;
 using VertexBPMN.Application;
@@ -12,58 +12,76 @@ namespace VertexBPMN.Tests.Conformance;
 
 public sealed class DistributedConformanceTests
 {
-	public static IEnumerable<object[]> ReferenceModels()
-	{
-		var referenceDirectory = Path.Combine(Directory.GetCurrentDirectory(), "TestData", "Reference");
+	private static string ReferenceDirectory => Path.Combine(AppContext.BaseDirectory, "TestData", "Reference");
 
-		return Directory
-			.EnumerateFiles(referenceDirectory, "*.bpmn")
-			.Where(path => !Path.GetFileName(path).Equals("C.7.0.bpmn", StringComparison.OrdinalIgnoreCase))
-			.OrderBy(path => path, StringComparer.OrdinalIgnoreCase)
-			.Select(path => new object[] { path });
-	}
+	public static IEnumerable<object[]> ReferenceModels() =>
+		Directory.EnumerateFiles(ReferenceDirectory, "*.bpmn")
+			.Select(path => Path.GetFileName(path))
+			.Where(name => !name.Equals("C.7.0.bpmn", StringComparison.OrdinalIgnoreCase))
+			.Order(StringComparer.OrdinalIgnoreCase)
+			.Select(name => new object[] { name });
 
 	[Theory]
 	[MemberData(nameof(ReferenceModels))]
 	public async Task DistributedEngine_ExecutesReferenceModel(string bpmnFile)
 	{
-		var cancellationToken = TestContext.Current.CancellationToken;
-		using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+		using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
 		timeoutCts.CancelAfter(TimeSpan.FromSeconds(30));
-		cancellationToken = timeoutCts.Token;
-		var xml = await File.ReadAllTextAsync(bpmnFile, cancellationToken);
-		var parserLogger = new Mock<ILogger<BpmnParser>>();
-		var parser = new BpmnParser(parserLogger.Object, TracerProvider.Default);
-		var model = await parser.ParseAsync(xml.Replace('\'', '"'), cancellationToken);
+		var cancellationToken = timeoutCts.Token;
+		var xml = await File.ReadAllTextAsync(Path.Combine(ReferenceDirectory, bpmnFile), cancellationToken);
+		var parser = new BpmnParser();
+		var model = await parser.ParseAsync(xml, cancellationToken);
+		using var engine = CreateEngine(parser);
 
-		var registry = new ServiceTaskRegistry();
-		var dispatcher = new Mock<IMessageDispatcher>();
-		dispatcher
-			.Setup(d => d.PublishTokenAsync(It.IsAny<VertexBPMN.Domain.Entities.ExecutionToken>(), It.IsAny<CancellationToken>()))
-			.Returns(Task.CompletedTask);
-
-		var store = new InMemoryProcessInstanceStore();
-		var dmnParser = new Mock<IDmnParser>();
-		var cmmnParser = new Mock<ICmmnParser>();
-		var bpmnParser = new Mock<IBpmnParser>();
-		var dmnEngine = new Mock<IDmnEngine>();
-		var aiDecisionService = new Mock<IAiDecisionService>();
-		using var loggerFactory = new LoggerFactory();
-		using var engine = new DistributedProcessEngine(
-			loggerFactory.CreateLogger<DistributedProcessEngine>(),
-			registry,
-			dispatcher.Object,
-			store,
-			dmnEngine.Object,
-			dmnParser.Object,
-			cmmnParser.Object,
-			bpmnParser.Object,
-			aiDecisionService.Object,
-			TracerProvider.Default);
+		// MIWG C.9.0 calls ManualCheck (C.9.2), which calls requestDocument_en (C.9.1).
+		if (bpmnFile == "C.9.0.bpmn")
+		{
+			await DeployReferenceModelAsync("C.9.2.bpmn", parser, engine, cancellationToken);
+		}
+		if (bpmnFile is "C.9.0.bpmn" or "C.9.2.bpmn")
+		{
+			await DeployReferenceModelAsync("C.9.1.bpmn", parser, engine, cancellationToken);
+		}
 
 		var trace = await engine.ExecuteAsync(model, cancellationToken);
 
 		Assert.NotEmpty(trace);
 		Assert.Contains(trace, entry => entry.StartsWith("DistributedExecution: Starting process", StringComparison.Ordinal));
 	}
+
+	[Fact]
+	public async Task DistributedEngine_RejectsMissingDirectAndTransitiveCallTargets()
+	{
+		var cancellationToken = TestContext.Current.CancellationToken;
+		var parser = new BpmnParser();
+		using var engine = CreateEngine(parser);
+		var xml = await File.ReadAllTextAsync(Path.Combine(ReferenceDirectory, "C.9.0.bpmn"), cancellationToken);
+		var model = await parser.ParseAsync(xml, cancellationToken);
+
+		var missingDirect = await Assert.ThrowsAsync<KeyNotFoundException>(() => engine.ExecuteAsync(model, cancellationToken));
+		Assert.Contains("'ManualCheck'", missingDirect.Message, StringComparison.Ordinal);
+
+		await DeployReferenceModelAsync("C.9.2.bpmn", parser, engine, cancellationToken);
+		var missingTransitive = await Assert.ThrowsAsync<KeyNotFoundException>(() => engine.ExecuteAsync(model, cancellationToken));
+		Assert.Contains("'requestDocument_en'", missingTransitive.Message, StringComparison.Ordinal);
+	}
+
+	private static async Task DeployReferenceModelAsync(string fileName, BpmnParser parser, DistributedProcessEngine engine, CancellationToken cancellationToken)
+	{
+		var xml = await File.ReadAllTextAsync(Path.Combine(ReferenceDirectory, fileName), cancellationToken);
+		var model = await parser.ParseAsync(xml, cancellationToken);
+		await engine.RegisterBpmnModelAsync(model.ProcessId, xml, cancellationToken);
+	}
+
+	private static DistributedProcessEngine CreateEngine(BpmnParser parser) =>
+		new(NullLogger<DistributedProcessEngine>.Instance,
+			new ServiceTaskRegistry(),
+			Mock.Of<IMessageDispatcher>(),
+			new InMemoryProcessInstanceStore(),
+			Mock.Of<IDmnEngine>(),
+			Mock.Of<IDmnParser>(),
+			Mock.Of<ICmmnParser>(),
+			parser,
+			Mock.Of<IAiDecisionService>(),
+			TracerProvider.Default);
 }

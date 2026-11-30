@@ -229,7 +229,7 @@ public sealed class PersistentCaseExecutionRuntime(
 			.ToListAsync(cancellationToken);
 		return [.. history.Select(entry => new CaseHistoryEntry(
 			caseInstanceId,
-			JsonSerializer.Deserialize<Dictionary<string, object?>>(entry.CaseFileJson, JsonOptions) ?? [],
+			JsonSerializer.Deserialize<Dictionary<string, object?>>(entry.CaseFileJson, JsonOptions) ?? [with(StringComparer.Ordinal)],
 			JsonSerializer.Deserialize<List<string>>(entry.CompletedPlanItemsJson, JsonOptions) ?? [],
 			entry.Timestamp))];
 	}
@@ -273,7 +273,7 @@ public sealed class PersistentCaseExecutionRuntime(
 					continue;
 				}
 
-				completedSomething |= await ActivatePlanItemAsync(item, values, states, trace, cancellationToken);
+				completedSomething |= await ActivatePlanItemAsync(item, instance.TenantId, values, states, trace, cancellationToken);
 			}
 
 			completedSomething |= CompleteReadyStages(model, states, trace);
@@ -314,7 +314,7 @@ public sealed class PersistentCaseExecutionRuntime(
 	}
 
 	private async Task<bool> ActivatePlanItemAsync(
-		PlanItem item, Dictionary<string, object> values, Dictionary<string, string> states,
+		PlanItem item, string tenantId, Dictionary<string, object> values, Dictionary<string, string> states,
 		List<string> trace, CancellationToken cancellationToken)
 	{
 		var type = NormalizeType(item.Type);
@@ -338,7 +338,7 @@ public sealed class PersistentCaseExecutionRuntime(
 					throw new InvalidOperationException($"No service-task handler is registered for CMMN plan item '{item.Id}'.");
 				}
 
-				await handler.ExecuteAsync(item.Attributes ?? [], values, cancellationToken);
+				await handler.ExecuteForTenantAsync(tenantId, item.Attributes ?? [with(StringComparer.Ordinal)], values, cancellationToken);
 				states[item.Id] = "Completed";
 				trace.Add($"PLAN_ITEM_COMPLETED:{item.Id}:servicetask");
 				return true;
@@ -388,7 +388,7 @@ public sealed class PersistentCaseExecutionRuntime(
 
 		var normalized = expression.Trim();
 		if ((normalized.StartsWith("${", StringComparison.Ordinal) || normalized.StartsWith("#{", StringComparison.Ordinal))
-			&& normalized.EndsWith('}'))
+			&& normalized.EndsWith('}', StringComparison.Ordinal))
 		{
 			normalized = normalized[2..^1];
 		}
@@ -421,8 +421,8 @@ public sealed class PersistentCaseExecutionRuntime(
 		var definition = await db.CaseDefinitions.AsNoTracking().SingleAsync(x => x.Id == instance.CaseDefinitionId, cancellationToken);
 		var model = await parser.ParseAsync(definition.CmmnXml, cancellationToken);
 		return (instance, model,
-			JsonSerializer.Deserialize<Dictionary<string, object>>(instance.CaseFileJson, JsonOptions) ?? [],
-			JsonSerializer.Deserialize<Dictionary<string, string>>(instance.PlanItemStatesJson, JsonOptions) ?? []);
+			JsonSerializer.Deserialize<Dictionary<string, object>>(instance.CaseFileJson, JsonOptions) ?? [with(StringComparer.Ordinal)],
+			JsonSerializer.Deserialize<Dictionary<string, string>>(instance.PlanItemStatesJson, JsonOptions) ?? [with(StringComparer.Ordinal)]);
 	}
 
 	private async Task PersistAsync(

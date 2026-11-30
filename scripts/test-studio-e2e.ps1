@@ -16,7 +16,8 @@ param(
 
     [string[]]$TestMethod,
     [string]$ResultsDirectory,
-    [switch]$SkipBuild
+    [switch]$SkipBuild,
+    [switch]$Capacity
 )
 
 $ErrorActionPreference = "Stop"
@@ -39,7 +40,7 @@ function Invoke-DotNet {
 
 function Invoke-LocalTestRunner {
     $runnerName = if ($IsWindows -or $env:OS -eq "Windows_NT") { "VertexBPMN.Studio.UiTests.exe" } else { "VertexBPMN.Studio.UiTests" }
-    $runner = Join-Path $repositoryRoot "tests/VertexBPMN.Studio.UiTests/bin/Release/net10.0/$runnerName"
+    $runner = Join-Path $repositoryRoot "tests/VertexBPMN.Studio.UiTests/bin/Release/net11.0/$runnerName"
     if (-not (Test-Path -LiteralPath $runner)) {
         throw "The local xUnit runner was not produced at '$runner'."
     }
@@ -47,7 +48,8 @@ function Invoke-LocalTestRunner {
     New-Item -ItemType Directory -Path $artifactsDirectory -Force | Out-Null
     $report = Join-Path $artifactsDirectory "results.html"
     $xmlReport = Join-Path $artifactsDirectory "results.xml"
-    $runnerArguments = @("-trait", "Category=LocalStudioE2E", "-parallelMode", "none", "-longRunning", "30", "-showLiveOutput", "-result-html", $report, "-result-xml", $xmlReport)
+    $category = if ($Capacity) { "StudioCapacity" } else { "LocalStudioE2E" }
+    $runnerArguments = @("-trait", "Category=$category", "-parallelMode", "none", "-longRunning", "30", "-showLiveOutput", "-result-html", $report, "-result-xml", $xmlReport)
     foreach ($method in $TestMethod) {
         if ([string]::IsNullOrWhiteSpace($method)) { throw 'Test method filters must not be empty.' }
         $methodFilter = if ($method.Contains(".")) { $method } else { "VertexBPMN.Studio.UiTests.LocalStudioInfrastructureTests.$method" }

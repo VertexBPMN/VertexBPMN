@@ -75,6 +75,10 @@ public sealed class BpmnStreamingParser(BpmnParserOptions options, ILogger<BpmnS
 			{
 				await ProcessElementAsync(xmlReader2, streamingContext, cancellationToken);
 			}
+			else if (xmlReader2.NodeType == XmlNodeType.EndElement && xmlReader2.Depth == 1 && xmlReader2.LocalName == "process")
+			{
+				streamingContext.CurrentProcessId = null;
+			}
 			else if (xmlReader2.NodeType == XmlNodeType.EndElement
 				&& xmlReader2.LocalName is "subProcess" or "adHocSubProcess" or "transaction"
 				&& streamingContext.ScopeIds.Count > 0)
@@ -99,15 +103,29 @@ public sealed class BpmnStreamingParser(BpmnParserOptions options, ILogger<BpmnS
 	{
 		var localName = reader.LocalName;
 
+		if (reader.Depth == 0)
+		{
+			context.ModelNamespace = reader.NamespaceURI;
+			context.TargetNamespace = reader.GetAttribute("targetNamespace");
+			return;
+		}
+		if (reader.Depth == 1 && reader.NamespaceURI == context.ModelNamespace && BpmnCallableDocument.IsCallableType(localName))
+		{
+			await ReadDeclarationAsync(reader, context, cancellationToken);
+			return;
+		}
+		if (localName == "externalTask")
+		{
+			throw new InvalidOperationException("external_task_invalid_owner");
+		}
+		if (context.CurrentProcessId == null || reader.NamespaceURI != context.ModelNamespace)
+		{
+			return;
+		}
+
 		// Process known BPMN elements
 		switch (localName)
 		{
-			case "externalTask":
-				throw new InvalidOperationException("external_task_invalid_owner");
-			case "process":
-				context.ProcessId = reader.GetAttribute("id") ?? string.Empty;
-				break;
-
 			case "startEvent":
 			case "endEvent":
 			case "intermediateCatchEvent":
@@ -139,6 +157,32 @@ public sealed class BpmnStreamingParser(BpmnParserOptions options, ILogger<BpmnS
 		context.TotalElementsProcessed++;
 	}
 
+	private async Task ReadDeclarationAsync(XmlReader reader, StreamingParseContext context, CancellationToken cancellationToken)
+	{
+		if (reader.LocalName == "process")
+		{
+			var id = reader.GetAttribute("id") ?? string.Empty;
+			var name = reader.GetAttribute("name");
+			if (context.ProcessId == null)
+			{
+				context.ProcessId = id;
+				context.Name = name ?? string.Empty;
+			}
+			context.CurrentProcessId = reader.IsEmptyElement ? null : id;
+			if (id.Length > 0)
+			{
+				context.CallableElements.Add(new BpmnCallableElement(id, reader.LocalName, name));
+			}
+			return;
+		}
+
+		var declaration = await ReadElementAsync(reader, cancellationToken);
+		if (declaration.Attribute("id") != null)
+		{
+			context.CallableElements.Add(new BpmnParser(_options).ReadCallableElement(declaration));
+		}
+	}
+
 	private static async Task ProcessEventElementAsync(XmlReader reader, StreamingParseContext context, CancellationToken cancellationToken)
 	{
 		var id = reader.GetAttribute("id") ?? string.Empty;
@@ -152,7 +196,7 @@ public sealed class BpmnStreamingParser(BpmnParserOptions options, ILogger<BpmnS
 			var definitions = ParseEventDefinitions(element);
 
 			context.Events.Add(new BpmnEvent(id, type, definitions, context.ScopeIds.TryPeek(out var scope) ? scope : null,
-				name != null ? new Dictionary<string, string>(StringComparer.Ordinal) { ["name"] = name } : null));
+				name != null ? new Dictionary<string, string>(StringComparer.Ordinal) { ["name"] = name } : null) { ProcessId = context.CurrentProcessId });
 		}
 	}
 
@@ -164,14 +208,19 @@ public sealed class BpmnStreamingParser(BpmnParserOptions options, ILogger<BpmnS
 		{
 			// Materialize only this activity, not the entire document. Reuse canonical
 			// task parsing so external mappings, loops and namespace validation cannot drift.
+			var calledNamespace = BpmnCallableDocument.GetPrefixNamespace(reader.GetAttribute("calledElement"), reader.LookupNamespace);
 			var element = await ReadElementAsync(reader, cancellationToken);
 			var ns = element.Name.Namespace;
 			var wrapper = new XElement(ns + "definitions",
-				new XElement(ns + "process", new XAttribute("id", context.ProcessId), element));
+				new XElement(ns + "process", new XAttribute("id", context.CurrentProcessId!), element));
 			var parsed = await new BpmnParser(new BpmnParserOptions { EnableStreamingParse = false })
 				.ParseAsync(wrapper.ToString(SaveOptions.DisableFormatting), cancellationToken);
 			var task = (parsed.Tasks ?? []).Single();
-			context.Tasks.Add(task with { SubprocessId = context.ScopeIds.TryPeek(out var scope) ? scope : null });
+			context.Tasks.Add(task with
+			{
+				SubprocessId = context.ScopeIds.TryPeek(out var scope) ? scope : null,
+				CalledElementNamespace = calledNamespace
+			});
 		}
 	}
 
@@ -184,7 +233,7 @@ public sealed class BpmnStreamingParser(BpmnParserOptions options, ILogger<BpmnS
 
 		if (!string.IsNullOrEmpty(id))
 		{
-			context.Gateways.Add(new BpmnGateway(id, type, defaultFlow, context.ScopeIds.TryPeek(out var scope) ? scope : null, null));
+			context.Gateways.Add(new BpmnGateway(id, type, defaultFlow, context.ScopeIds.TryPeek(out var scope) ? scope : null, null) { ProcessId = context.CurrentProcessId });
 		}
 		return Task.CompletedTask;
 	}
@@ -208,7 +257,7 @@ public sealed class BpmnStreamingParser(BpmnParserOptions options, ILogger<BpmnS
 			}
 
 			var extensions = name != null ? new Dictionary<string, string>(StringComparer.Ordinal) { ["name"] = name } : null;
-			context.SequenceFlows.Add(new BpmnSequenceFlow(id, sourceRef, targetRef, false, conditionExpression, context.ScopeIds.TryPeek(out var scope) ? scope : null, extensions, null));
+			context.SequenceFlows.Add(new BpmnSequenceFlow(id, sourceRef, targetRef, false, conditionExpression, context.ScopeIds.TryPeek(out var scope) ? scope : null, extensions, null) { ProcessId = context.CurrentProcessId });
 		}
 	}
 
@@ -221,7 +270,7 @@ public sealed class BpmnStreamingParser(BpmnParserOptions options, ILogger<BpmnS
 
 		if (!string.IsNullOrEmpty(id))
 		{
-			context.Subprocesses.Add(new BpmnSubprocess(id, triggeredByEvent, transaction || reader.LocalName == "transaction", null, context.ScopeIds.TryPeek(out var scope) ? scope : null, null));
+			context.Subprocesses.Add(new BpmnSubprocess(id, triggeredByEvent, transaction || reader.LocalName == "transaction", null, context.ScopeIds.TryPeek(out var scope) ? scope : null, null) { ProcessId = context.CurrentProcessId });
 			if (!reader.IsEmptyElement)
 			{
 				context.ScopeIds.Push(id);
@@ -275,7 +324,7 @@ public sealed class BpmnStreamingParser(BpmnParserOptions options, ILogger<BpmnS
 	{
 		// Build the final BPMN model from streaming context
 		return new BpmnModel(
-			ProcessId: context.ProcessId,
+			ProcessId: context.ProcessId ?? string.Empty,
 			Name: context.Name,
 			Events: context.Events,
 			Gateways: context.Gateways,
@@ -303,7 +352,11 @@ public sealed class BpmnStreamingParser(BpmnParserOptions options, ILogger<BpmnS
 			Groups: [],
 			Activities: context.Tasks.Cast<object>().Concat(context.Subprocesses),
 			RawMetadata: null
-		);
+		)
+		{
+			TargetNamespace = context.TargetNamespace,
+			CallableElements = context.CallableElements
+		};
 	}
 
 	/// <summary>
@@ -311,7 +364,11 @@ public sealed class BpmnStreamingParser(BpmnParserOptions options, ILogger<BpmnS
 	/// </summary>
 	private sealed class StreamingParseContext
 	{
-		public string ProcessId { get; set; } = string.Empty;
+		public string? ModelNamespace { get; set; }
+		public string? TargetNamespace { get; set; }
+		public string? ProcessId { get; set; }
+		public string? CurrentProcessId { get; set; }
+		public List<BpmnCallableElement> CallableElements { get; } = [];
 		public string Name { get; set; } = string.Empty;
 		public List<BpmnEvent> Events { get; } = [];
 		public List<BpmnTask> Tasks { get; } = [];

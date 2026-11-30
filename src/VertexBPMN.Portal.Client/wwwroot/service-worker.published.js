@@ -1,75 +1,58 @@
-// VertexBPMN Fachportal - Service Worker (published build, offline app shell).
-//
-// Scope / security notes:
-//  - ONLY the static app shell (fingerprinted UI assets + navigating to index.html)
-//    is cached. This enables the installable portal to load its shell offline (LC-AC-18).
-//  - Authenticated responses, tokens and sensitive business data are NEVER cached here;
-//    non-shell requests always go to the network. Offline *task* data is the concern of
-//    the explicit per-app offline task feature, not this worker.
-//
-// self.assetsManifest is injected at publish time by the Blazor toolchain from the
-// fingerprinted asset list (see ServiceWorkerAssetsManifest in the .csproj).
+// Published Blazor assets are public. API, authentication and task data stay on the network.
+importScripts('./service-worker-assets.js');
 
-const CACHE_NAME = 'vertexbpmn-shell-' + (self.assetsManifest ? self.assetsManifest.version : 'dev');
+const cachePrefix = 'vertexbpmn-shell-';
+const cacheName = cachePrefix + self.assetsManifest.version;
+const scope = self.registration.scope;
+const indexUrl = new URL('index.html', scope).href;
+const shellAssets = new Set(self.assetsManifest.assets
+    .filter(asset => !asset.url.endsWith('.map'))
+    .map(asset => new URL(asset.url, scope).href));
+// The hosted Blazor loader imports the stable dotnet.js alias served by MapStaticAssets.
+shellAssets.add(new URL('_framework/dotnet.js', scope).href);
 
-// All fingerprinted shell assets (current version) are pre-cached on install.
-self.addEventListener('install', (event) => {
+self.addEventListener('install', event => {
     event.waitUntil((async () => {
-        self.skipWaiting();
-        const assets = (self.assetsManifest && self.assetsManifest.assets) || [];
-        const cache = await caches.open(CACHE_NAME);
-        await Promise.all(assets.map((a) => cache.add(a.url)));
+        const cache = await caches.open(cacheName);
+        await cache.addAll([...shellAssets].map(url => new Request(url, { cache: 'reload' })));
+        await self.skipWaiting();
     })());
 });
 
-// On activation, drop any cache from a previous version so stale assets are never served.
-self.addEventListener('activate', (event) => {
+self.addEventListener('activate', event => {
     event.waitUntil((async () => {
-        const names = await caches.keys();
-        await Promise.all(names.filter((n) => n !== CACHE_NAME).map((n) => caches.delete(n)));
+        const oldShellCaches = (await caches.keys()).filter(name => name.startsWith(cachePrefix) && name !== cacheName);
+        await Promise.all(oldShellCaches.map(name => caches.delete(name)));
         await self.clients.claim();
     })());
 });
 
-self.addEventListener('fetch', (event) => {
-    const { request } = event;
-    const url = new URL(request.url);
-
-    // Only same-origin, GET, app-shell traffic is handled.
-    if (request.method !== 'GET' || url.origin !== self.location.origin) {
+self.addEventListener('fetch', event => {
+    const request = event.request;
+    if (request.method !== 'GET' || !request.url.startsWith(scope)) {
         return;
     }
 
-    // 1) Known fingerprinted shell asset -> cache first, network fallback.
-    if (self.assetsManifest && self.assetsManifest.assets.some((a) => a.url === url.pathname)) {
+    if (shellAssets.has(request.url)) {
         event.respondWith((async () => {
-            const cached = await caches.match(request);
-            if (cached) {
-                return cached;
-            }
-            try {
-                const response = await fetch(request);
-                const cache = await caches.open(CACHE_NAME);
-                cache.put(request, response.clone());
-                return response;
-            } catch {
-                return await caches.match(request);
-            }
+            const cache = await caches.open(cacheName);
+            return (await cache.match(request)) || fetch(request);
         })());
         return;
     }
 
-    // 2) Navigation -> app shell from cache when offline, network first otherwise.
-    if (request.mode === 'navigate') {
+    const path = new URL(request.url).pathname;
+    const basePath = new URL(scope).pathname;
+    if (request.mode === 'navigate' && !path.startsWith(basePath + 'api/') &&
+        !path.startsWith(basePath + 'authentication/') && !path.startsWith(basePath + 'signin-') &&
+        !path.startsWith(basePath + 'signout-')) {
         event.respondWith((async () => {
             try {
                 return await fetch(request);
             } catch {
-                return (await caches.match('/index.html')) || Response.error();
+                const cache = await caches.open(cacheName);
+                return (await cache.match(indexUrl)) || Response.error();
             }
         })());
-        return;
     }
-
-    // 3) Everything else (API, BFF, auth) -> network only.
 });

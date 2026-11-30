@@ -13,11 +13,10 @@ using VertexBPMN.Infrastructure.Persistence;
 namespace VertexBPMN.Tests.Acceptance;
 
 /// <summary>
-/// Phase 5 – Abnahme: Wiederherstellung und Upgrade (Produktionsqualitaetsplan Req 5).
+/// Phase 5 â€“ Abnahme: Wiederherstellung und Upgrade (Produktionsqualitaetsplan Req 5).
 ///
-/// Alle Tests laufen gegen die ECHTE Infrastruktur (PostgreSQL 17 + RabbitMQ 4 auf
-/// 127.0.0.1:55432 / 127.0.0.1:55672). Jeder Test legt isolierte, zufaellig benannte
-/// PostgreSQL-Datenbanken an und raeumt sie in finally wieder ab.
+/// Die Wiederherstellung verwendet den lokal konfigurierten PostgreSQL-Container.
+/// Die Tests erzeugen eigene Datenbanken und entfernen sie nach dem Lauf.
 ///
 /// Nachweis je Kriterium (P5_AC_0X):
 ///   01  Konsistente Backups aller Stores: pg_dump (custom) der Engine-DB, Kopie der
@@ -71,8 +70,10 @@ public sealed class Phase5RecoveryAcceptanceTests(ITestOutputHelper output)
 		catch { /* best effort */ }
 	}
 
-	private const string ContainerName = "vertexbpmn-e2e-pg";
-	private const string DbUser = "vertexbpmn";
+	private static string ContainerName => Environment.GetEnvironmentVariable("VERTEXBPMN_TEST_POSTGRES_CONTAINER") ?? "vertexbpmn-e2e-pg";
+	private static string ContainerRuntime => Environment.GetEnvironmentVariable("VERTEXBPMN_TEST_WSLC") ?? "docker";
+	private static string DbUser => new NpgsqlConnectionStringBuilder(
+		Environment.GetEnvironmentVariable("VERTEXBPMN_TEST_POSTGRES_ADMIN")).Username ?? "vertexbpmn";
 
 	[Fact]
 	[Trait("Category", "Phase5RecoveryAcceptance")]
@@ -104,13 +105,9 @@ public sealed class Phase5RecoveryAcceptanceTests(ITestOutputHelper output)
 
 			// --- 2) Konsistente Backups der drei Store-Typen erstellen ---
 			//   a) Engine-DB als pg_dump (custom-Format, konsistent)
-			var dumpHostPath = Path.Combine(backupDir, "engine.pg");
-			var dumpBytes = await RunDockerCaptureAsync("sh", "-c",
-				$"pg_dump -U {DbUser} -d \"{databaseName}\" --format=custom --no-owner");
-			await File.WriteAllBytesAsync(dumpHostPath, dumpBytes, TestContext.Current.CancellationToken);
-			Assert.True(new FileInfo(dumpHostPath).Length > 0, "Engine-DB-Dump darf nicht leer sein.");
-			// Validierung: Dump in den Container kopieren und mit pg_restore --list pruefen.
-			var list = await RunDockerValidateAsync(dumpHostPath);
+			var dumpHostPath = Path.Combine(backupDir, $"p5backup_{Guid.NewGuid():N}.pg");
+			await WriteSourceDatabaseBackupAsync(databaseName, dumpHostPath);
+			var list = await InspectHostDumpAsync(dumpHostPath);
 			Assert.Contains("; Archive created", list, StringComparison.Ordinal);
 
 			var registryBackupPath = await CreateRegistryBackupAsync(backupDir);
@@ -134,24 +131,69 @@ public sealed class Phase5RecoveryAcceptanceTests(ITestOutputHelper output)
 
 	private static async Task WriteSourceDatabaseBackupAsync(string sourceDb, string dumpPath)
 	{
-		// --- 2) Konsistenter Dump der Quelle ---
-		var dumpBytes = await RunDockerCaptureAsync("sh", "-c",
-			$"pg_dump -U {DbUser} -d \"{sourceDb}\" --format=custom --no-owner");
-		await File.WriteAllBytesAsync(dumpPath, dumpBytes, TestContext.Current.CancellationToken);
-		Assert.True(new FileInfo(dumpPath).Length > 0, "Quell-Dump darf nicht leer sein.");
+		var archive = $"/tmp/p5_{Guid.NewGuid():N}.pg";
+		var ct = TestContext.Current.CancellationToken;
+		var bytes = await WithContainerArchiveAsync(archive, async () =>
+		{
+			await RunContainerAsync(ct, "exec", ContainerName, "pg_dump", "-U", DbUser, "-d", sourceDb,
+				"--format=custom", "--no-owner", "--file", archive);
+			await RunContainerAsync(ct, "cp", $"{ContainerName}:{archive}", dumpPath);
+			return new FileInfo(dumpPath).Length;
+		});
+		Assert.True(bytes > 0, "Quell-Dump darf nicht leer sein.");
+	}
+
+	private static Task<string> InspectHostDumpAsync(string dumpPath)
+	{
+		var archive = $"/tmp/{Path.GetFileName(dumpPath)}";
+		var ct = TestContext.Current.CancellationToken;
+		return WithContainerArchiveAsync(archive, async () =>
+		{
+			await RunContainerAsync(ct, "cp", dumpPath, $"{ContainerName}:/tmp/");
+			return await RunContainerAsync(ct, "exec", ContainerName, "pg_restore", "--list", archive);
+		});
 	}
 
 	private static async Task<double> RestoreFreshDatabaseAsync(NpgsqlConnection admin, string targetDb, string dumpPath, Stopwatch stopwatchRto)
 	{
-		// --- 3) Frische isolierte Ziel-DB + Restore ---
 		await ExecuteAdminCommandAsync(admin, $"CREATE DATABASE \"{targetDb}\"");
-		await RunDockerCopyInAsync(dumpPath, "/tmp/p5_restore_target.pg");
-		stopwatchRto.Start();
-		await RunDockerAsync("sh", "-c",
-			$"pg_restore -U {DbUser} -d \"{targetDb}\" --no-owner /tmp/p5_restore_target.pg");
-		stopwatchRto.Stop();
-		var restoreSeconds = stopwatchRto.Elapsed.TotalSeconds;
-		return restoreSeconds;
+		var archive = $"/tmp/{Path.GetFileName(dumpPath)}";
+		var ct = TestContext.Current.CancellationToken;
+		return await WithContainerArchiveAsync(archive, async () =>
+		{
+			await RunContainerAsync(ct, "cp", dumpPath, $"{ContainerName}:/tmp/");
+			stopwatchRto.Start();
+			await RunContainerAsync(ct, "exec", ContainerName, "pg_restore", "-U", DbUser, "-d", targetDb, "--no-owner", archive);
+			stopwatchRto.Stop();
+			return stopwatchRto.Elapsed.TotalSeconds;
+		});
+	}
+
+	private static async Task<T> WithContainerArchiveAsync<T>(string archive, Func<Task<T>> action)
+	{
+		Exception? actionError = null;
+		try
+		{
+			return await action();
+		}
+		catch (Exception exception)
+		{
+			actionError = exception;
+			throw;
+		}
+		finally
+		{
+			using var cleanup = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+			try
+			{
+				await RunContainerAsync(cleanup.Token, "exec", ContainerName, "rm", "-f", archive);
+			}
+			catch (Exception cleanupError) when (actionError is not null)
+			{
+				// Keep the original backup/restore failure and its stack trace, including cleanup diagnostics.
+				actionError.Data["ContainerArchiveCleanup"] = cleanupError.Message;
+			}
+		}
 	}
 
 	private static async Task<int> AssertRestoredRuntimeStateAsync(HttpClient dstClient, string targetConnectionString, Guid uttInstance, Guid uttTask, int timerJobsBefore)
@@ -448,7 +490,7 @@ public sealed class Phase5RecoveryAcceptanceTests(ITestOutputHelper output)
 	// Helfer (gespiegelt aus Phase4OutageAcceptanceTests, da dort private)
 	// -------------------------------------------------------------------------------------
 
-	private static async Task<(Guid instanceId, Guid taskId)> DeployAndStartUserTaskAsync(
+	internal static async Task<(Guid instanceId, Guid taskId)> DeployAndStartUserTaskAsync(
 		HttpClient client, string key, string taskName)
 	{
 		var bpmn = "<definitions xmlns='http://www.omg.org/spec/BPMN/20100524/MODEL'>" +
@@ -478,7 +520,7 @@ public sealed class Phase5RecoveryAcceptanceTests(ITestOutputHelper output)
 		return (instanceId, taskId);
 	}
 
-	private static async Task DeployAndStartTimerAsync(HttpClient client, string key)
+	internal static async Task DeployAndStartTimerAsync(HttpClient client, string key)
 	{
 		// Timer-Intermediat-Catch (PT10S) -> erzeugt eine durable Job (Type=timer) in der DB.
 		var bpmn = "<definitions xmlns='http://www.omg.org/spec/BPMN/20100524/MODEL'>" +
@@ -519,7 +561,7 @@ public sealed class Phase5RecoveryAcceptanceTests(ITestOutputHelper output)
 			RedirectStandardError = true,
 			UseShellExecute = false
 		};
-		psi.ArgumentList.Add("src/VertexBPMN.Api/bin/Release/net10.0/VertexBPMN.Api.dll");
+		psi.ArgumentList.Add("src/VertexBPMN.Api/bin/Release/net11.0/VertexBPMN.Api.dll");
 		psi.Environment["ASPNETCORE_ENVIRONMENT"] = "Development";
 		psi.Environment["DOTNET_ENVIRONMENT"] = "Development";
 		psi.Environment["OperationalMode"] = "Development";
@@ -622,98 +664,39 @@ public sealed class Phase5RecoveryAcceptanceTests(ITestOutputHelper output)
 		catch { /* best effort cleanup */ }
 	}
 
-	// ---------- Docker/pg_dump-Helfer ----------
-
-	private static async Task<string> RunDockerAsync(params string[] args)
+	private static async Task<string> RunContainerAsync(CancellationToken cancellationToken, params string[] arguments)
 	{
-		var psi = new ProcessStartInfo
+		var start = new ProcessStartInfo(ContainerRuntime)
 		{
-			FileName = "docker",
 			RedirectStandardOutput = true,
 			RedirectStandardError = true,
-			UseShellExecute = false
+			UseShellExecute = false,
+			CreateNoWindow = true
 		};
-		psi.ArgumentList.Add("exec");
-		psi.ArgumentList.Add(ContainerName);
-		foreach (var a in args)
+		foreach (var argument in arguments)
 		{
-			psi.ArgumentList.Add(a);
+			start.ArgumentList.Add(argument);
 		}
 
-		using var p = Process.Start(psi)
-			?? throw new InvalidOperationException("docker exec konnte nicht gestartet werden.");
-		var stdout = await p.StandardOutput.ReadToEndAsync(TestContext.Current.CancellationToken);
-		var stderr = await p.StandardError.ReadToEndAsync(TestContext.Current.CancellationToken);
-		await p.WaitForExitAsync(TestContext.Current.CancellationToken);
-		if (p.ExitCode != 0)
+		using var process = Process.Start(start) ?? throw new InvalidOperationException("Containerlaufzeit konnte nicht gestartet werden.");
+		var stdout = process.StandardOutput.ReadToEndAsync(cancellationToken);
+		var stderr = process.StandardError.ReadToEndAsync(cancellationToken);
+		try
 		{
-			throw new InvalidOperationException($"docker exec fehlgeschlagen ({p.ExitCode}): {stderr}");
+			await process.WaitForExitAsync(cancellationToken);
+			await Task.WhenAll(stdout, stderr);
+		}
+		catch (OperationCanceledException)
+		{
+			VertexBPMN.Tests.Infrastructure.AcceptanceProcess.StopAndDispose(process);
+			throw;
 		}
 
-		return stdout;
-	}
-
-	private static async Task<byte[]> RunDockerCaptureAsync(params string[] args)
-	{
-		var psi = new ProcessStartInfo
+		if (process.ExitCode != 0)
 		{
-			FileName = "docker",
-			RedirectStandardOutput = true,
-			RedirectStandardError = true,
-			UseShellExecute = false
-		};
-		psi.ArgumentList.Add("exec");
-		psi.ArgumentList.Add(ContainerName);
-		foreach (var a in args)
-		{
-			psi.ArgumentList.Add(a);
+			throw new InvalidOperationException($"Containerlaufzeit {arguments[0]} fehlgeschlagen ({process.ExitCode}): {await stderr}");
 		}
-
-		using var p = Process.Start(psi)
-			?? throw new InvalidOperationException("docker exec konnte nicht gestartet werden.");
-		await using var ms = new MemoryStream();
-		await p.StandardOutput.BaseStream.CopyToAsync(ms, TestContext.Current.CancellationToken);
-		var stderr = await p.StandardError.ReadToEndAsync(TestContext.Current.CancellationToken);
-		await p.WaitForExitAsync(TestContext.Current.CancellationToken);
-		if (p.ExitCode != 0)
-		{
-			throw new InvalidOperationException($"docker exec capture fehlgeschlagen ({p.ExitCode}): {stderr}");
-		}
-
-		return ms.ToArray();
-	}
-
-	// Kopiert eine HOST-Datei in den Container und validiert einen pg_dump-Dump via pg_restore --list.
-	private static async Task<string> RunDockerValidateAsync(string hostDumpPath)
-	{
-		await RunDockerCopyInAsync(hostDumpPath, "/tmp/p5_validate.pg");
-		return await RunDockerAsync("sh", "-c", "pg_restore --list /tmp/p5_validate.pg");
-	}
-
-	// Kopiert eine Host-Datei in den Container (docker cp).
-	private static async Task RunDockerCopyInAsync(string hostPath, string containerPath)
-	{
-		var psi = new ProcessStartInfo
-		{
-			FileName = "docker",
-			RedirectStandardOutput = true,
-			RedirectStandardError = true,
-			UseShellExecute = false
-		};
-		psi.ArgumentList.Add("cp");
-		psi.ArgumentList.Add(hostPath);
-		psi.ArgumentList.Add($"{ContainerName}:{containerPath}");
-		using var p = Process.Start(psi)
-			?? throw new InvalidOperationException("docker cp konnte nicht gestartet werden.");
-		var stdout = await p.StandardOutput.ReadToEndAsync(TestContext.Current.CancellationToken);
-		var stderr = await p.StandardError.ReadToEndAsync(TestContext.Current.CancellationToken);
-		await p.WaitForExitAsync(TestContext.Current.CancellationToken);
-		if (p.ExitCode != 0)
-		{
-			throw new InvalidOperationException($"docker cp fehlgeschlagen ({p.ExitCode}): {stderr}");
-		}
-
-		_ = stdout;
+		return await stdout;
 	}
 
 	private static async Task<bool> WaitForExitAsync(Process process, TimeSpan timeout)

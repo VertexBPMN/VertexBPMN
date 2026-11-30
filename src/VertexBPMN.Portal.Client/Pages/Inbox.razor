@@ -1,11 +1,23 @@
 @page "/inbox"
 @namespace VertexBPMN.Portal.Client.Pages
+@implements IAsyncDisposable
+@using Microsoft.JSInterop
 @using Microsoft.AspNetCore.Components
 @using VertexBPMN.Portal.Client.Bff
 
 <PageTitle>Task Inbox</PageTitle>
 
 <h1>Task Inbox</h1>
+
+@if (_conflicts > 0)
+{
+    <p role="alert">@_conflicts offline completion(s) require attention. The task changed or is no longer available.</p>
+    <button @onclick="DiscardConflicts">Dismiss conflicts and reload</button>
+}
+@if (_pending > 0)
+{
+    <p role="status">@_pending completion(s) queued for reconnect.</p>
+}
 
 @if (_loading)
 {
@@ -48,11 +60,20 @@ else if (_result is { IsSuccess: true } ok && ok.Value is { } page)
 else
 {
     <p class="text-danger">Failed to load inbox: @(_result?.ErrorCode)</p>
+    @if (_result?.ErrorCode == "http_401")
+    {
+        <a href="/authentication/login" target="_top">Sign in to your inbox</a>
+    }
 }
 
 @code {
     [Inject] private PortalBffClient Bff { get; set; } = default!;
 
+    [Inject] private IJSRuntime Js { get; set; } = default!;
+    private DotNetObjectReference<Inbox>? _observer;
+    private string? _watchedOwner;
+    private int _pending;
+    private int _conflicts;
     private BffResult<TaskInboxPage>? _result;
     private bool _loading = true;
     private bool _busy;
@@ -62,6 +83,75 @@ else
     {
         _result = await Bff.GetInboxAsync();
         _loading = false;
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        var owner = _result?.Value?.OfflineOwner;
+        if (owner == _watchedOwner) { return; }
+        _watchedOwner = owner;
+        _pending = 0;
+        _conflicts = 0;
+        try
+        {
+            if (owner is null)
+            {
+                await Js.InvokeVoidAsync("VertexBpmnOfflineQueue.unwatch");
+                StateHasChanged();
+            }
+            else
+            {
+                _observer ??= DotNetObjectReference.Create(this);
+                await Js.InvokeVoidAsync("VertexBpmnOfflineQueue.watch", owner, _observer);
+            }
+        }
+        catch (JSException)
+        {
+            _message = "Offline storage is unavailable.";
+            StateHasChanged();
+        }
+    }
+
+    [JSInvokable]
+    public async Task QueueChanged(string owner, int pending, int conflicts, bool replayed)
+    {
+        if (owner != _result?.Value?.OfflineOwner) { return; }
+        _pending = pending;
+        _conflicts = conflicts;
+        if (replayed) { _result = await Bff.GetInboxAsync(); }
+        StateHasChanged();
+    }
+
+    private async Task DiscardConflicts()
+    {
+        try
+        {
+            await Js.InvokeVoidAsync("VertexBpmnOfflineQueue.dismiss", _result?.Value?.OfflineOwner);
+            _result = await Bff.GetInboxAsync();
+        }
+        catch (JSException)
+        {
+            _message = "Offline conflicts could not be dismissed.";
+        }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        if (_observer is not null)
+        {
+            try
+            {
+                await Js.InvokeVoidAsync("VertexBpmnOfflineQueue.unwatch");
+            }
+            catch (JSDisconnectedException)
+            {
+                // The browser has already discarded its queue observer.
+            }
+            finally
+            {
+                _observer.Dispose();
+            }
+        }
     }
 
     private async Task Claim(TaskInboxItem task)
@@ -86,9 +176,20 @@ else
         _message = null;
         try
         {
+            var queued = await Js.InvokeAsync<string>("VertexBpmnOfflineQueue.queueIfOffline", _result?.Value?.OfflineOwner,
+                task.Id, task.OfflineGuard?.Revision, task.OfflineGuard?.FormSchemaHash);
+            if (queued != "online")
+            {
+                _message = queued == "queued" ? $"Queued '{task.Name}'." : "This completion could not be saved offline.";
+                return;
+            }
             var result = await Bff.CompleteTaskAsync(task.Id);
             _message = result.IsSuccess ? $"Completed '{task.Name}'." : $"Complete failed: {result.ErrorCode}";
             _result = await Bff.GetInboxAsync();
+        }
+        catch (JSException)
+        {
+            _message = "This completion could not be saved offline.";
         }
         finally
         {

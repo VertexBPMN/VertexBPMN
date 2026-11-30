@@ -1,7 +1,6 @@
 @inject MudBlazor.ISnackbar Snackbar
 @inject IJSRuntime JSRuntime
 @inject ITaskService TaskService
-@inject AuthenticationStateProvider AuthenticationStateProvider
 @inject ILogger<TaskDetailsDialog> Logger
 @inject IExecutionDetailsService ExecutionDetailsService
 @inject IWebHostEnvironment HostEnvironment
@@ -44,17 +43,23 @@
     private IDictionary<string, object?> _prefill = new Dictionary<string, object?>();
     private string? _completionJson;
     private string? _idempotencyKey;
-    private bool _schemaLoaded;
+    private bool _formReadyToInitialize;
 
-    protected override async Task OnInitializedAsync()
+    [CascadingParameter] public Task<AuthenticationState> UserAuthentication { get; set; } = default!;
+
+    protected override async Task OnParametersSetAsync()
     {
-        var state = await AuthenticationStateProvider.GetAuthenticationStateAsync();
+        var state = await UserAuthentication;
         _currentUserName = state.User.FindFirstValue("sub")
             ?? state.User.FindFirstValue(ClaimTypes.NameIdentifier)
             ?? (state.User.Identity?.IsAuthenticated == true
                 && state.User.Identity?.AuthenticationType == UiTestAuthenticationHandler.Scheme
                     ? state.User.Identity?.Name
                     : null);
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
         if (!TaskFormState.IsBound(Task)) return;
         try
         {
@@ -75,14 +80,15 @@
             var authorizedData = await ExecutionDetailsService.GetVariablesAsync(Task.ProcessInstanceId);
             _prefill = authorizedData.EnumerateObject().ToDictionary(property => property.Name,
                 property => (object?)(property.Value.TryGetProperty("value", out var value) ? value.Clone() : property.Value.Clone()), StringComparer.Ordinal);
-            _schemaLoaded = true;
+            _formReadyToInitialize = true;
         }
         catch (Exception ex) { Snackbar.Add($"Task form unavailable: {ex.Message}", Severity.Error); }
     }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        if (!firstRender || !_schemaLoaded) return;
+        if (!_formReadyToInitialize) return;
+        _formReadyToInitialize = false;
         try
         {
             _module = await JSRuntime.InvokeAsync<IJSObjectReference>("import", "./js/form-viewer.js");

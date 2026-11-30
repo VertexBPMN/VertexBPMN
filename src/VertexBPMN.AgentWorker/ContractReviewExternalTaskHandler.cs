@@ -160,14 +160,18 @@ internal sealed class ContractReviewExternalTaskHandler(IAgentRuntime runtime, I
 		private long _usedTokens;
 		public int Calls { get; private set; }
 
-		public async ValueTask<AgentRuntimeResponse> CallAsync(IReadOnlyList<AgentChatMessage> history, IReadOnlyList<AgentToolDefinition> tools, JsonElement? schema, CancellationToken cancellationToken)
+		public async ValueTask<AgentRuntimeResponse> CallAsync(IReadOnlyList<AgentChatMessage> history, AgentToolDefinition[] tools, JsonElement? schema, CancellationToken cancellationToken)
 		{
 			if (++Calls > settings.MaximumRuntimeCalls)
 			{
 				throw new ContractReviewException("budget_exhausted");
 			}
 
-			var response = await runtime.CompleteAsync(new AgentRuntimeRequest(history, tools, schema, settings.MaximumOutputTokensPerCall), cancellationToken);
+			var request = new AgentRuntimeRequest(history, tools, schema, settings.MaximumOutputTokensPerCall)
+			{
+				HasFollowingRound = tools.Length > 0
+			};
+			var response = await runtime.CompleteAsync(request, cancellationToken);
 			_usedTokens += response.PromptTokens + response.OutputTokens;
 			if (_usedTokens > settings.TotalTokenBudget || response.OutputTokens > settings.MaximumOutputTokensPerCall)
 			{
@@ -436,7 +440,7 @@ internal sealed class ContractReviewExternalTaskHandler(IAgentRuntime runtime, I
 			for (var index = 0; index < lines.Length; index++)
 			{
 				var heading = lines[index].TrimStart();
-				var startsHeading = heading.StartsWith('#') && heading.SkipWhile(character => character == '#').FirstOrDefault() == ' ';
+				var startsHeading = heading.StartsWith('#', StringComparison.Ordinal) && heading.SkipWhile(character => character == '#').FirstOrDefault() == ' ';
 				if ((startsHeading && index > start) || (characters > 0 && characters + lines[index].Length + 1 > settings.MaximumSectionCharacters))
 				{
 					ranges.Add((start, index - 1, title));

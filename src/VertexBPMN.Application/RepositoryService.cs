@@ -118,7 +118,7 @@ public class RepositoryService : IRepositoryService
 					throw new InvalidOperationException("external_task_tenant_required");
 				}
 
-				var inputs = (task.Attributes ?? []).Where(item => item.Key.StartsWith("vertex:ioMapping.input.", StringComparison.Ordinal)).ToArray();
+				var inputs = task.Attributes?.Where(item => item.Key.StartsWith("vertex:ioMapping.input.", StringComparison.Ordinal)).ToArray() ?? [];
 				if (inputs.Any(item => string.IsNullOrWhiteSpace(item.Value)
 					|| item.Value.Any(character => !(char.IsLetterOrDigit(character) || character == '_'))))
 				{

@@ -20,7 +20,7 @@ public sealed class StudioUiContractTests(StudioUiTestHost host) : IClassFixture
 
 	private static readonly string[] ExpectedNavigationRoutes =
 	[
-		"/", "/bpmn-modeler", "/dmn-modeler", "/cmmn-modeler", "/form-builder",
+		"/", "/bpmn-modeler", "/dmn-modeler", "/cmmn-modeler", "/form-builder", "/applications",
 		"/process-definitions", "/tasks", "/process-instances", "/deployments", "/triggers",
 		"/messages-signals", "/history", "/execution-details", "/event-log", "/analytics",
 		"/performance", "/health", "/simulation", "/debugging", "/compliance",
@@ -65,6 +65,7 @@ public sealed class StudioUiContractTests(StudioUiTestHost host) : IClassFixture
 	{
 		var page = await host.Browser.NewPageAsync();
 		await page.GotoAsync($"{host.BaseAddress}process-definitions");
+		await page.Locator(".studio-layout[data-interactive-ready='true']").WaitForAsync();
 
 		await page.GetByRole(AriaRole.Heading, new() { Name = "Process Definitions", Exact = true }).First.WaitForAsync();
 		await page.GetByText("InvoiceProcess", new() { Exact = true }).WaitForAsync();
@@ -72,6 +73,27 @@ public sealed class StudioUiContractTests(StudioUiTestHost host) : IClassFixture
 		await page.GetByText("1-1 of 1", new() { Exact = true }).WaitForAsync();
 		Assert.True(await page.GetByText("InvoiceProcess", new() { Exact = true }).IsVisibleAsync());
 		Assert.True(await page.GetByText("1-1 of 1", new() { Exact = true }).IsVisibleAsync());
+	}
+
+	[Fact]
+	public async Task ProcessDefinitions_UpdatesVisibleRows_WhenAdminChangesTenant()
+	{
+		await using var context = await host.Browser.NewContextAsync();
+		var page = await context.NewPageAsync();
+		await page.GotoAsync($"{host.BaseAddress}process-definitions");
+		await page.Locator(".studio-layout[data-interactive-ready='true']").WaitForAsync();
+		var invoice = page.GetByText("InvoiceProcess", new() { Exact = true });
+		var tenant = page.GetByRole(AriaRole.Combobox, new() { Name = "Tenant", Exact = true });
+		await invoice.WaitForAsync();
+
+		await tenant.ClickAsync();
+		await page.GetByRole(AriaRole.Option, new() { Name = "Tenant B", Exact = true }).ClickAsync();
+		await page.GetByText("No process definitions found", new() { Exact = true }).WaitForAsync();
+		Assert.Equal(0, await invoice.CountAsync());
+
+		await tenant.ClickAsync();
+		await page.GetByRole(AriaRole.Option, new() { Name = "Tenant A", Exact = true }).ClickAsync();
+		await invoice.WaitForAsync();
 	}
 
 	[Fact]

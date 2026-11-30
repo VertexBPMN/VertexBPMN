@@ -63,15 +63,16 @@ public static class ApplicationModule
 		services.AddScoped<IRepositoryService, RepositoryService>();
 		services.AddScoped<IWorkflowTriggerService, WorkflowTriggerService>();
 		services.AddScoped<IRuntimeService, RuntimeService>();
-		services.AddScoped<ITaskService, TaskService>();
+		services.AddScoped<TaskService>();
+		services.AddScoped<ITaskService>(sp => sp.GetRequiredService<TaskService>());
 		services.AddScoped<ITaskCompletionService>(sp => sp.GetRequiredService<TaskService>());
 		services.AddScoped<IOfflineCompletionReplayService, OfflineCompletionReplayService>();
 		services.AddScoped<IPersonalTaskService, PersonalTaskService>();
 		services.AddScoped<IHistoryService, HistoryService>();
 		services.AddScoped<IManagementService, ManagementService>();
+		services.AddSingleton<DmnDecisionGraphCache>();
 		services.AddScoped<IDecisionService, DecisionService>();
 		services.AddScoped<IIncidentService, IncidentService>();
-		services.AddScoped<ITaskService, TaskService>();
 		services.AddScoped<IProcessMigrationService, ProcessMigrationService>();
 		services.AddSingleton<IN8nWorkflowImporter, N8nWorkflowImporter>();
 		services.AddSingleton<IOpenApiConnectorTemplateImporter, OpenApiConnectorTemplateImporter>();
@@ -86,7 +87,7 @@ public static class ApplicationModule
 	{
 		if (dependencies.Mcp.Enabled && dependencies.Interfaces.McpAgentService)
 		{
-			services.AddHttpClient<IMcpAgentService, McpAgentService>();
+			services.AddSingleton<IMcpAgentService>(provider => new McpAgentService(provider.GetRequiredService<IConfiguration>()));
 		}
 
 		if (dependencies.Interfaces.LoadBalancing)

@@ -7,7 +7,7 @@ using Microsoft.EntityFrameworkCore.Migrations;
 namespace VertexBPMN.Infrastructure.Persistence.Migrations.Bpmn;
 
     /// <inheritdoc />
-    public partial class AddOAuth2FlowStates : Migration
+    public partial class AddOAuth2FlowStates : SharedBpmnMigration
     {
         /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)

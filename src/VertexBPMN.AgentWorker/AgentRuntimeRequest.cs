@@ -6,4 +6,7 @@ internal sealed record AgentRuntimeRequest(
     IReadOnlyList<AgentChatMessage> Messages,
     IReadOnlyList<AgentToolDefinition> Tools,
     JsonElement? OutputSchema,
-    int MaximumOutputTokens);
+    int MaximumOutputTokens)
+{
+    internal bool HasFollowingRound { get; init; }
+}

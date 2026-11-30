@@ -107,7 +107,15 @@ public sealed class VertexBffRuntimeGateway : IBffRuntimeGateway
 
     public async Task<string> GetInboxAsync(string tenantId, int page, int pageSize, CancellationToken ct = default)
     {
-        using var request = CreateRequest(HttpMethod.Get, $"/api/task/inbox?page={page}&pageSize={pageSize}", null);
+        using var request = CreateRequest(HttpMethod.Get, $"/api/task/inbox?page={page}&pageSize={pageSize}&offlineGuards=true", null);
+        using var response = await SendAsync(request, ct);
+        response.EnsureSuccessStatusCode();
+        return await response.Content.ReadAsStringAsync(ct);
+    }
+
+    public async Task<string> ReplayOfflineAsync(string tenantId, IReadOnlyList<VertexBPMN.Domain.Entities.OfflineCompletionCommand> items, CancellationToken ct = default)
+    {
+        using var request = CreateRequest(HttpMethod.Post, "/api/offline/completions/replay", JsonSerializer.Serialize(new { items, tenantId }));
         using var response = await SendAsync(request, ct);
         response.EnsureSuccessStatusCode();
         return await response.Content.ReadAsStringAsync(ct);

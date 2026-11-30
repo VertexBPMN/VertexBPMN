@@ -15,9 +15,8 @@ public class LoadBalancerController : ControllerBase
 {
 	private readonly ILoadBalancingService _loadBalancer;
 	private readonly ILogger<LoadBalancerController> _logger;
-	public LoadBalancerController(IDistributedProcessEngine distributedEngine, ILoadBalancingService loadBalancer, ILogger<LoadBalancerController> logger)
+	public LoadBalancerController(ILoadBalancingService loadBalancer, ILogger<LoadBalancerController> logger)
 	{
-		ArgumentNullException.ThrowIfNull(distributedEngine);
 		_loadBalancer = loadBalancer;
 		_logger = logger;
 	}
@@ -26,9 +25,9 @@ public class LoadBalancerController : ControllerBase
 	/// Get current load balancing status
 	/// </summary>
 	[HttpGet("status")]
-	public async Task<IActionResult> GetStatus()
+	public async Task<IActionResult> GetStatus(CancellationToken cancellationToken)
 	{
-		var status = await _loadBalancer.GetStatusAsync();
+		var status = await _loadBalancer.GetStatusAsync(cancellationToken);
 		return Ok(status);
 	}
 
@@ -38,15 +37,18 @@ public class LoadBalancerController : ControllerBase
 	[HttpPost("workers")]
 	[Authorize(Policy = "AdminOnly")]
 	[ProducesResponseType(typeof(object), StatusCodes.Status200OK)]
-	public IActionResult RegisterWorker([FromBody] WorkerRegistrationRequest request)
+	public async Task<IActionResult> RegisterWorker([FromBody] WorkerRegistrationRequest request)
 	{
-		var worker = new WorkerNode(request.WorkerId, request.HostName, request.Port, DateTime.UtcNow, request.SupportedNodeTypes, 0, request.MaxCapacity);
-		_loadBalancer.RegisterWorker(worker);
+		if (string.IsNullOrWhiteSpace(request.WorkerId) || string.IsNullOrWhiteSpace(request.HostName) || request.MaxCapacity <= 0)
+		{
+			return BadRequest(new { Message = "Worker ID, host and positive capacity are required" });
+		}
+		await _loadBalancer.RegisterWorkerAsync(request);
 		if (_logger.IsEnabled(Microsoft.Extensions.Logging.LogLevel.Information))
 		{
-			_logger.LogInformation("Registered worker {WorkerId} at {HostName}:{Port}", worker.Id, worker.HostName, worker.Port);
+			_logger.LogInformation("Registered worker {WorkerId} at {HostName}:{Port}", request.WorkerId, request.HostName, request.Port);
 		}
-		return Ok(new { Message = "Worker registered successfully", WorkerId = worker.Id });
+		return Ok(new { Message = "Worker registered successfully", request.WorkerId });
 	}
 
 	/// <summary>
@@ -55,9 +57,9 @@ public class LoadBalancerController : ControllerBase
 	[HttpDelete("workers/{workerId}")]
 	[Authorize(Policy = "AdminOnly")]
 	[ProducesResponseType(typeof(object), StatusCodes.Status200OK)]
-	public IActionResult UnregisterWorker(string workerId)
+	public async Task<IActionResult> UnregisterWorker(string workerId)
 	{
-		_loadBalancer.UnregisterWorker(workerId);
+		await _loadBalancer.UnregisterWorkerAsync(workerId);
 		if (_logger.IsEnabled(Microsoft.Extensions.Logging.LogLevel.Information))
 		{
 			_logger.LogInformation("Unregistered worker {WorkerId}", workerId);
@@ -71,9 +73,16 @@ public class LoadBalancerController : ControllerBase
 	[HttpPost("workers/{workerId}/heartbeat")]
 	[Authorize(Policy = "AdminOnly")]
 	[ProducesResponseType(typeof(object), StatusCodes.Status200OK)]
-	public IActionResult UpdateHeartbeat(string workerId, [FromBody] WorkerHeartbeatRequest request)
+	public async Task<IActionResult> UpdateHeartbeat(string workerId, [FromBody] WorkerHeartbeatRequest request, CancellationToken cancellationToken)
 	{
-		_loadBalancer.UpdateWorkerHeartbeat(workerId, request.CurrentLoad);
+		if (request.CurrentLoad < 0)
+		{
+			return BadRequest(new { Message = "Current load must be nonnegative" });
+		}
+		if (!await _loadBalancer.UpdateWorkerHeartbeatAsync(workerId, request.CurrentLoad, cancellationToken))
+		{
+			return NotFound(new { Message = "Worker not found" });
+		}
 		return Ok(new { Message = "Heartbeat updated", Timestamp = DateTime.UtcNow });
 	}
 
@@ -81,9 +90,9 @@ public class LoadBalancerController : ControllerBase
 	/// Get list of all workers
 	/// </summary>
 	[HttpGet("workers")]
-	public async Task<IActionResult> GetWorkers()
+	public async Task<IActionResult> GetWorkers(CancellationToken cancellationToken)
 	{
-		var workers = await _loadBalancer.GetWorkersAsync();
+		var workers = await _loadBalancer.GetWorkersAsync(cancellationToken);
 		return Ok(workers);
 	}
 
@@ -91,9 +100,9 @@ public class LoadBalancerController : ControllerBase
 	/// Get worker health status
 	/// </summary>
 	[HttpGet("workers/{workerId}/health")]
-	public async Task<IActionResult> GetWorkerHealth(string workerId)
+	public async Task<IActionResult> GetWorkerHealth(string workerId, CancellationToken cancellationToken)
 	{
-		var health = await _loadBalancer.GetWorkerHealthAsync(workerId);
+		var health = await _loadBalancer.GetWorkerHealthAsync(workerId, cancellationToken);
 		if (health == null)
 		{
 			return NotFound(new { Message = "Worker not found" });
@@ -108,9 +117,9 @@ public class LoadBalancerController : ControllerBase
 	[HttpPost("rebalance")]
 	[Authorize(Policy = "AdminOnly")]
 	[ProducesResponseType(typeof(object), StatusCodes.Status200OK)]
-	public async Task<IActionResult> Rebalance()
+	public async Task<IActionResult> Rebalance(CancellationToken cancellationToken)
 	{
-		var result = await _loadBalancer.RebalanceAsync();
+		var result = await _loadBalancer.RebalanceAsync(cancellationToken);
 		return Ok(result);
 	}
 
@@ -119,9 +128,9 @@ public class LoadBalancerController : ControllerBase
 	/// </summary>
 	[HttpGet("config")]
 	[ProducesResponseType(typeof(LoadBalancingConfig), StatusCodes.Status200OK)]
-	public IActionResult GetConfig()
+	public async Task<IActionResult> GetConfig(CancellationToken cancellationToken)
 	{
-		var config = _loadBalancer.GetConfiguration();
+		var config = await _loadBalancer.GetConfigurationAsync(cancellationToken);
 		return Ok(config);
 	}
 
@@ -131,9 +140,13 @@ public class LoadBalancerController : ControllerBase
 	[HttpPut("config")]
 	[Authorize(Policy = "AdminOnly")]
 	[ProducesResponseType(typeof(object), StatusCodes.Status200OK)]
-	public IActionResult UpdateConfig([FromBody] LoadBalancingConfig config)
+	public async Task<IActionResult> UpdateConfig([FromBody] LoadBalancingConfig config, CancellationToken cancellationToken)
 	{
-		_loadBalancer.UpdateConfiguration(config);
+		if (!Enum.IsDefined(config.Strategy) || config.WorkerTimeout <= TimeSpan.Zero || config.WorkerTimeout > DateTime.UtcNow - DateTime.MinValue)
+		{
+			return BadRequest(new { Message = "Unknown strategy or invalid worker timeout" });
+		}
+		await _loadBalancer.UpdateConfigurationAsync(config, cancellationToken);
 		return Ok(new { Message = "Configuration updated successfully" });
 	}
 }

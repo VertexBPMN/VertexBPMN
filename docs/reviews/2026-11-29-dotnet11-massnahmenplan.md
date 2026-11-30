@@ -16,7 +16,7 @@
 | 3 | A8 · DMN-Auswertung · Application | Der Benchmark entscheidet, ob eine Cache-Änderung sinnvoll ist. |
 | Separat | Q1–Q5 · Betriebsabnahmen und T1 · Turso | Jeweils abhängig vom gewählten Profil, Zugang oder Provider. |
 
-Alle A- und Q-Pakete sind für den hier beschriebenen Umfang **offen**. T1 ist eine **Providerentscheidung**. Die folgenden Abnahmekriterien sind geplante Prüfungen. Die beim Review bereits erzielten Ergebnisse stehen am Ende.
+Bei Planerstellung waren alle A- und Q-Pakete offen. Der Umsetzungsstand steht im Laufprotokoll. T1 ist eine **Providerentscheidung**. Die folgenden Abnahmekriterien sind geplante Prüfungen. Die beim Review bereits erzielten Ergebnisse stehen am Ende.
 
 ## Arbeitspakete
 
@@ -109,3 +109,88 @@ Danach einen begrenzten Pilotversuch mit Simulationsszenarien durchführen. Anle
 ### Abschluss je Paket
 
 Den Status mit Commit, betroffenem Profil, Versionsständen, Testfällen, Ergebnissen einschließlich Skips und verlinktem Lauf oder Messprotokoll fortschreiben. Bei Codeänderungen zuerst die Regression, dann Release-Build und den vorgesehenen CI-Umfang prüfen. Externe Abnahmen laufen separat gegen isolierte Systeme. Ein fehlender Zugang bleibt als offene Abnahme eingetragen. Vor Veröffentlichung des jeweiligen Slices das unabhängige Review durch GPT-6 Astra mit Denkaufwand Mittel abschließen. [CI-Auswahl](../../.github/workflows/ci.yml) · [Release-Gates](../runbooks/security-and-release-gates.md)
+
+
+## Lokale Umsetzung ab 29. November 2026
+
+Für diesen Durchlauf beauftragte der Auftraggeber die lokale Umsetzung und Prüfung ohne Code-Review. Anbieter-Testkonten, physische Passkeys, Azure-Staging und die förmliche Dauerlast bleiben eigene Freigaben.
+
+### A1 · Eigenständiger MCP-Host
+
+Zwei lokal gestartete Kestrel-Hosts und eine SQLite-Runtime prüfen alle fünf Methoden über HTTP und WebSocket. Sechs Transportfälle bestanden einschließlich paralleler Mandanten und drei wiederholter Trennungen bei einer noch laufenden Historienabfrage. Der Client liest fragmentierte UTF-8-Nachrichten, die History-API liefert höchstens 64 Ereignisse je Seite. Der exportierte OpenAPI-Vertrag stimmte mit dem laufenden Host überein. [Transportabnahme](../../tests/VertexBPMN.Tests/Integration/Mcp/McpHostAcceptanceTests.cs) · [Protokoll und Ereigniszustellung](../runbooks/mcp-adapter.md)
+
+### A2 · Konkurrierende Starts auf SQL Server
+
+Auf SQL Server 2025 LocalDB (17.0.4025.3) ließ sich die doppelte Einfügung der Inbox reproduzieren. Die Runtime erkennt 2601 und 2627 für den eindeutigen Inbox-Schlüssel, verwirft die fehlgeschlagene Transaktion und liest das gespeicherte Ergebnis. Zwei getrennte API-Hosts bestätigten dieselbe Instanz, eine zweite Instanz für einen anderen Mandanten und jeweils genau einen fachlichen Effekt. Auch die Wiederholung nach Neustart und eine unabhängige Constraint-Verletzung wurden geprüft. Beide SQL-Server-Abnahmetests bestanden. Die kombinierte Auswahl aus MCP, Mandantentrennung und SQLite-Replikaverträgen bestand mit 16 Fällen. [SQL-Server-Abnahme](../../tests/VertexBPMN.Tests/Acceptance/SqlServerInboxClaimAcceptanceTests.cs)
+
+### A3 · Dauerhafte Worker-Zuweisung
+
+Zwei Kestrel-Hosts mit gemeinsamer SQLite-Datenbank registrierten Worker und konkurrierten um dieselben Tokens. Nach einem Neustart waren bestätigte Zuweisungen und der einmalige fachliche Outbox-Effekt erhalten. Der Test prüft auch aktive Leases, Kapazität und einen weiteren Aufruf bei ausgeglichenem Bestand. [Rebalancing-Abnahme](../../tests/VertexBPMN.Tests/Acceptance/WorkerRebalanceAcceptanceTests.cs) · [Betrieb und Grenzen](../runbooks/worker-rebalancing.md)
+
+### A4 · Zugelassene Plug-ins
+
+Der veröffentlichte API-Host und die Vertragsassembly in Version 2.0.0.0 luden das signierte Referenz-Plug-in 1.0.0.0. Initialisierung und Aufruf hatten beobachtbare Ergebnisse, anschließend wurde das Plug-in entladen. Acht Negativfälle lieferten eine Ablehnung vor dem ersten Aufruf. Der Betreiber legt zugelassene Signaturzertifikate und Dateihashes fest. [Vertrauensregel und Reproduktion](../runbooks/trusted-plugins.md) · [Prüfung des veröffentlichten Hosts](../../scripts/verify-published-plugin.ps1)
+
+### A5 · Betriebsmetriken
+
+Drei lokale API-Abnahmetests belegten Prozessabschlüsse, auslaufende Worker-Heartbeats, Start und Stopp der HTTP-Messung sowie HTTP 503 beim Ausfall der Runtime-Datenquelle. Die administrativen Dashboard-Endpunkte lesen aggregierte Betriebsdaten. Eine API-Replik hält höchstens 1.440 Minutenwerte. Das Dashboard begrenzt Worker-Details auf 250 Zeilen und seine Dauerstichprobe auf 1.000 Abschlüsse. [API-Abnahme](../../tests/VertexBPMN.Tests/Acceptance/PerformanceDashboardAcceptanceTests.cs)
+
+### A6 · Anbieter, Kontext und Agenten
+
+Ein registrierter generischer Handler erhielt im persistenten BPMN-Prozess die Antwort eines lokalen HTTP-Anbieters. Der Prozess endete mit dem vom Testserver frisch erzeugten Wert. Der Test erreichte den vom Betreiber konfigurierten Endpunkt über die produktive DI-Registrierung. Neun Kontextverträge prüften unter anderem Mandantentrennung, aktualisierte Daten, Merge, FEEL und das Größenlimit. Der veröffentlichte API-Host erhielt über das signierte Agenten-Plug-in zwei verzögerte HTTP-202-Antworten in umgekehrter Reihenfolge und ordnete beide korrekt zu. Zwölf gezielte Plug-in-, Agenten- und HTTP-Ressourcentests bestanden. [Kontextquellen](../guide/context-enrichment.md) · [Agentenprotokoll](../../src/VertexBPMN.Integration/McpAgentPlugin/README.md)
+
+### A7 · Speicher unter drei parallelen Studio-Sitzungen
+
+Drei Benutzer meldeten sich in Chromium an, wechselten sechsmal den Editor und führten drei persistente Debug-Schritte aus. Bei 45 Prozessstarts lagen p95 bei 37,807 ms und p99 bei 74,169 ms. Nach 195 Sekunden Abkühlung waren die drei Circuits und der Outbox-Rückstand vollständig abgebaut. Gegenüber der warmen Ausgangsmessung blieb der private Speicher um 27,48 MiB bei der API und 51,82 MiB beim Studio erhöht. Beide Prozesse hielten das Budget des Kurztests ein. Der Freigabenachweis für 50–500 Benutzer und 24–72 Stunden bleibt offen. [Messwerte und Rohdaten](2026-11-30-studio-kapazitaet.md) · [Wiederholung](../runbooks/studio-capacity.md)
+
+### A8 · DMN-Messung
+
+56 getrennte Release-Prozesse lieferten Kalt-, Wiederholungs- und Verdrängungsmessungen. Bei wiederholter Auswertung der kleinen Tabelle sanken die Allokationen von 559.441 auf 305.297 Byte je Auswertung und der Median von 41,42 auf 27,64 ms. Beim Graphen mit 24 Vorausentscheidungen sanken die Allokationen um 7,5 %, seine p95- und p99-Latenzen stiegen. Der Cache begrenzt Einträge und XML-Größe. Vier Regressionstests decken Inhaltswechsel, Mandanten, Verdrängung, Parserfehler und parallele Nutzung ab. [Messprofil und Auswertung](2026-11-29-dotnet11-dmn-messung.md) · [Rohdaten aller Prozesse](2026-11-29-dotnet11-dmn-messwerte.jsonl)
+
+### Q1 · SQL Server
+
+Die lokal nachgestellte Bestandsmigration deckte einen für Indizes ungeeigneten SQL-Server-Spaltentyp und providerspezifische Abweichungen in historischen Migrationen auf. Nach der Korrektur liefen die fünf SQL-Server-Fachkontexte einschließlich wiederholtem Migrationsstart sowie eine separate SQLite-Dependency-Registry. Die Formular-Hash-Tests umfassen Unicode-Bestandsdaten. Das lokale Backup umfasste 10.314.240 Byte. Beim echten Restore betrug die obere RPO-Grenze 18,254 Sekunden, die Wiederanlaufzeit 14,072 Sekunden. Elf lokale Migrations-, Replikations- und Wiederherstellungsfälle bestanden im gezielten Lauf. Der abschließende Restore mit einem über Schrägstriche angegebenen Windows-Pfad bestätigte erneut dieselbe Sicherungsgröße, eine RPO-Obergrenze von 14,810 Sekunden und 7,496 Sekunden bis zum fachlichen Aufgabenabschluss. Die Werte gelten für den lokalen Testbestand. [Migration](../../tests/VertexBPMN.Tests/Acceptance/SqlServerMigrationAcceptanceTests.cs) · [Wiederherstellung](../../tests/VertexBPMN.Tests/Acceptance/SqlServerRecoveryAcceptanceTests.cs)
+
+### Q1 und Q2 · PostgreSQL, RabbitMQ und Kafka
+
+Sieben lokale Live-Migrationsfälle bestanden. Auf SQL Server und PostgreSQL blieben der Snapshot und die Fähigkeit zum Rollback erhalten, danach ließ sich die Instanz fortsetzen. Auf dem isolierten PostgreSQL/RabbitMQ-Profil bestanden vier Brokerverträge. Ein eigener Kafka-Consumer las beide Zustellungen aus dem Broker und bestätigte dieselbe stabile Nachrichten-ID. Der PostgreSQL-Restore dauerte bis zur Betriebsbereitschaft 4,4 Sekunden. Die offene Aufgabe, der Timer und die laufende Instanz blieben erhalten. Der Wiederanlauftest E11 bestand in 111,027 Sekunden mit lokalem Keycloak und qwen3:8b. Er beendete Worker und API während eines laufenden Lease, startete PostgreSQL aus seinem persistenten Volume neu und wies nach der erneuten Übernahme genau einen fachlichen Effekt nach. Die Abnahmen für Azure Service Bus, Managed Identity, Blob/Key Vault, Staging-Rollout und Rollback bleiben offen. [Provider, Testzahlen und Wiederherstellung](2026-11-30-lokale-datenbank-und-brokerabnahme.md)
+
+### Q3 · Connectoren und Fremdsysteme
+
+Ein statischer HTTP-Request aus n8n und eine importierte OpenAPI-Operation führten je einen persistenten BPMN-Prozess über einen lokalen HTTP-Endpunkt aus. Der SMTP-Vertrag prüfte die Übertragung an einen lokalen Mailserver. Nach einer Credential-Rotation öffnete eine zweite Dienstinstanz dieselbe SQLite-Datei mit dem vorhandenen Keyring. Sie las den neuen Wert für den Eigentümer und verweigerte ihn einem fremden Mandanten. n8n-Knoten mit dynamischer URL, Credentials oder zusätzlichen unübersetzten Optionen benötigen eine fachliche Prüfung vor der Aktivierung. Weitere 35 lokale Fälle bestanden ohne Skips. Sechs prüften die Prognoselogik und 29 die KI-Adapter einschließlich acht Protokollvarianten, Fehlerstatus, Timeout und Abbruch. Für die aus Trainingsdaten berechnete Prognose fehlt die Bewertung gegen einen zeitlich getrennten Fachkorpus und eine vorab festgelegte Fehlerschwelle. Externe Anbieterabnahmen mit OpenAI, Anthropic, Gemini und TypeSafe sowie das gehostete Git-Testrepository bleiben offen. [HTTP-Import](../../tests/VertexBPMN.Tests/Acceptance/ImportedConnectorBindingExecutionTests.cs) · [SMTP](../../tests/VertexBPMN.Tests/Unit/Application/EmailConnectorTransportTests.cs)
+
+Die fachliche Ollama-Abnahme mit `qwen3:8b` und Ollama 0.40.19 bestand in 96,679 Sekunden auf acht CPU-Kernen mit 8 GiB Speicherlimit. Das Modell identifizierte im versionierten Referenzvertrag die erwartete Haftungsklausel mit Textbeleg. Auf vier CPU-Kernen überschritt derselbe Vertrag das Budget von 180 Sekunden. Zwischen Werkzeugaufrufen hält der Worker die Modellgewichte kurz vor und gibt sie mit der letzten Antwort frei. Das gemessene Maximum lag bei 5,73 GiB ohne OOM. Nach Abschluss meldete Ollama null geladene Modelle. [Modellprofil und Wiederanlauf](2026-11-30-lokale-datenbank-und-brokerabnahme.md)
+
+Der vollständige lokale SourceControl-Lauf bestand mit 209/209 Fällen in 8 min 36 s ohne Skips. Er verwendete Git 2.56.1.windows.1, einen isolierten PostgreSQL-17.11-Container mit echtem Neustart und ein NTFS-Temp-Verzeichnis. Die Git-HTTP-/SSH-Fälle liefen gegen lokale Endpunkte. Der gesonderte Keycloak-Git-Vertrag steht unter Q4. [SourceControl-Tests](../../tests/VertexBPMN.SourceControl.Tests)
+
+### Q4 · Portal, Studio und Anmeldung
+
+Chromium installierte die veröffentlichte Portal-Shell und lud sie offline. Beim Upgrade auf eine weitere Service-Worker-Version blieb eine offline abgeschlossene Aufgabe erhalten. Ein Benutzer im selben Mandanten und ein Benutzer eines anderen Mandanten konnten den Entwurf weder sehen noch absenden. Nach erneuter Anmeldung des Besitzers ging genau ein Replay ein. Aufgaben- und Prozessabschluss standen je einmal in der dauerhaften History. Ein konkurrierender Claim erzeugte einen sichtbaren Revisionskonflikt, der das Neuladen überstand. Dabei wurden zwei Fehler des regulären Startpfades behoben. Das Portal migriert die lokale OIDC-Sitzungsdatenbank und die Runtime registriert den validierenden Task-Service für Offline-Replay.
+
+Die Studio-Bundles wurden aus den gesperrten npm-Abhängigkeiten gebaut. Neun Editorprüfungen, der Moddle-Roundtrip und zehn Formular- und Entwurfstests bestanden. Chromium prüfte die BPMN-Elementeinfügung im veröffentlichten Editor. Die drei virtuellen WebAuthn-Verträge T13–T15 mit lokalem Keycloak bestanden, einschließlich Registrierung, Abbruch und Ablehnung bei fehlendem Mandanten. Der lokale Git-Identitätsvertrag mit Rollenentzug zwischen Claim und Commit bestand ebenfalls. Physische Passkeys, Geräteverlust, Recovery und MFA-Regeln am Zielsystem bleiben externe Abnahmen. [Passkey- und Git-Ergebnisse](2026-11-30-q4-passkeys-und-git-identitaet.md) [Offline-Vertrag und Wiederholung](../runbooks/portal-offline.md)
+
+### Q5 · Öffentliche Verträge
+
+Das unveränderte SDK 2.0.0 aus nuget.org wurde gegen einen gestarteten Kestrel-Host geprüft. Elf Vertragsfamilien mit 52 öffentlichen SDK-Signaturen, 21 Identitätsoperationen und zehn gRPC-Methoden bestanden. Ohne Mandantenkennung erhielten vier geschützte Listen HTTP 403. Ein fremdes Einzelobjekt lieferte HTTP 404. Für formulargebundene Aufgaben benötigt die API Revision, Schema-Hash und Idempotenzschlüssel. Das öffentliche SDK 2.0.0 unterstützt den Abschluss ungebundener Aufgaben. Der REST-Vertrag für gebundene Aufgaben wurde bis zum abgeschlossenen Prozess ausgeführt. [Vertragsinventar und Reproduktion](2026-11-29-q5-oeffentliche-vertraege.md)
+
+Die von NuGet installierte CLI 2.0.0 durchlief 72 Prozessverträge einschließlich der interaktiven Shell. Sechs weitere Fälle prüften die korrigierte Branch-CLI. Diese meldet bei fachlichen Validierungsfehlern Exit 1. Über `register-dmn` und `register-cmmn` registrierte Modelle ließen sich nach Prozessende aus der Datenbank bytegenau zurücklesen. Das veröffentlichte Paket 2.0.0 weist die dokumentierten Abweichungen weiterhin auf. [Paketversion, Rückgabecodes und Datenbankbefunde](2026-11-29-public-cli-vertraege.md)
+
+### T1 · Entscheidung zu Turso
+
+Der isolierte Kontroll-Restore für `net11.0` und `Microsoft.EntityFrameworkCore.Sqlite` 11.0.0 war erfolgreich. Derselbe Restore mit der zusätzlichen Referenz `Turso.EntityFrameworkCore.Sqlite` und Versionsbereich `*` ergab auf nuget.org `NU1101`. Das geprüfte Upstream-Projekt referenziert EF Core SQLite 9.0.9. Der EF-11-Laufzeitvertrag und die Aufnahme als VertexBPMN-Provider bleiben zurückgestellt, bis ein kompatibles, beziehbares Paket vorliegt. [Gepinnter Upstream-Stand](https://github.com/tursodatabase/turso/blob/8cdb22087ac55d5c66d9e622d53f94f2344733e8/bindings/dotnet/src/Turso.EntityFrameworkCore.Sqlite/Turso.EntityFrameworkCore.Sqlite.csproj)
+
+### Übergreifende lokale Prüfung
+
+| Prüfung | Lokales Ergebnis |
+| --- | --- |
+| Release-Build der gesamten Solution | .NET SDK 11.0.100, 0 Warnungen und 0 Fehler. Die Studio-Bundles wurden im separaten npm-Build erzeugt. |
+| CI-Auswahl aus dem Workflow | 2.620 Fälle, davon 2.612 bestanden, 8 übersprungen und 0 fehlgeschlagen. Alle fünf PostgreSQL-Skips bestanden separat auf PostgreSQL 17.11. Vier davon betreffen die Dependency Registry. Der fünfte prüfte OIDC-Sitzungsmigration, Verschlüsselung, Revision und Ablauf. Zwei TypeSafe-Live-Fälle und ein Azure-Keyring-Fall bleiben externe Abnahmen. |
+| Authentication und EditorValidation | 21/21 und 8/8 bestanden. |
+| Gezielte Regressionen nach den Korrekturen | 65/65 bestanden. Darunter waren die Rate-Limiter-Lebensdauer bei zusätzlichem Monitoringdienst, Credential-Rotation nach Neustart, Offline-Replay, Worker-Rebalancing, HTTP-Import, SMTP und MCP. |
+| BPMN-MIWG und verwandte Ausführungsverträge | 50/50 bestanden. Der Testumfang umfasst die ausgewählten Modelle und ihre Referenzfälle. |
+| DMN-TCK | 3.391/3.391 im gepinnten Korpus auf Level 2 und 3 bestanden. Für jeden Testfall blieb das fachliche Soll unverändert. [A8 und Korpus](2026-11-29-dotnet11-dmn-messung.md) |
+| Öffentlicher OpenAPI-Vertrag | Der Export aus der gestarteten API stimmte vollständig mit dem eingecheckten JSON-Dokument überein. |
+
+### Platzbedarf der lokalen Prüfläufe
+
+Die größeren Buildkopien und Modelldaten lagen auf D:. Eine Zwischenmessung der 13 benannten Verzeichnisse in `VertexBPMN-local-qual/2026-11-29` ergab 5,76 GiB logische Dateigröße, davon rund 3,83 GiB für den separaten Buildstand. Das Modellprofil von Ollama liegt außerhalb dieser Zwischenmessung. Die temporäre CLI-Installation und ihre Prüfpublikation gaben zusammen 707 MiB frei. Das Löschen des Ollama-Archivs und der Modelldatei gab weitere 6.874.988.544 Byte netto auf D: frei. Nach dem Abbau standen 16,85 GiB auf C: und 1.343,67 GiB auf D: zur Verfügung. Die automatische Freigabeprüfung sperrte die angeforderte Löschung weiterer lokaler Prüfausgaben sowie zweier DPAPI-geschützter Hilfsdateien. Diese Dateien liegen außerhalb des Repositorys.

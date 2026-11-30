@@ -45,7 +45,7 @@ public class McpAgentPluginTests
 			Configuration = new Dictionary<string, object>(StringComparer.Ordinal) { { "agentName", "NLP" } },
 			Variables = new Dictionary<string, object>(StringComparer.Ordinal) { { "input", "Test" } }
 		};
-		var result = await plugin.ExecuteAsync(actCtx);
+		var result = await plugin.ExecuteAsync(actCtx, TestContext.Current.CancellationToken);
 		Assert.True(result.Success);
 		Assert.NotNull(result.OutputVariables);
 		Assert.True(result.OutputVariables.ContainsKey("result"));

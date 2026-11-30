@@ -244,15 +244,20 @@ public sealed class N8nWorkflowImporter : IN8nWorkflowImporter
 			if (credential is not null)
 			{
 				element.Add(new XAttribute(Vertex + "credentialRef", credential.Id));
-				reports.Add(new(node.Name, node.Type, N8nImportDisposition.Migrated, $"Mapped to an HTTP connector and linked to Vertex credential '{credential.Name}'."));
+				reports.Add(new(node.Name, node.Type, N8nImportDisposition.NeedsReview, $"Linked Vertex credential '{credential.Name}'. Verify the authentication scheme before enabling the HTTP binding."));
 			}
 			else if (HasCredentials(node.Credentials))
 			{
 				reports.Add(new(node.Name, node.Type, N8nImportDisposition.NeedsReview, "Mapped to an HTTP connector, but no matching credential exists in the selected tenant. No credential reference was imported."));
 			}
+			else if (CreateHttpBinding(node, id) is { } binding)
+			{
+				element.Add(new XElement(Bpmn + "extensionElements", binding));
+				reports.Add(new(node.Name, node.Type, N8nImportDisposition.Migrated, "Mapped the method and static URL to an executable HTTP connector."));
+			}
 			else
 			{
-				reports.Add(new(node.Name, node.Type, N8nImportDisposition.Migrated, "Mapped to a service task with an HTTP connector reference."));
+				reports.Add(new(node.Name, node.Type, N8nImportDisposition.NeedsReview, "Configure the HTTP binding before execution. The method, URL or additional request options need manual mapping."));
 			}
 
 			return element;
@@ -264,6 +269,33 @@ public sealed class N8nWorkflowImporter : IN8nWorkflowImporter
 
 		reports.Add(new(node.Name, node.Type, N8nImportDisposition.Unsupported, "Unsupported n8n node retained as a marked service task."));
 		return new XElement(Bpmn + "serviceTask", new XAttribute("id", id), new XAttribute("name", node.Name), new XAttribute(Vertex + "n8nType", node.Type), new XAttribute(Vertex + "importStatus", "unsupported"));
+	}
+
+	private static XElement? CreateHttpBinding(N8nNode node, string operationId)
+	{
+		var parameters = node.Parameters;
+		if (!string.Equals(node.Type, "n8n-nodes-base.httpRequest", StringComparison.OrdinalIgnoreCase)
+			|| parameters.ValueKind != JsonValueKind.Object || !TryString(parameters, "url", out var url)
+			|| !Uri.TryCreate(url, UriKind.Absolute, out var endpoint) || (endpoint.Scheme != Uri.UriSchemeHttp && endpoint.Scheme != Uri.UriSchemeHttps)
+			|| endpoint.UserInfo.Length != 0 || endpoint.Query.Length != 0 || endpoint.Fragment.Length != 0 || url.Contains('{', StringComparison.Ordinal))
+		{
+			return null;
+		}
+		foreach (var option in parameters.EnumerateObject())
+		{
+			if ((option.Name is "method" or "requestMethod" or "url" && option.Value.ValueKind == JsonValueKind.String) ||
+				(option.Name == "authentication" && option.Value.ValueKind == JsonValueKind.String && option.Value.GetString() == "none") ||
+				(option.Name is "sendHeaders" or "sendBody" or "sendQuery" && option.Value.ValueKind == JsonValueKind.False) ||
+				(option.Name == "options" && option.Value.ValueKind == JsonValueKind.Object && !option.Value.EnumerateObject().Any())) { continue; }
+			return null;
+		}
+		if (!TryString(parameters, "method", out var method) && !TryString(parameters, "requestMethod", out method)) { method = "GET"; }
+		method = method.ToUpperInvariant();
+		if (method is not ("GET" or "POST" or "PUT" or "PATCH" or "DELETE" or "HEAD")) { return null; }
+		XNamespace runtime = "https://vertexbpmn.io/schema/bpmn/1.0";
+		return new XElement(runtime + "connector", new XAttribute("bindingVersion", ConnectorBindingVersion.Versioned),
+			new XAttribute("type", "http"), new XAttribute("operationId", operationId), new XAttribute("method", method),
+			new XAttribute("endpoint", endpoint.AbsoluteUri));
 	}
 
 	private static bool IsIfNode(N8nNode node) => node.Type.EndsWith(".if", StringComparison.OrdinalIgnoreCase);

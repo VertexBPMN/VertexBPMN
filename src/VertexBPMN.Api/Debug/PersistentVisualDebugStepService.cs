@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Diagnostics.Metrics;
 using System.Xml;
 using System.Xml.Linq;
 using Microsoft.EntityFrameworkCore;
@@ -15,6 +16,18 @@ internal sealed class PersistentVisualDebugStepService(BpmnDbContext db, IBpmnPa
 {
 	private static readonly Lock RegistryLock = new();
 	private static readonly Dictionary<Guid, InstanceLock> InstanceLocks = [];
+	private static readonly Meter DebugMeter = new("VertexBPMN.VisualDebugger");
+
+	static PersistentVisualDebugStepService()
+	{
+		DebugMeter.CreateObservableGauge("vertexbpmn.debug.instance_locks", () =>
+		{
+			lock (RegistryLock)
+			{
+				return InstanceLocks.Count;
+			}
+		});
+	}
 
 	public async Task<VisualDebugStepResult> StepAsync(Guid processInstanceId, CancellationToken cancellationToken = default)
 	{

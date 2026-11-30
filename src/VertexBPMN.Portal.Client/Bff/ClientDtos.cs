@@ -41,7 +41,10 @@ public sealed record TaskInboxItem(
     [property: JsonPropertyName("created")] DateTime? Created,
     [property: JsonPropertyName("due")] DateTime? Due,
     [property: JsonPropertyName("completed")] DateTime? Completed,
-    [property: JsonPropertyName("formKey")] string? FormKey);
+    [property: JsonPropertyName("formKey")] string? FormKey,
+    [property: JsonPropertyName("offlineGuard")] OfflineTaskSnapshot? OfflineGuard = null);
+
+public sealed record OfflineTaskSnapshot(long Revision, string? FormSchemaHash);
 
 /// <summary>Client-side mirror of the personal-inbox paged result.</summary>
 public sealed record TaskInboxPage(
@@ -49,4 +52,7 @@ public sealed record TaskInboxPage(
     [property: JsonPropertyName("total")] int Total,
     [property: JsonPropertyName("page")] int Page,
     [property: JsonPropertyName("pageSize")] int PageSize,
-    [property: JsonPropertyName("hasMore")] bool HasMore);
+    [property: JsonPropertyName("hasMore")] bool HasMore)
+{
+    [JsonIgnore] public string? OfflineOwner { get; init; }
+}

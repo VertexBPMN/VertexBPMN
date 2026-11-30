@@ -11,6 +11,40 @@ namespace VertexBPMN.Tests.Unit.Infrastructure;
 public sealed class PersistentCredentialServiceTests
 {
 	private static readonly string[] ExpectedCredentialKeys = ["token"];
+
+	[Fact]
+	public async Task RotationCanBeReadAfterReopeningDatabaseWithExistingKeyRing()
+	{
+		var directory = Directory.CreateTempSubdirectory("vertex-credential-");
+		try
+		{
+			var keyRing = directory.CreateSubdirectory("keys");
+			var database = new DbContextOptionsBuilder<BpmnDbContext>()
+				.UseSqlite($"Data Source={Path.Combine(directory.FullName, "credentials.db")};Pooling=False").Options;
+			var cancellation = TestContext.Current.CancellationToken;
+			var audit = Mock.Of<IAuditLogService>();
+			var logger = Mock.Of<Microsoft.Extensions.Logging.ILogger<PersistentCredentialService>>();
+			string id;
+			await using (var writer = new BpmnDbContext(database))
+			{
+				await writer.Database.EnsureCreatedAsync(cancellation);
+				var service = new PersistentCredentialService(writer, DataProtectionProvider.Create(keyRing), audit, logger);
+				var credential = await service.CreateAsync("tenant-a", new CredentialWriteRequest(
+					"Rotation", "api-key", null, new Dictionary<string, string>(StringComparer.Ordinal) { ["token"] = "before" }), cancellation);
+				id = credential.Id;
+				Assert.True(await service.RotateSecretAsync("tenant-a", id, new("token", "after"), cancellation));
+			}
+			await using var reader = new BpmnDbContext(database);
+			var restarted = new PersistentCredentialService(reader, DataProtectionProvider.Create(keyRing), audit, logger);
+			Assert.Null(await restarted.ResolveSecretAsync("tenant-b", id, "token", cancellation));
+			Assert.Equal("after", await restarted.ResolveSecretAsync("tenant-a", id, "token", cancellation));
+		}
+		finally
+		{
+			directory.Delete(recursive: true);
+		}
+	}
+
 	[Fact]
 	public async Task CreateAndResolve_EncryptsValuesAndReturnsMetadataOnly()
 	{

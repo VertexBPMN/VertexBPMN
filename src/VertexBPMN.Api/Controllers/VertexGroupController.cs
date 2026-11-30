@@ -8,7 +8,7 @@ using Microsoft.AspNetCore.Authorization;
 namespace VertexBPMN.Api.Controllers;
 [ApiController]
 [Route("api/vertex/group")]
-[Authorize(Policy = "ReadOnly")]
+[Authorize(Policy = "TenantReadOnly")]
 [System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1515", Justification = "Public controller required for ASP.NET Core MVC discovery and activation.")]
 public class VertexGroupController : ControllerBase
 {

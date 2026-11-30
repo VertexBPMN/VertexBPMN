@@ -7,7 +7,7 @@ using Microsoft.EntityFrameworkCore.Migrations;
 namespace VertexBPMN.Infrastructure.Persistence.Migrations.Bpmn
 {
     /// <inheritdoc />
-    public partial class EventStreamReadProjection : Migration
+    public partial class EventStreamReadProjection : SharedBpmnMigration
     {
         /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)
@@ -33,6 +33,7 @@ namespace VertexBPMN.Infrastructure.Persistence.Migrations.Bpmn
                 columns: table => new
                 {
                     Id = table.Column<long>(type: idType, nullable: false)
+                        .Annotation("SqlServer:Identity", "1, 1")
                         .Annotation("Sqlite:Autoincrement", true)
                         .Annotation("Npgsql:ValueGenerationStrategy", Npgsql.EntityFrameworkCore.PostgreSQL.Metadata.NpgsqlValueGenerationStrategy.IdentityByDefaultColumn),
                     SubscriptionId = table.Column<Guid>(type: guidType, nullable: false),

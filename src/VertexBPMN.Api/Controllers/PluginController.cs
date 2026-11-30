@@ -97,14 +97,14 @@ public sealed class PluginController(IPluginManager pluginManager, ILogger<Plugi
 
 	[HttpPost("execute/{pluginId}/{methodName}")]
 	[Authorize(Policy = "ProcessManager")]
-	public async Task<ActionResult<PluginExecutionResult>> ExecutePluginMethod(string pluginId, string methodName, [FromBody] ExecuteMethodRequest request)
+	public async Task<ActionResult<PluginExecutionResult>> ExecutePluginMethod(string pluginId, string methodName, [FromBody] ExecuteMethodRequest request, CancellationToken cancellationToken = default)
 	{
 		try
 		{
-			var result = await pluginManager.ExecutePluginMethodAsync(pluginId, methodName, request.Parameters);
+			var result = await pluginManager.ExecutePluginMethodAsync(pluginId, methodName, request.Parameters, cancellationToken);
 			return result.Success ? Ok(result) : BadRequest(result);
 		}
-		catch (Exception exception)
+		catch (Exception exception) when (exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
 		{
 			logger.LogError(exception, "Error executing plugin method {MethodName} in plugin {PluginId}", methodName, pluginId);
 			return StatusCode(500, new { error = "Failed to execute plugin method" });

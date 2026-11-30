@@ -19,4 +19,9 @@ public sealed class WorkerRegistration
     public double MemoryUsage { get; set; }
     public int ActiveTasks { get; set; }
     public long Revision { get; set; }
+
+    public WorkerNode ToWorkerNode() => new(Id, HostName, Port, LastHeartbeat, SupportedNodeTypes, CurrentLoad, MaxCapacity,
+        SupportsDmn: SupportedNodeTypes.Contains("dmn", StringComparer.OrdinalIgnoreCase),
+        SupportsCmmn: SupportedNodeTypes.Contains("cmmn", StringComparer.OrdinalIgnoreCase),
+        SupportsBpmn: SupportedNodeTypes.Contains("bpmn", StringComparer.OrdinalIgnoreCase));
 }

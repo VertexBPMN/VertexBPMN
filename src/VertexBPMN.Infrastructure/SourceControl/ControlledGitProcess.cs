@@ -250,7 +250,7 @@ internal sealed partial class ControlledGitProcess(IOptions<SourceControlOptions
         var prefix = "--git-dir=" + Path.Combine(workspace.Directory, "repository.git");
         Task<byte[]> Run(string[] args, byte[]? input = null) => RunAsync(workspace, [prefix, .. args],
             null, options.Value.Limits.WriteTimeout, cancellationToken, input, environment);
-        string Text(byte[] bytes) => System.Text.Encoding.UTF8.GetString(bytes).TrimEnd('\r', '\n');
+        static string Text(byte[] bytes) => System.Text.Encoding.UTF8.GetString(bytes).TrimEnd('\r', '\n');
         try
         {
             var entries = System.Text.Encoding.UTF8.GetString(await Run(["ls-tree", "-r", "-t", "-z", command.BaseCommit.Value]))

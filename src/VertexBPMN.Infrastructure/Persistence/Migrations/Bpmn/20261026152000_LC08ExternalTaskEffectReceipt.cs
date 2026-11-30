@@ -10,7 +10,7 @@ namespace VertexBPMN.Infrastructure.Persistence.Migrations.Bpmn;
 /// <inheritdoc />
 [DbContext(typeof(BpmnDbContext))]
 [Migration("20261026152000_LC08ExternalTaskEffectReceipt")]
-public class LC08ExternalTaskEffectReceipt : Migration
+public class LC08ExternalTaskEffectReceipt : SharedBpmnMigration
 {
     /// <inheritdoc />
     protected override void Up(MigrationBuilder migrationBuilder)

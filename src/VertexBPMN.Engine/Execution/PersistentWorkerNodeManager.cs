@@ -49,7 +49,7 @@ public sealed class PersistentWorkerNodeManager(
 		{
 			logger.LogInformation("Worker {WorkerId} registered at {Host}:{Port}", worker.Id, worker.HostName, worker.Port);
 		}
-		return ToWorkerNode(worker);
+		return worker.ToWorkerNode();
 	}
 
 	public async System.Threading.Tasks.Task UnregisterWorkerAsync(string workerId)
@@ -75,14 +75,14 @@ public sealed class PersistentWorkerNodeManager(
 				.Where(x => x.LastHeartbeat >= cutoff)
 				.OrderBy(x => x.CurrentLoad)
 				.ToListAsync())
-			.Select(ToWorkerNode)];
+			.Select(worker => worker.ToWorkerNode())];
 	}
 
 	public async Task<WorkerNode?> GetWorkerAsync(string workerId)
 	{
 		var worker = await db.WorkerRegistrations.AsNoTracking().SingleOrDefaultAsync(x => x.Id == workerId)
 			?? throw new KeyNotFoundException($"Worker '{workerId}' is not registered.");
-		return ToWorkerNode(worker);
+		return worker.ToWorkerNode();
 	}
 
 	public async System.Threading.Tasks.Task UpdateWorkerStatusAsync(string workerId, WorkerStatus status)
@@ -158,15 +158,4 @@ public sealed class PersistentWorkerNodeManager(
 		};
 	}
 
-	private static WorkerNode ToWorkerNode(WorkerRegistration worker) => new(
-		worker.Id,
-		worker.HostName,
-		worker.Port,
-		worker.LastHeartbeat,
-		worker.SupportedNodeTypes,
-		worker.CurrentLoad,
-		worker.MaxCapacity,
-		SupportsDmn: worker.SupportedNodeTypes.Contains("dmn", StringComparer.OrdinalIgnoreCase),
-		SupportsCmmn: worker.SupportedNodeTypes.Contains("cmmn", StringComparer.OrdinalIgnoreCase),
-		SupportsBpmn: worker.SupportedNodeTypes.Contains("bpmn", StringComparer.OrdinalIgnoreCase));
 }

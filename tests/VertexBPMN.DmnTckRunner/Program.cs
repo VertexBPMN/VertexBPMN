@@ -14,6 +14,7 @@ internal static partial class Program
     private static readonly XNamespace XsiNamespace = "http://www.w3.org/2001/XMLSchema-instance";
 
     private static readonly JsonSerializerOptions ReportOptions = new() { WriteIndented = true };
+    private static readonly DmnDecisionGraphCache QualifiedGraphs = new();
 
     private static int Main(string[] args)
     {
@@ -132,7 +133,7 @@ internal static partial class Program
         XElement testCase,
         XElement definitions,
         string dmnXml,
-        IReadOnlyList<string> importedDmnXml,
+        string[] importedDmnXml,
         ref DmnDecisionGraph? graph)
     {
         var inputs = testCase.Elements(TestNamespace + "inputNode")
@@ -159,7 +160,10 @@ internal static partial class Program
                     ? invocableName
                     : resultName;
                 var targetId = ResolveTargetId(definitions, caseType, targetName);
-                graph ??= DmnDecisionGraph.Parse(dmnXml, targetId, importedDmnXml);
+                // A TCK model is one deployment, even when its cases evaluate different decisions.
+                graph ??= importedDmnXml.Length == 0 && !definitions.Elements(definitions.Name.Namespace + "import").Any()
+                    ? QualifiedGraphs.GetOrParse("dmn-tck", targetId, dmnXml)
+                    : DmnDecisionGraph.Parse(dmnXml, targetId, importedDmnXml);
                 actualVariables = graph.Evaluate(targetId, inputs);
             }
             catch when (expectsError)

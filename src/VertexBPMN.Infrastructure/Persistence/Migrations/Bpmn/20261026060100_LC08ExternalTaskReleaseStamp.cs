@@ -10,7 +10,7 @@ namespace VertexBPMN.Infrastructure.Persistence.Migrations.Bpmn;
 /// <inheritdoc />
 [DbContext(typeof(BpmnDbContext))]
 [Migration("20261026060100_LC08ExternalTaskReleaseStamp")]
-public class LC08ExternalTaskReleaseStamp : Migration
+public class LC08ExternalTaskReleaseStamp : SharedBpmnMigration
 {
     /// <inheritdoc />
     protected override void Up(MigrationBuilder migrationBuilder)

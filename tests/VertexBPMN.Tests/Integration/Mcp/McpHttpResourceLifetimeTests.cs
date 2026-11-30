@@ -21,7 +21,7 @@ public sealed class McpHttpResourceLifetimeTests
 			}).Build();
 		using var handler = new RecordingHandler(status);
 		using var httpClient = new HttpClient(handler);
-		var service = new McpAgentService(configuration, httpClient);
+		using var service = new McpAgentService(configuration, httpClient);
 
 		if (status == HttpStatusCode.OK)
 		{
@@ -35,7 +35,7 @@ public sealed class McpHttpResourceLifetimeTests
 		}
 
 		Assert.True(handler.ResponseContent.IsDisposed);
-		var requestContent = Assert.IsType<StringContent>(handler.RequestContent);
+		var requestContent = Assert.IsAssignableFrom<HttpContent>(handler.RequestContent);
 		await Assert.ThrowsAsync<ObjectDisposedException>(() => requestContent.ReadAsStringAsync(TestContext.Current.CancellationToken));
 	}
 

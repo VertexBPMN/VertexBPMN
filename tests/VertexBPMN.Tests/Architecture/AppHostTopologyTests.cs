@@ -10,7 +10,7 @@ public sealed class AppHostTopologyTests
 	[Fact]
 	public void ProjectMode_ModelsInfrastructureReadinessAndServiceDependencies()
 	{
-		var builder = DistributedApplication.CreateBuilder();
+		var builder = CreateAppHostBuilder();
 
 		VertexBpmnAppHostTopology.ConfigureProjectMode(builder);
 
@@ -40,7 +40,7 @@ public sealed class AppHostTopologyTests
 	[Fact]
 	public void ContainerMode_ModelsDurableApiAndReadinessBeforeStudio()
 	{
-		var builder = DistributedApplication.CreateBuilder();
+		var builder = CreateAppHostBuilder();
 
 		VertexBpmnAppHostTopology.ConfigureContainerMode(builder);
 
@@ -60,7 +60,7 @@ public sealed class AppHostTopologyTests
 	[Fact]
 	public async Task ExternalServicesMode_ModelsExternalConnectionsWithoutContainerResources()
 	{
-		var builder = DistributedApplication.CreateBuilder();
+		var builder = CreateAppHostBuilder();
 
 		VertexBpmnAppHostTopology.ConfigureExternalServicesMode(builder);
 
@@ -96,7 +96,7 @@ public sealed class AppHostTopologyTests
 	public async Task ExternalServicesOidcTestMode_ModelsProviderNeutralOidcAndSecretReference()
 	{
 		const string authority = "http://localhost:58080/realms/vertexbpmn";
-		var builder = DistributedApplication.CreateBuilder();
+		var builder = CreateAppHostBuilder();
 		builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>(StringComparer.Ordinal)
 		{
 			["VertexBPMN:AuthenticationMode"] = "OidcTest",
@@ -140,7 +140,7 @@ public sealed class AppHostTopologyTests
 	public async Task ExternalServicesOidcTestMode_OptionallyModelsLeastPrivilegeAgentWorker()
 	{
 		const string authority = "http://localhost:58080/realms/vertexbpmn";
-		var builder = DistributedApplication.CreateBuilder();
+		var builder = CreateAppHostBuilder();
 		builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>(StringComparer.Ordinal)
 		{
 			["VertexBPMN:AuthenticationMode"] = "OidcTest",
@@ -177,7 +177,7 @@ public sealed class AppHostTopologyTests
 	[InlineData("not-a-uri")]
 	public void ExternalServicesOidcTestMode_RejectsNonLocalAuthority(string authority)
 	{
-		var builder = DistributedApplication.CreateBuilder();
+		var builder = CreateAppHostBuilder();
 		builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>(StringComparer.Ordinal)
 		{
 			["VertexBPMN:AuthenticationMode"] = "OidcTest",
@@ -190,6 +190,12 @@ public sealed class AppHostTopologyTests
 
 		Assert.Contains("HTTP loopback URI", exception.Message, StringComparison.Ordinal);
 	}
+
+	private static IDistributedApplicationBuilder CreateAppHostBuilder() =>
+		DistributedApplication.CreateBuilder(new DistributedApplicationOptions
+		{
+			AssemblyName = typeof(VertexBpmnAppHostTopology).Assembly.GetName().Name
+		});
 
 	private static void AssertWaitsFor(IResource dependent, IResource dependency) =>
 		Assert.Contains(

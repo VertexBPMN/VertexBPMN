@@ -41,7 +41,7 @@ Die Full-Product-Support-Suite umfasst 47 reguläre Verträge und vier externe R
 | Bereich | Unterstützte Fähigkeiten | Status |
 | --- | --- | --- |
 | REST und OpenAPI | Tenantfähige Deployments, Runtime, Tasks, Decisions, Cases, Forms, Trigger, Migration, Analytics und Administration | ✅ Supported |
-| gRPC und MCP | Zwei gRPC-Verträge für CMMN. Der separate JSON-RPC-Adapter stellt fünf BPMN-Methoden bereit. | CMMN-gRPC qualifiziert. Externe Freigabe des Standalone-Adapters offen. |
+| gRPC und MCP | Zwei gRPC-Verträge für CMMN. Der separate JSON-RPC-Adapter stellt fünf BPMN-Methoden bereit. | CMMN-gRPC qualifiziert. Beide Transporte des Standalone-Adapters sind lokal mit JWT, Mandantentrennung und persistenter Historie geprüft. [MCP-Betrieb](docs/runbooks/mcp-adapter.md) |
 | .NET SDK | Typisierte Client-APIs für Deployment, Start, Runtime, Trigger und Administration | ✅ Supported |
 | CLI / .NET Tool | Validierung, Testlauf, Ausführung, Deployment, Registrierung, Status, Worker, Dashboard, Trigger, Credentials, Connectoren und Templates | ✅ Supported |
 | Low-Code Studio | BPMN-/DMN-/CMMN-/Form-Modellierung, Import/Export, Properties, Quick Insert, Runtime-Overlay, Token-Simulation und Fehleranzeige | ✅ Supported |
@@ -63,14 +63,14 @@ Die Full-Product-Support-Suite umfasst 47 reguläre Verträge und vier externe R
 ### Weitere Produktfunktionen
 
 - **Form Lifecycle:** tenantbezogene Form-Definitionen erstellen, lesen, aktualisieren, löschen, im Studio bearbeiten und zur Laufzeit anzeigen
-- **KI- und Agenten-Integration:** AI-Service-Tasks mit Providerpfaden für OpenAI, Anthropic und Gemini, Context Enrichment und MCP. Die Datenbank- und Cache-Quellen des Enrichments liefern Beispieldaten; ein lokaler Ollama-Contract-Review-Worker ist separat und standardmäßig deaktiviert. Generische AI-Handler-Aliase sind aktuell Platzhalter und keine produktiven Provideradapter.
-- **Plug-in-System:** Die API prüft die konfigurierten Dateihashes. Der anschließende Validator sperrt die Aktivierung externer Assemblies, bis die Signaturprüfung implementiert ist.
-- **External Worker Control Plane:** Worker-Registrierung, Heartbeats, Health und Pending Work. Die Rebalancing-API zählt mögliche Verschiebungen. Eine persistente Neuzuordnung der Tokens steht aus.
+- **KI- und Agenten-Integration.** Der generische AI-Service-Task verwendet den konfigurierten Provider und schreibt dessen Antwort in die Prozessvariable. Datenbank- und Cache-Abfragen verwenden den Mandanten der Prozessinstanz. Der lokale Ollama-Contract-Review-Worker ist separat aktivierbar. Anbieterabnahmen mit realen Modellen sind in Q3 ausgewiesen. [Kontextquellen und Transformation](docs/guide/context-enrichment.md) · [Maßnahmenplan](docs/reviews/2026-11-29-dotnet11-massnahmenplan.md)
+- **Plug-in-System.** Der Betreiber gibt sowohl den Datei-Hash als auch das Signaturzertifikat des Herausgebers frei. Vor dem Laden prüft die API diese Freigabe gegen die Assembly. [Signaturverfahren und lokaler Release-Test](docs/runbooks/trusted-plugins.md)
+- **Worker-Verteilung.** Die API speichert Registrierungen, Heartbeats und Token-Zuweisungen. Beim Rebalancing prüft sie Kapazität und Lease und meldet die Zahl der tatsächlich gespeicherten Änderungen. [Worker registrieren und Arbeit zuweisen](docs/runbooks/worker-rebalancing.md)
 - **Operations und Diagnose:** Instanzen suspendieren/fortsetzen, Incidents, Jobs, Variablen, History, Audit, Runtime Inspector, Performance- und Visual-Debug-Endpunkte
 - **Identity und Tenancy:** Benutzer, Gruppen, Autorisierung, Tenant-Verwaltung sowie Camunda-orientierte Ressourcen für bestehende Integrationen
 - **Webhook Ingress:** authentifizierter externer Eingang mit Korrelation in die persistente Runtime
 - **Feature- und Dependency-Konfiguration:** API-gesteuerte Feature Flags und persistente Dependency Registry mit sicherer Konfigurationspriorität
-- **n8n-Import:** Import von Workflows mit Credential-Referenzen, Bedingungs-Mapping und expliziten Review-Markierungen
+- **n8n-Import.** Statische HTTP-Requests mit unterstützter Methode und URL lassen sich als ausführbare BPMN-Service-Tasks importieren. Für dynamische URLs, Authentifizierung und weitere Optionen markiert der Importer die erforderliche Nacharbeit. [Import- und Ausführungsvertrag](tests/VertexBPMN.Tests/Acceptance/ImportedConnectorBindingExecutionTests.cs)
 
 ## Passkeys mit Keycloak
 

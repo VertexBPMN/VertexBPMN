@@ -1,4 +1,5 @@
 #nullable enable
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using VertexBPMN.Api.Debug;
 using VertexBPMN.Api.Features;
 using VertexBPMN.Api.Migration;
@@ -34,6 +35,9 @@ internal static class ApiModule
         services.AddSingleton<IRateLimitingService>(provider => provider.GetRequiredService<ProductionRateLimitingService>());
         services.AddHostedService<ProductionRateLimitingService>(provider => provider.GetRequiredService<ProductionRateLimitingService>());
         services.AddScoped<IHealthMonitoringService, ProductionHealthMonitoringService>();
+        services.TryAddSingleton(TimeProvider.System);
+        services.AddSingleton<PerformanceSampler>();
+        services.AddHostedService(provider => provider.GetRequiredService<PerformanceSampler>());
         services.AddScoped<IPredictiveAnalyticsService, HistoricalPredictiveAnalyticsService>();
         services.AddScoped<ILiveProcessMigrationService, LiveProcessMigrationService>();
         services.AddSingleton<IVisualDebuggingService, VisualDebuggingService>();

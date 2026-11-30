@@ -1,0 +1,143 @@
+{
+  "replicas": {
+    "Studio": 1,
+    "Api": 1
+  },
+  "browser_identities": 3,
+  "processes": {
+    "Api": {
+      "file": "VertexBPMN.Api-126776.csv",
+      "sample_count": 170,
+      "working_mib": {
+        "warm": 286.12,
+        "load_peak": 340.29,
+        "cooled": 333.02,
+        "delta": 46.89
+      },
+      "private_mib": {
+        "warm": 147.77,
+        "load_peak": 183.47,
+        "cooled": 175.25,
+        "delta": 27.48
+      },
+      "managed_mib": {
+        "warm": 66.38,
+        "load_peak": 113.12,
+        "cooled": 51.04,
+        "delta": -15.33
+      },
+      "gc_heap_mib": {
+        "warm": 47.17,
+        "load_peak": 52.12,
+        "cooled": 51.66,
+        "delta": 4.49
+      },
+      "load_allocation_mib_s": 2.792,
+      "collections": [
+        4,
+        1,
+        1
+      ],
+      "circuits_active": {
+        "load_peak": 0,
+        "cooled": 0
+      },
+      "circuits_connected": {
+        "load_peak": 0,
+        "cooled": 0
+      },
+      "debug_locks": {
+        "load_peak": 0,
+        "cooled": 0
+      }
+    },
+    "Studio": {
+      "file": "VertexBPMN.Studio-41948.csv",
+      "sample_count": 156,
+      "working_mib": {
+        "warm": 107.98,
+        "load_peak": 201.7,
+        "cooled": 197.09,
+        "delta": 89.1
+      },
+      "private_mib": {
+        "warm": 45.88,
+        "load_peak": 104.52,
+        "cooled": 97.7,
+        "delta": 51.82
+      },
+      "managed_mib": {
+        "warm": 11.26,
+        "load_peak": 34.87,
+        "cooled": 36.16,
+        "delta": 24.9
+      },
+      "gc_heap_mib": {
+        "warm": 13.74,
+        "load_peak": 53.47,
+        "cooled": 53.47,
+        "delta": 39.73
+      },
+      "load_allocation_mib_s": 1.127,
+      "collections": [
+        2,
+        2,
+        2
+      ],
+      "circuits_active": {
+        "load_peak": 3,
+        "cooled": 0
+      },
+      "circuits_connected": {
+        "load_peak": 3,
+        "cooled": 0
+      },
+      "debug_locks": {
+        "load_peak": 0,
+        "cooled": 0
+      }
+    }
+  },
+  "latency_ms": {
+    "login": {
+      "count": 3,
+      "p50": 7143.349,
+      "p95": 7193.515,
+      "p99": 7193.515
+    },
+    "editor": {
+      "count": 6,
+      "p50": 340.675,
+      "p95": 634.705,
+      "p99": 634.705
+    },
+    "debug_step": {
+      "count": 3,
+      "p50": 244.325,
+      "p95": 258.764,
+      "p99": 258.764
+    },
+    "process_start": {
+      "count": 45,
+      "p50": 24.644,
+      "p95": 37.807,
+      "p99": 74.169
+    }
+  },
+  "errors": [],
+  "database": {
+    "active_subscriptions": {
+      "peak": 0,
+      "final": 0
+    },
+    "outbox_pending": {
+      "peak": 6,
+      "final": 0
+    },
+    "outbox_failed": {
+      "peak": 0,
+      "final": 0
+    }
+  },
+  "cooldown_seconds": 195.0
+}

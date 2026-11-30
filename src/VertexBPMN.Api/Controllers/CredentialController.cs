@@ -107,6 +107,7 @@ public sealed class CredentialController(ICredentialService credentialService) :
 	}
 
 	[HttpPut("{id}/secret")]
+	[HttpPost("{id}/rotate")]
 	[Authorize(Policy = "AdminOnly")]
 	public async Task<IActionResult> RotateSecret(string id, [FromBody] RotateCredentialSecretRequest request, CancellationToken cancellationToken)
 	{

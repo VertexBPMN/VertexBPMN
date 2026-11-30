@@ -2,18 +2,15 @@ using VertexBPMN.Domain.Entities;
 
 namespace VertexBPMN.Domain.Interfaces;
 
-/// <summary>
-/// Load balancing service interface
-/// </summary>
 public interface ILoadBalancingService
 {
-    Task<object> GetStatusAsync();
-    void RegisterWorker(WorkerNode worker);
-    void UnregisterWorker(string workerId);
-    void UpdateWorkerHeartbeat(string workerId, int currentLoad);
-    Task<List<WorkerNode>> GetWorkersAsync();
-    Task<object?> GetWorkerHealthAsync(string workerId);
-    Task<object> RebalanceAsync();
-    LoadBalancingConfig GetConfiguration();
-    void UpdateConfiguration(LoadBalancingConfig config);
+    Task<object> GetStatusAsync(CancellationToken cancellationToken = default);
+    Task RegisterWorkerAsync(WorkerRegistrationRequest worker);
+    Task UnregisterWorkerAsync(string workerId);
+    Task<bool> UpdateWorkerHeartbeatAsync(string workerId, int currentLoad, CancellationToken cancellationToken = default);
+    Task<List<WorkerNode>> GetWorkersAsync(CancellationToken cancellationToken = default);
+    Task<object?> GetWorkerHealthAsync(string workerId, CancellationToken cancellationToken = default);
+    Task<object> RebalanceAsync(CancellationToken cancellationToken = default);
+    Task<LoadBalancingConfig> GetConfigurationAsync(CancellationToken cancellationToken = default);
+    Task UpdateConfigurationAsync(LoadBalancingConfig config, CancellationToken cancellationToken = default);
 }

@@ -9,7 +9,7 @@ namespace VertexBPMN.Infrastructure.Persistence.Migrations.Bpmn;
 
 [DbContext(typeof(BpmnDbContext))]
 [Migration("20260819130000_AddWebhookTriggerMetadata")]
-public class AddWebhookTriggerMetadata : Migration
+public class AddWebhookTriggerMetadata : SharedBpmnMigration
 {
     protected override void Up(MigrationBuilder migrationBuilder)
     {

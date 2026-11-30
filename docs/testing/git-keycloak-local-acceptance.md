@@ -19,6 +19,13 @@ GitHub-Testpipeline benötigt diese Infrastruktur nicht und bleibt unverändert.
 .\scripts\keycloak-oidc-e2e.ps1 -SecurityAcceptance -GitIdentityAcceptance
 ```
 
+Für den kombinierten Lauf der drei virtuellen Passkey-Fälle und des separaten Git-Vertrags dienen
+`-PasskeyAcceptance -GitIdentityAcceptance`. `-TestInstance` hängt einen eigenen Namen an Netzwerk,
+Container und Datenvolume an. Der veröffentlichte HTTP-Port von Keycloak bleibt 58080.
+Mit `-ResultsDirectory` lassen sich die Studio-Veröffentlichung und Browserprotokolle auf
+ein separates Datenlaufwerk legen. `-NoBuild` setzt aktuelle Release-Builds für API, Studio,
+Studio-UI-Tests und bei Git-Abnahme SourceControl-Tests voraus.
+
 Wenn bestehende Analyzer-Schulden den strikten Build blockieren, kann die
 **funktionale lokale** Abnahme ausdrücklich mit `-DiagnosticBuild` laufen.
 Dieser Schalter deaktiviert Analyzer nur für die gestarteten Builds und

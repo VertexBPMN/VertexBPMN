@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Net.WebSockets;
 using System.Text;
 using System.Text.Json;
@@ -50,7 +51,6 @@ public class McpClient : IDisposable
         return document.RootElement.Clone();
     }
 
-    // WebSocket: Beispiel für Event-Stream
     public async Task ConnectWebSocketAsync(string instanceId, string? authToken = null, Action<JsonElement>? onEvent = null, CancellationToken cancellationToken = default)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
@@ -60,9 +60,9 @@ public class McpClient : IDisposable
 			ws.Options.SetRequestHeader("Authorization", $"Bearer {authToken}");
 		}
 
-        var uri = new Uri(_baseUrl.Replace("http", "ws", StringComparison.Ordinal) + "/mcp/ws");
-        await ws.ConnectAsync(uri, cancellationToken);
-        // Subscribe
+        var uri = new UriBuilder(_baseUrl + "/mcp/ws");
+        uri.Scheme = uri.Scheme == Uri.UriSchemeHttps ? Uri.UriSchemeWss : Uri.UriSchemeWs;
+        await ws.ConnectAsync(uri.Uri, cancellationToken);
         var req = new
         {
             jsonrpc = "2.0",
@@ -73,14 +73,50 @@ public class McpClient : IDisposable
         var reqJson = JsonSerializer.Serialize(req);
         var reqBytes = Encoding.UTF8.GetBytes(reqJson);
         await ws.SendAsync(new ArraySegment<byte>(reqBytes), WebSocketMessageType.Text, true, cancellationToken);
-        var buffer = new byte[4096];
         while (ws.State == WebSocketState.Open && !cancellationToken.IsCancellationRequested)
         {
-            var result = await ws.ReceiveAsync(new ArraySegment<byte>(buffer), cancellationToken);
-            var respJson = Encoding.UTF8.GetString(buffer, 0, result.Count);
-            using var document = JsonDocument.Parse(respJson);
-            var evt = document.RootElement.Clone();
-            onEvent?.Invoke(evt);
+            var message = await ReceiveEventAsync(ws, cancellationToken);
+            if (message is null)
+            {
+                return;
+            }
+
+            onEvent?.Invoke(message.Value);
+        }
+    }
+
+    private static async Task<JsonElement?> ReceiveEventAsync(WebSocket socket, CancellationToken cancellationToken)
+    {
+        const int maxEventBytes = 1024 * 1024;
+        var bytes = new ArrayBufferWriter<byte>();
+        while (true)
+        {
+            var chunk = Math.Min(4096, maxEventBytes - bytes.WrittenCount + 1);
+            var frame = await socket.ReceiveAsync(bytes.GetMemory(chunk)[..chunk], cancellationToken);
+            if (frame.MessageType == WebSocketMessageType.Close)
+            {
+                await socket.CloseOutputAsync(WebSocketCloseStatus.NormalClosure, null, cancellationToken);
+                return null;
+            }
+
+            if (frame.MessageType != WebSocketMessageType.Text)
+            {
+                await socket.CloseOutputAsync(WebSocketCloseStatus.InvalidMessageType, null, cancellationToken);
+                throw new InvalidDataException("Expected a WebSocket text message.");
+            }
+
+            bytes.Advance(frame.Count);
+            if (bytes.WrittenCount > maxEventBytes)
+            {
+                await socket.CloseOutputAsync(WebSocketCloseStatus.MessageTooBig, null, cancellationToken);
+                throw new InvalidDataException("The MCP event exceeds the 1 MiB client limit.");
+            }
+
+            if (frame.EndOfMessage)
+            {
+                using var document = JsonDocument.Parse(bytes.WrittenMemory);
+                return document.RootElement.Clone();
+            }
         }
     }
 

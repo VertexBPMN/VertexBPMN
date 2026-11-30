@@ -9,7 +9,7 @@ namespace VertexBPMN.Infrastructure.Persistence.Migrations.Bpmn;
 
 [DbContext(typeof(BpmnDbContext))]
 [Migration("20260827150000_AddRuntimeAnalyticsProjection")]
-public class AddRuntimeAnalyticsProjection : Migration
+public class AddRuntimeAnalyticsProjection : SharedBpmnMigration
 {
     protected override void Up(MigrationBuilder migrationBuilder)
     {

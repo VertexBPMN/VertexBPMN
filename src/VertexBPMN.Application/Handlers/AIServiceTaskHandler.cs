@@ -1,5 +1,6 @@
 using System.Text;
 using System.Text.Json;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using OpenTelemetry.Trace;
 using VertexBPMN.Application.Configuration;
@@ -17,6 +18,8 @@ public class AIServiceTaskHandler : IServiceTaskHandler
 {
 	private readonly ILogger<AIServiceTaskHandler> _logger;
 	private readonly HttpClient _httpClient;
+	private readonly HttpClient _loopbackClient;
+	internal const string LoopbackProviderClient = "VertexBPMN.LoopbackAiProvider";
 	private readonly TracerProvider? _tracerProvider;
 	private readonly IAiDecisionService? _aiDecisionService;
 	private readonly AiDependencyOptions _aiOptions;
@@ -36,10 +39,12 @@ public class AIServiceTaskHandler : IServiceTaskHandler
 		HttpClient httpClient,
 		TracerProvider? tracerProvider = null,
 		IAiDecisionService? aiDecisionService = null,
-		DependencyOptions? dependencyOptions = null)
+		DependencyOptions? dependencyOptions = null,
+		[FromKeyedServices(LoopbackProviderClient)] HttpClient? loopbackClient = null)
 	{
 		_logger = logger ?? throw new ArgumentNullException(nameof(logger));
 		_httpClient = httpClient ?? throw new ArgumentNullException(nameof(httpClient));
+		_loopbackClient = loopbackClient ?? httpClient;
 		_tracerProvider = tracerProvider;
 		_aiDecisionService = aiDecisionService;
 		_aiOptions = dependencyOptions?.Ai ?? new AiDependencyOptions();
@@ -83,10 +88,14 @@ public class AIServiceTaskHandler : IServiceTaskHandler
 
 			span?.SetStatus(Status.Ok);
 		}
+		catch (OperationCanceledException) when (ct.IsCancellationRequested)
+		{
+			throw;
+		}
 		catch (Exception ex)
 		{
-			var errorMessage = $"AI service task execution failed: {ex.Message}";
-			_logger.LogError(ex, "AI service task execution failed: {ErrorMessage}", ex.Message);
+			var errorMessage = ex is ServiceTaskExecutionException ? ex.Message : "The AI provider request or response was invalid.";
+			_logger.LogError("AI service task execution failed ({ErrorType}).", ex.GetType().Name);
 			span?.SetStatus(Status.Error.WithDescription(errorMessage));
 
 			// Fehler in Variablen für Error Handling in BPMN
@@ -202,9 +211,8 @@ public class AIServiceTaskHandler : IServiceTaskHandler
 			? fallbackNames.FirstOrDefault(name => !string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(name)))
 			: config.ApiKeyEnvironmentVariable;
 
-		return Environment.GetEnvironmentVariable(environmentVariable ?? string.Empty)
-			?? throw new ServiceTaskExecutionException(
-				$"{config.Provider} API key environment variable '{environmentVariable ?? fallbackNames[0]}' not set");
+		return environmentVariable is not null && Environment.GetEnvironmentVariable(environmentVariable) is { Length: > 0 } key
+			? key : throw new ServiceTaskExecutionException($"{config.Provider} API key environment variable '{environmentVariable ?? fallbackNames[0]}' is not set.");
 	}
 
 	/// <summary>
@@ -259,9 +267,30 @@ public class AIServiceTaskHandler : IServiceTaskHandler
 			"openai" => await ExecuteOpenAIAsync(config, variables, ct),
 			"anthropic" => await ExecuteAnthropicAsync(config, variables, ct),
 			"gemini" or "google" => await ExecuteGeminiAsync(config, variables, ct),
+			"cohere" or "huggingface" or "ollama" or "local" or "custom" => await ExecuteConfiguredChatAsync(config, variables, ct),
 			"mock" or "test" => ExecuteMockAI(config, variables),
 			_ => throw new ServiceTaskExecutionException($"Unsupported AI provider: {config.Provider}")
 		};
+	}
+
+	private Task<AITaskResult> ExecuteConfiguredChatAsync(AITaskConfiguration config, IDictionary<string, object> variables, CancellationToken ct)
+	{
+		if (!Uri.TryCreate(config.Endpoint, UriKind.Absolute, out var endpoint)
+			|| (endpoint.Scheme != Uri.UriSchemeHttps && (endpoint.Scheme != Uri.UriSchemeHttp || !endpoint.IsLoopback))
+			|| endpoint.UserInfo.Length != 0 || endpoint.Fragment.Length != 0)
+		{
+			throw new ServiceTaskExecutionException($"Configure a trusted chat endpoint for provider '{config.Provider}' and model '{config.Model}'.");
+		}
+		var provider = config.Provider.ToLowerInvariant();
+		var key = !string.IsNullOrWhiteSpace(config.ApiKeyEnvironmentVariable) ? GetApiKey(config, config.ApiKeyEnvironmentVariable)
+			: provider switch { "cohere" => GetApiKey(config, "COHERE_API_KEY"), "huggingface" => GetApiKey(config, "HF_TOKEN"), _ => null };
+		var context = BuildContextString(config.InputVariables, variables);
+		var prompt = string.IsNullOrEmpty(context) ? config.Prompt : $"{config.Prompt}\n\nContext: {context}";
+		var messages = new[] { new { role = "system", content = config.SystemMessage }, new { role = "user", content = prompt } };
+		object body = provider == "ollama"
+			? new { model = config.Model, messages, stream = false, options = new { temperature = config.Temperature, num_predict = config.MaxTokens } }
+			: new { model = config.Model, messages, temperature = config.Temperature, max_tokens = config.MaxTokens };
+		return ExecuteHttpAIRequest(endpoint.AbsoluteUri, body, key, "Bearer", config, ct);
 	}
 
 	/// <summary>
@@ -382,22 +411,21 @@ public class AIServiceTaskHandler : IServiceTaskHandler
 	/// <summary>
 	/// Universelle HTTP AI Request Ausführung.
 	/// </summary>
-	private async Task<AITaskResult> ExecuteHttpAIRequest(string url, object requestBody, string? apiKey,
+	private Task<AITaskResult> ExecuteHttpAIRequest(string url, object requestBody, string? apiKey,
 		string? authHeaderName, AITaskConfiguration config, CancellationToken ct)
 	{
-		var requestJson = JsonSerializer.Serialize(requestBody, JsonOptions);
-		using var content = new StringContent(requestJson, Encoding.UTF8, "application/json");
-		using var request = new HttpRequestMessage(HttpMethod.Post, url) { Content = content };
-
-		ApplyAuthenticationHeaders(request, apiKey, authHeaderName);
-
-		// Anthropic spezifische Header
-		if (url.Contains("anthropic", StringComparison.Ordinal))
+		var json = JsonSerializer.Serialize(requestBody, JsonOptions);
+		HttpRequestMessage CreateRequest()
 		{
-			request.Headers.Add("anthropic-version", "2023-06-01");
+			var request = new HttpRequestMessage(HttpMethod.Post, url) { Content = new StringContent(json, Encoding.UTF8, "application/json") };
+			ApplyAuthenticationHeaders(request, apiKey, authHeaderName);
+			if (string.Equals(config.Provider, "anthropic", StringComparison.OrdinalIgnoreCase))
+			{
+				request.Headers.Add("anthropic-version", "2023-06-01");
+			}
+			return request;
 		}
-
-		return await SendAIRequestWithRetryAsync(request, config, ct);
+		return SendAIRequestWithRetryAsync(CreateRequest, config, ct);
 	}
 
 	private static void ApplyAuthenticationHeaders(HttpRequestMessage request, string? apiKey, string? authHeaderName)
@@ -418,54 +446,52 @@ public class AIServiceTaskHandler : IServiceTaskHandler
 		}
 	}
 
-	private async Task<AITaskResult> SendAIRequestWithRetryAsync(HttpRequestMessage request, AITaskConfiguration config, CancellationToken ct)
+	private async Task<AITaskResult> SendAIRequestWithRetryAsync(Func<HttpRequestMessage> createRequest, AITaskConfiguration config, CancellationToken ct)
 	{
-		// Retry-Logic mit Exponential Backoff
-		var retryCount = 0;
-		while (retryCount <= config.RetryCount)
+		if (config.Timeout is < 1 or > 600 || config.RetryCount is < 0 or > 5)
 		{
+			throw new ServiceTaskExecutionException("AI timeout must be 1�600 seconds and retries 0�5.");
+		}
+		for (var attempt = 0; attempt <= config.RetryCount; attempt++)
+		{
+			using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
+			timeout.CancelAfter(TimeSpan.FromSeconds(config.Timeout));
 			try
 			{
-				using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(config.Timeout));
-				using var combinedCts = CancellationTokenSource.CreateLinkedTokenSource(ct, cts.Token);
-
-				var response = await _httpClient.SendAsync(request, combinedCts.Token);
-
+				using var request = createRequest();
+				// Only an endpoint selected from the operator's model configuration can use loopback.
+				var client = request.RequestUri is { IsLoopback: true } destination &&
+					Uri.TryCreate(config.Endpoint, UriKind.Absolute, out var configured) && configured.IsLoopback &&
+					configured.Scheme == destination.Scheme && configured.Authority == destination.Authority
+					? _loopbackClient : _httpClient;
+				using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, timeout.Token);
 				if (response.IsSuccessStatusCode)
 				{
-					var responseJson = await response.Content.ReadAsStringAsync(combinedCts.Token);
-					return ParseAIResponse(responseJson, config.Provider);
+					await response.Content.LoadIntoBufferAsync(4 * 1024 * 1024, timeout.Token);
+					var json = await response.Content.ReadAsStringAsync(timeout.Token);
+					var result = ParseAIResponse(json, config.Provider);
+					if (string.IsNullOrEmpty(result.Content))
+					{
+						throw new ServiceTaskExecutionException("The AI provider returned no text.");
+					}
+					return result;
 				}
-
-				var errorContent = await response.Content.ReadAsStringAsync(combinedCts.Token);
-
-				// Bestimmte Status Codes sind nicht retry-bar
-				if (!IsRetryableStatusCode(response.StatusCode))
+				if (attempt >= config.RetryCount || !IsRetryableStatusCode(response.StatusCode))
 				{
-					throw new ServiceTaskExecutionException($"AI API error: {response.StatusCode} - {errorContent}");
+					throw new ServiceTaskExecutionException($"AI provider returned HTTP {(int)response.StatusCode}.");
 				}
-
-				throw new HttpRequestException($"AI API error: {response.StatusCode} - {errorContent}");
 			}
-			catch (OperationCanceledException) when (ct.IsCancellationRequested)
+			catch (OperationCanceledException ex) when (!ct.IsCancellationRequested)
 			{
-				throw;
+				throw new ServiceTaskExecutionException($"AI request timed out after {config.Timeout} seconds.", ex);
 			}
-			catch (OperationCanceledException ex)
+			catch (HttpRequestException) when (attempt < config.RetryCount)
 			{
-				throw new ServiceTaskExecutionException($"AI request timed out after {config.Timeout} seconds", ex);
+				// Retry transient transport failures with a new message and content.
 			}
-			catch (Exception) when (retryCount < config.RetryCount)
-			{
-				retryCount++;
-				var delay = TimeSpan.FromSeconds(Math.Pow(2, retryCount)); // Exponential backoff
-				_logger.LogWarning("AI request failed, retrying in {Delay}s (attempt {Retry}/{MaxRetries})",
-					delay.TotalSeconds, retryCount, config.RetryCount);
-				await Task.Delay(delay, ct);
-			}
+			await Task.Delay(TimeSpan.FromSeconds(1 << attempt), ct);
 		}
-
-		throw new ServiceTaskExecutionException($"AI request failed after {config.RetryCount} retries");
+		throw new ServiceTaskExecutionException("AI provider retries exhausted.");
 	}
 
 	/// <summary>
@@ -514,7 +540,11 @@ public class AIServiceTaskHandler : IServiceTaskHandler
 
 		return provider.ToLowerInvariant() switch
 		{
-			"openai" => new AITaskResult
+			"cohere" => new AITaskResult { Content = string.Concat(doc.RootElement.GetProperty("message").GetProperty("content").EnumerateArray()
+				.Where(block => block.GetProperty("type").ValueEquals("text")).Select(block => block.GetProperty("text").GetString())) },
+			"ollama" when doc.RootElement.GetProperty("done").GetBoolean() => new AITaskResult { Content = doc.RootElement.GetProperty("message").GetProperty("content").GetString() ?? "" },
+			"ollama" => throw new ServiceTaskExecutionException("Ollama returned an incomplete response."),
+			"openai" or "huggingface" or "local" or "custom" => new AITaskResult
 			{
 				Content = doc.RootElement.GetProperty("choices")[0].GetProperty("message").GetProperty("content").GetString() ?? "",
 				Metadata = ExtractOpenAIMetadata(doc.RootElement)

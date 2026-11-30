@@ -1,0 +1,486 @@
+{
+  "package": "VertexBPMN.Cli",
+  "version": "2.0.0",
+  "platform": "Windows",
+  "cases": [
+    {
+      "case": "help",
+      "exit": 0,
+      "expected_exit": 0,
+      "passed": true
+    },
+    {
+      "case": "unknown-command",
+      "exit": 2,
+      "expected_exit": 2,
+      "passed": true
+    },
+    {
+      "case": "interactive-help-exit",
+      "exit": 0,
+      "expected_exit": 0,
+      "passed": true
+    },
+    {
+      "case": "interactive-clear-quit",
+      "exit": 0,
+      "expected_exit": 0,
+      "passed": true
+    },
+    {
+      "case": "validate",
+      "exit": 0,
+      "expected_exit": 0,
+      "passed": true
+    },
+    {
+      "case": "validate-invalid",
+      "exit": 0,
+      "expected_exit": 0,
+      "passed": true
+    },
+    {
+      "case": "validate-missing-file",
+      "exit": 2,
+      "expected_exit": 2,
+      "passed": true
+    },
+    {
+      "case": "register-bpmn",
+      "exit": 0,
+      "expected_exit": 0,
+      "passed": true
+    },
+    {
+      "case": "execute-id",
+      "exit": 0,
+      "expected_exit": 0,
+      "passed": true
+    },
+    {
+      "case": "execute-id-unknown",
+      "exit": 1,
+      "expected_exit": 1,
+      "passed": true
+    },
+    {
+      "case": "execute",
+      "exit": 0,
+      "expected_exit": 0,
+      "passed": true
+    },
+    {
+      "case": "execute-missing-arguments",
+      "exit": 2,
+      "expected_exit": 2,
+      "passed": true
+    },
+    {
+      "case": "execute-case-missing-arguments",
+      "exit": 2,
+      "expected_exit": 2,
+      "passed": true
+    },
+    {
+      "case": "deploy-bpmn-missing-arguments",
+      "exit": 2,
+      "expected_exit": 2,
+      "passed": true
+    },
+    {
+      "case": "deploy-dmn-missing-arguments",
+      "exit": 2,
+      "expected_exit": 2,
+      "passed": true
+    },
+    {
+      "case": "deploy-form-missing-arguments",
+      "exit": 2,
+      "expected_exit": 2,
+      "passed": true
+    },
+    {
+      "case": "test-run-missing-arguments",
+      "exit": 2,
+      "expected_exit": 2,
+      "passed": true
+    },
+    {
+      "case": "register-bpmn-missing-arguments",
+      "exit": 2,
+      "expected_exit": 2,
+      "passed": true
+    },
+    {
+      "case": "register-dmn-missing-arguments",
+      "exit": 2,
+      "expected_exit": 2,
+      "passed": true
+    },
+    {
+      "case": "register-cmmn-missing-arguments",
+      "exit": 2,
+      "expected_exit": 2,
+      "passed": true
+    },
+    {
+      "case": "import-n8n-missing-arguments",
+      "exit": 2,
+      "expected_exit": 2,
+      "passed": true
+    },
+    {
+      "case": "deploy-bpmn",
+      "exit": 0,
+      "expected_exit": 0,
+      "passed": true
+    },
+    {
+      "case": "deploy-dmn",
+      "exit": 0,
+      "expected_exit": 0,
+      "passed": true
+    },
+    {
+      "case": "deploy-form",
+      "exit": 0,
+      "expected_exit": 0,
+      "passed": true
+    },
+    {
+      "case": "deploy-form-duplicate",
+      "exit": 1,
+      "expected_exit": 1,
+      "passed": true
+    },
+    {
+      "case": "test-run",
+      "exit": 0,
+      "expected_exit": 0,
+      "passed": true
+    },
+    {
+      "case": "test-run-replay",
+      "exit": 0,
+      "expected_exit": 0,
+      "passed": true
+    },
+    {
+      "case": "register-dmn",
+      "exit": 0,
+      "expected_exit": 0,
+      "passed": true
+    },
+    {
+      "case": "register-cmmn",
+      "exit": 0,
+      "expected_exit": 0,
+      "passed": true
+    },
+    {
+      "case": "execute-case",
+      "exit": 0,
+      "expected_exit": 0,
+      "passed": true
+    },
+    {
+      "case": "import-n8n",
+      "exit": 0,
+      "expected_exit": 0,
+      "passed": true
+    },
+    {
+      "case": "status",
+      "exit": 0,
+      "expected_exit": 0,
+      "passed": true
+    },
+    {
+      "case": "pending",
+      "exit": 0,
+      "expected_exit": 0,
+      "passed": true
+    },
+    {
+      "case": "workers",
+      "exit": 0,
+      "expected_exit": 0,
+      "passed": true
+    },
+    {
+      "case": "workers-simple",
+      "exit": 2,
+      "expected_exit": 2,
+      "passed": true
+    },
+    {
+      "case": "pending-simple",
+      "exit": 2,
+      "expected_exit": 2,
+      "passed": true
+    },
+    {
+      "case": "config-set",
+      "exit": 0,
+      "expected_exit": 0,
+      "passed": true
+    },
+    {
+      "case": "config-get",
+      "exit": 0,
+      "expected_exit": 0,
+      "passed": true
+    },
+    {
+      "case": "config-list",
+      "exit": 0,
+      "expected_exit": 0,
+      "passed": true
+    },
+    {
+      "case": "config-remove",
+      "exit": 0,
+      "expected_exit": 0,
+      "passed": true
+    },
+    {
+      "case": "config-missing",
+      "exit": 2,
+      "expected_exit": 2,
+      "passed": true
+    },
+    {
+      "case": "credential-create",
+      "exit": 0,
+      "expected_exit": 0,
+      "passed": true
+    },
+    {
+      "case": "credential-list",
+      "exit": 0,
+      "expected_exit": 0,
+      "passed": true
+    },
+    {
+      "case": "credential-rotate",
+      "exit": 0,
+      "expected_exit": 0,
+      "passed": true
+    },
+    {
+      "case": "credential-wrong-tenant",
+      "exit": 2,
+      "expected_exit": 2,
+      "passed": true
+    },
+    {
+      "case": "connector-create",
+      "exit": 0,
+      "expected_exit": 0,
+      "passed": true
+    },
+    {
+      "case": "connector-list",
+      "exit": 0,
+      "expected_exit": 0,
+      "passed": true
+    },
+    {
+      "case": "connector-test",
+      "exit": 0,
+      "expected_exit": 0,
+      "passed": true
+    },
+    {
+      "case": "connector-wrong-tenant",
+      "exit": 2,
+      "expected_exit": 2,
+      "passed": true
+    },
+    {
+      "case": "connector-import-openapi",
+      "exit": 0,
+      "expected_exit": 0,
+      "passed": true
+    },
+    {
+      "case": "connector-invalid-openapi",
+      "exit": 1,
+      "expected_exit": 1,
+      "passed": true
+    },
+    {
+      "case": "template-list",
+      "exit": 0,
+      "expected_exit": 0,
+      "passed": true
+    },
+    {
+      "case": "template-invalid-subcommand",
+      "exit": 2,
+      "expected_exit": 2,
+      "passed": true
+    },
+    {
+      "case": "trigger-create",
+      "exit": 0,
+      "expected_exit": 0,
+      "passed": true
+    },
+    {
+      "case": "trigger-list",
+      "exit": 0,
+      "expected_exit": 0,
+      "passed": true
+    },
+    {
+      "case": "trigger-invoke-denied",
+      "exit": 2,
+      "expected_exit": 2,
+      "passed": true
+    },
+    {
+      "case": "trigger-invoke",
+      "exit": 0,
+      "expected_exit": 0,
+      "passed": true
+    },
+    {
+      "case": "trigger-disable",
+      "exit": 0,
+      "expected_exit": 0,
+      "passed": true
+    },
+    {
+      "case": "trigger-disabled-invoke",
+      "exit": 2,
+      "expected_exit": 2,
+      "passed": true
+    },
+    {
+      "case": "trigger-enable",
+      "exit": 0,
+      "expected_exit": 0,
+      "passed": true
+    },
+    {
+      "case": "trigger-delete",
+      "exit": 0,
+      "expected_exit": 0,
+      "passed": true
+    },
+    {
+      "case": "trigger-deleted",
+      "exit": 2,
+      "expected_exit": 2,
+      "passed": true
+    },
+    {
+      "case": "polling-trigger-create",
+      "exit": 0,
+      "expected_exit": 0,
+      "passed": true
+    },
+    {
+      "case": "polling-trigger-list",
+      "exit": 0,
+      "expected_exit": 0,
+      "passed": true
+    },
+    {
+      "case": "polling-trigger-disable",
+      "exit": 0,
+      "expected_exit": 0,
+      "passed": true
+    },
+    {
+      "case": "polling-trigger-enable",
+      "exit": 0,
+      "expected_exit": 0,
+      "passed": true
+    },
+    {
+      "case": "polling-trigger-poll-now",
+      "exit": 0,
+      "expected_exit": 0,
+      "passed": true
+    },
+    {
+      "case": "polling-trigger-delete",
+      "exit": 0,
+      "expected_exit": 0,
+      "passed": true
+    },
+    {
+      "case": "polling-trigger-deleted",
+      "exit": 2,
+      "expected_exit": 2,
+      "passed": true
+    },
+    {
+      "case": "dashboard",
+      "exit": 0,
+      "expected_exit": 0,
+      "passed": true
+    },
+    {
+      "case": "studio",
+      "exit": 0,
+      "expected_exit": 0,
+      "passed": true
+    },
+    {
+      "case": "dashboard-api-offline",
+      "exit": 1,
+      "expected_exit": 1,
+      "passed": true
+    }
+  ],
+  "package_registration_persisted": {
+    "score.dmn": false,
+    "case.cmmn": false
+  },
+  "completed_instances": 6,
+  "branch_cases": [
+    {
+      "case": "validate-valid",
+      "exit": 0,
+      "expected_exit": 0,
+      "passed": true
+    },
+    {
+      "case": "validate-invalid",
+      "exit": 1,
+      "expected_exit": 1,
+      "passed": true
+    },
+    {
+      "case": "register-dmn-invalid-xml",
+      "exit": 1,
+      "expected_exit": 1,
+      "passed": true
+    },
+    {
+      "case": "register-dmn-fresh-process",
+      "exit": 0,
+      "expected_exit": 0,
+      "passed": true
+    },
+    {
+      "case": "register-cmmn-invalid-xml",
+      "exit": 1,
+      "expected_exit": 1,
+      "passed": true
+    },
+    {
+      "case": "register-cmmn-fresh-process",
+      "exit": 0,
+      "expected_exit": 0,
+      "passed": true
+    }
+  ],
+  "branch_registration_persisted": {
+    "score.dmn": true,
+    "case.cmmn": true
+  }
+}

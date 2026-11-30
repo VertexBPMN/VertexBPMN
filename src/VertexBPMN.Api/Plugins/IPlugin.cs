@@ -9,5 +9,7 @@ public interface IPlugin
     Task DisableAsync();
     Task RegisterServicesAsync(PluginServiceContainer serviceContainer);
     Task<object?> ExecuteMethodAsync(string methodName, params object[] parameters);
+    Task<object?> ExecuteMethodAsync(string methodName, object[] parameters, CancellationToken cancellationToken)
+        => ExecuteMethodAsync(methodName, parameters);
     Task<List<PluginExtensionPoint>> GetExtensionPointsAsync();
 }

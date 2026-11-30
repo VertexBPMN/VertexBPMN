@@ -1,4 +1,5 @@
 using System.Runtime.CompilerServices;
+using Aspire.Hosting.Dotnet;
 
 [assembly: InternalsVisibleTo("VertexBPMN.Tests")]
 
@@ -77,7 +78,7 @@ internal static class VertexBpmnAppHostTopology
                 "/var/lib/vertexbpmn");
 
         builder
-            .AddProject<Projects.VertexBPMN_Studio>("studio")
+            .AddDotnetProject("studio", "../VertexBPMN.Studio/VertexBPMN.Studio.csproj")
             .WithHttpEndpoint(
                 port: 5263,
                 name: "http")
@@ -125,7 +126,7 @@ internal static class VertexBpmnAppHostTopology
         var rabbitMq = ConfigureRabbitMq(builder);
 
         var api = builder
-            .AddProject<Projects.VertexBPMN_Api>("api")
+            .AddDotnetProject("api", "../VertexBPMN.Api/VertexBPMN.Api.csproj")
             .WithHttpEndpoint(
                 port: 51870,
                 name: "http")
@@ -207,7 +208,7 @@ internal static class VertexBpmnAppHostTopology
         var messaging = builder.AddConnectionString("messaging");
 
         var api = builder
-            .AddProject<Projects.VertexBPMN_Api>("api")
+            .AddDotnetProject("api", "../VertexBPMN.Api/VertexBPMN.Api.csproj")
             .WithHttpEndpoint(
                 port: 51870,
                 name: "http")
@@ -235,7 +236,7 @@ internal static class VertexBpmnAppHostTopology
     /// <summary>
     /// Registers the Fachportal (LC06): BFF-Host + Blazor-WASM-Client, verbraucht die API.
     /// </summary>
-    private static void ConfigurePortal(IDistributedApplicationBuilder builder, IResourceBuilder<ProjectResource> api)
+    private static void ConfigurePortal(IDistributedApplicationBuilder builder, IResourceBuilder<DotnetProjectResource> api)
     {
         if (!IsPortalEnabled(builder))
         {
@@ -243,7 +244,7 @@ internal static class VertexBpmnAppHostTopology
         }
 
         builder
-            .AddProject<Projects.VertexBPMN_Portal>("portal")
+            .AddDotnetProject("portal", "../VertexBPMN.Portal/VertexBPMN.Portal.csproj")
             .WithHttpEndpoint(
                 port: 5281,
                 name: "http")
@@ -259,10 +260,10 @@ internal static class VertexBpmnAppHostTopology
     private static IResourceBuilder<RabbitMQServerResource> ConfigureRabbitMq(IDistributedApplicationBuilder builder)
         => builder.AddRabbitMQ("messaging").WithManagementPlugin().WithDataVolume();
 
-    private static void ConfigureDevelopmentStudio(IDistributedApplicationBuilder builder, IResourceBuilder<ProjectResource> api)
+    private static void ConfigureDevelopmentStudio(IDistributedApplicationBuilder builder, IResourceBuilder<DotnetProjectResource> api)
     {
         builder
-            .AddProject<Projects.VertexBPMN_Studio>("studio")
+            .AddDotnetProject("studio", "../VertexBPMN.Studio/VertexBPMN.Studio.csproj")
             .WithHttpEndpoint(
                 port: 5263,
                 name: "http")
@@ -280,7 +281,7 @@ internal static class VertexBpmnAppHostTopology
                 api.GetEndpoint("http"));
     }
 
-    private static void ConfigureExternalApiEnvironment(IResourceBuilder<ProjectResource> api, string? oidcAuthority)
+    private static void ConfigureExternalApiEnvironment(IResourceBuilder<DotnetProjectResource> api, string? oidcAuthority)
     {
         if (oidcAuthority is not null)
         {
@@ -301,11 +302,11 @@ internal static class VertexBpmnAppHostTopology
         }
     }
 
-    private static void ConfigureExternalStudio(IDistributedApplicationBuilder builder, IResourceBuilder<ProjectResource> api,
+    private static void ConfigureExternalStudio(IDistributedApplicationBuilder builder, IResourceBuilder<DotnetProjectResource> api,
         string? oidcAuthority, IResourceBuilder<ParameterResource>? studioClientSecret)
     {
         var studio = builder
-            .AddProject<Projects.VertexBPMN_Studio>("studio")
+            .AddDotnetProject("studio", "../VertexBPMN.Studio/VertexBPMN.Studio.csproj")
             .WithHttpEndpoint(
                 port: 5263,
                 name: "http")
@@ -336,7 +337,7 @@ internal static class VertexBpmnAppHostTopology
     }
 
     private static void ConfigureContractReviewer(IDistributedApplicationBuilder builder,
-        IResourceBuilder<ProjectResource> api, string oidcAuthority, IResourceBuilder<ParameterResource> workerClientSecret)
+        IResourceBuilder<DotnetProjectResource> api, string oidcAuthority, IResourceBuilder<ParameterResource> workerClientSecret)
     {
 var tenant = builder.Configuration["VertexBPMN:ContractReviewer:TenantId"]?.Trim();
         var model = builder.Configuration["VertexBPMN:ContractReviewer:Model"]?.Trim();
@@ -360,7 +361,7 @@ var tenant = builder.Configuration["VertexBPMN:ContractReviewer:TenantId"]?.Trim
             .WithEnvironment("ExternalTasks__Contracts__0__MaxDeadlineSeconds", "300");
         ConfigureContractFields(api);
 
-        builder.AddProject<Projects.VertexBPMN_AgentWorker>("agent-worker")
+        builder.AddDotnetProject("agent-worker", "../VertexBPMN.AgentWorker/VertexBPMN.AgentWorker.csproj")
             .WithReference(api)
             .WaitFor(api)
             .WithEnvironment("ExternalTaskWorker__Enabled", "true")

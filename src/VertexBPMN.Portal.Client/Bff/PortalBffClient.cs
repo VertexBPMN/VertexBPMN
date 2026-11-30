@@ -47,8 +47,17 @@ public sealed class PortalBffClient
     public Task<BffResult<TaskStatusView>> GetTaskStatusAsync(string applicationId, Guid taskId, CancellationToken ct = default)
         => GetJsonAsync<TaskStatusView>($"api/bff/applications/{applicationId}/tasks/{taskId}/status", ct);
 
-    public Task<BffResult<TaskInboxPage>> GetInboxAsync(int page = 1, int pageSize = 20, CancellationToken ct = default)
-        => GetJsonAsync<TaskInboxPage>($"api/bff/tasks/inbox?page={page}&pageSize={pageSize}", ct);
+    public async Task<BffResult<TaskInboxPage>> GetInboxAsync(int page = 1, int pageSize = 20, CancellationToken ct = default)
+    {
+        using var response = await _http.GetAsync($"api/bff/tasks/inbox?page={page}&pageSize={pageSize}", ct).ConfigureAwait(false);
+        if (!response.IsSuccessStatusCode)
+        {
+            return await ToFailureAsync<TaskInboxPage>(response, ct).ConfigureAwait(false);
+        }
+        var inbox = await response.Content.ReadFromJsonAsync<TaskInboxPage>(ct).ConfigureAwait(false);
+        var owner = response.Headers.TryGetValues("X-Vertex-Draft-Owner", out var owners) ? owners.SingleOrDefault() : null;
+        return BffResult<TaskInboxPage>.Success(inbox! with { OfflineOwner = owner });
+    }
 
     public Task<BffResult> ClaimTaskAsync(Guid taskId, CancellationToken ct = default)
         => PostNoContentAsync($"api/bff/tasks/inbox/{taskId}/claim", null, ct);

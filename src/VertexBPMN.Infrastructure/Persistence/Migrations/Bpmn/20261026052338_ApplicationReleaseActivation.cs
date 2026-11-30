@@ -6,7 +6,7 @@
 namespace VertexBPMN.Infrastructure.Persistence.Migrations.Bpmn;
 
     /// <inheritdoc />
-    public partial class ApplicationReleaseActivation : Migration
+    public partial class ApplicationReleaseActivation : SharedBpmnMigration
     {
         /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)

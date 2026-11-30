@@ -7,7 +7,7 @@ namespace VertexBPMN.Infrastructure.Persistence.Migrations.Bpmn;
 [System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "MA0048", Justification = "EF migrations use timestamp-prefixed file names.")]
 [DbContext(typeof(BpmnDbContext))]
 [Migration("20261027170000_EndpointOperationIdempotencyKey")]
-public sealed class EndpointOperationIdempotencyKey : Migration
+public sealed class EndpointOperationIdempotencyKey : SharedBpmnMigration
 {
     private const string Table = "ApplicationEndpointOperations";
     private const string KeyColumn = "IdempotencyKey";

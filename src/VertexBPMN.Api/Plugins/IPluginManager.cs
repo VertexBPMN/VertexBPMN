@@ -17,6 +17,8 @@ public interface IPluginManager
     Task<bool> DisablePluginAsync(string pluginId);
     Task<T?> GetPluginServiceAsync<T>(string pluginId) where T : class;
     Task<PluginExecutionResult> ExecutePluginMethodAsync(string pluginId, string methodName, params object[] parameters);
+    Task<PluginExecutionResult> ExecutePluginMethodAsync(string pluginId, string methodName, object[] parameters, CancellationToken cancellationToken)
+        => ExecutePluginMethodAsync(pluginId, methodName, parameters);
     Task<List<PluginExtensionPoint>> GetAvailableExtensionPointsAsync();
     Task<bool> RegisterExtensionPointAsync(PluginExtensionPoint extensionPoint);
 }

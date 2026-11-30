@@ -5,6 +5,19 @@ namespace VertexBPMN.Tests.Unit.Application;
 
 public sealed class N8nWorkflowImporterTests
 {
+	[Theory]
+	[InlineData("""{"url":"={{ $json.url }}"}""")]
+	[InlineData("""{"url":"https://example.test/resource","sendHeaders":true}""")]
+	[InlineData("""{"url":"https://example.test/resource","method":false}""")]
+	public void UnmappedHttpSettingsRequireAttentionBeforeExecution(string parameters)
+	{
+		var workflow = """{"nodes":[{"name":"Request","type":"n8n-nodes-base.httpRequest","parameters":PARAMETERS}]}"""
+			.Replace("PARAMETERS", parameters, StringComparison.Ordinal);
+		var imported = new N8nWorkflowImporter().Import(workflow, []);
+		Assert.Equal(N8nImportDisposition.NeedsReview, Assert.Single(imported.Report).Disposition);
+		Assert.DoesNotContain("bindingVersion=", imported.BpmnXml, StringComparison.Ordinal);
+	}
+
 	[Fact]
 	public void Import_DoesNotCreateCredentialReference_WhenTenantHasNoUniqueMatch()
 	{

@@ -1,6 +1,5 @@
 using System.Collections.Concurrent;
 using System.Reflection;
-using System.Text.Json;
 
 namespace VertexBPMN.Api.Plugins;
 internal sealed class PluginManager : IPluginManager, IDisposable
@@ -10,14 +9,14 @@ internal sealed class PluginManager : IPluginManager, IDisposable
 	private readonly IConfiguration _configuration;
 	private readonly ConcurrentDictionary<string, LoadedPlugin> _loadedPlugins = new(StringComparer.Ordinal);
 	private readonly ConcurrentDictionary<string, PluginExtensionPoint> _extensionPoints = new(StringComparer.Ordinal);
-	private readonly ConcurrentDictionary<string, PluginAssemblyLoadContext> _assemblyContexts = new(StringComparer.Ordinal);
+	private int _changingPlugins;
 	private readonly PluginSecurityManager _securityManager;
 	public PluginManager(ILogger<PluginManager> logger, IServiceProvider serviceProvider, IConfiguration configuration)
 	{
 		_logger = logger;
 		_serviceProvider = serviceProvider;
 		_configuration = configuration;
-		_securityManager = new PluginSecurityManager(logger);
+		_securityManager = new PluginSecurityManager(configuration);
 		// Register default extension points
 		InitializeDefaultExtensionPoints();
 	}
@@ -26,53 +25,23 @@ internal sealed class PluginManager : IPluginManager, IDisposable
 
 	public async Task<PluginLoadResult> LoadPluginAsync(string pluginPath)
 	{
+		if (Interlocked.Exchange(ref _changingPlugins, 1) != 0)
+		{
+			return new PluginLoadResult { Error = "Another plugin load or unload is in progress." };
+		}
 		try
 		{
-			if (_logger.IsEnabled(Microsoft.Extensions.Logging.LogLevel.Information))
+			var verified = await _securityManager.VerifyAsync(pluginPath);
+			if (_loadedPlugins.ContainsKey(verified.Metadata.Id))
 			{
-				_logger.LogInformation("Loading plugin from path: {PluginPath}", pluginPath);
+				return new PluginLoadResult { Error = $"Plugin {verified.Metadata.Id} is already loaded." };
 			}
-			var (metadata, validationError) = await ValidatePluginForLoadingAsync(pluginPath);
-			if (metadata is null)
+			var dependencies = await ValidatePluginDependenciesAsync(verified.Metadata);
+			if (!dependencies.IsValid)
 			{
-				return new PluginLoadResult { Success = false, Error = validationError };
+				return new PluginLoadResult { Error = dependencies.Reason };
 			}
-
-			// Create assembly load context
-			var assemblyContext = new PluginAssemblyLoadContext(metadata.Id);
-			var assembly = assemblyContext.LoadFromAssemblyPath(pluginPath);
-			// Load plugin instance
-			var pluginInstance = await CreatePluginInstanceAsync(assembly);
-			if (pluginInstance == null)
-			{
-				return new PluginLoadResult
-				{
-					Success = false,
-					Error = "Failed to create plugin instance"
-				};
-			}
-
-			// Register plugin services
-			var serviceContainer = new PluginServiceContainer();
-			await pluginInstance.RegisterServicesAsync(serviceContainer);
-			// Create loaded plugin
-			var loadedPlugin = CreateLoadedPlugin(metadata, pluginInstance, assembly, assemblyContext, serviceContainer);
-			_loadedPlugins[metadata.Id] = loadedPlugin;
-			_assemblyContexts[metadata.Id] = assemblyContext;
-			// Initialize plugin
-			await pluginInstance.InitializeAsync(CreatePluginContext(loadedPlugin));
-			// Register extension points
-			await RegisterPluginExtensionPointsAsync(loadedPlugin);
-			if (_logger.IsEnabled(Microsoft.Extensions.Logging.LogLevel.Information))
-			{
-				_logger.LogInformation("Plugin {PluginId} loaded successfully", metadata.Id);
-			}
-			return new PluginLoadResult
-			{
-				Success = true,
-				PluginId = metadata.Id,
-				PluginInfo = CreatePluginInfo(loadedPlugin)
-			};
+			return await ActivateVerifiedAsync(verified);
 		}
 		catch (Exception ex)
 		{
@@ -82,6 +51,60 @@ internal sealed class PluginManager : IPluginManager, IDisposable
 				Success = false,
 				Error = ex.Message
 			};
+		}
+		finally
+		{
+			Volatile.Write(ref _changingPlugins, 0);
+		}
+	}
+
+	private async Task<PluginLoadResult> ActivateVerifiedAsync(PluginSecurityManager.VerifiedPlugin verified)
+	{
+		var metadata = verified.Metadata;
+		var context = new PluginAssemblyLoadContext(metadata.Id);
+		IPlugin? instance = null;
+		LoadedPlugin? loaded = null;
+		try
+		{
+			await using var stream = new MemoryStream(verified.AssemblyBytes, writable: false);
+			var assembly = context.LoadFromStream(stream);
+			instance = await CreatePluginInstanceAsync(assembly) ?? throw new InvalidDataException("Failed to create plugin instance.");
+			var services = new PluginServiceContainer();
+			await instance.RegisterServicesAsync(services);
+			loaded = CreateLoadedPlugin(metadata, instance, assembly, context, services);
+			await instance.InitializeAsync(CreatePluginContext(loaded));
+			await RegisterPluginExtensionPointsAsync(loaded);
+			var info = CreatePluginInfo(loaded);
+			_loadedPlugins[metadata.Id] = loaded;
+			return new PluginLoadResult { Success = true, PluginId = metadata.Id, PluginInfo = info };
+		}
+		catch
+		{
+			try
+			{
+				if (loaded is not null)
+				{
+					await UnregisterPluginExtensionPointsAsync(loaded);
+					await loaded.Instance.ShutdownAsync();
+				}
+			}
+			finally
+			{
+				DisposePlugin(instance, context);
+			}
+			throw;
+		}
+	}
+
+	private static void DisposePlugin(IPlugin? instance, PluginAssemblyLoadContext context)
+	{
+		try
+		{
+			(instance as IDisposable)?.Dispose();
+		}
+		finally
+		{
+			context.Unload();
 		}
 	}
 
@@ -98,36 +121,12 @@ internal sealed class PluginManager : IPluginManager, IDisposable
 		Status = PluginStatus.Loaded
 	};
 
-	private async Task<(PluginMetadata? Metadata, string? Error)> ValidatePluginForLoadingAsync(string pluginPath)
-	{
-		if (!File.Exists(pluginPath))
-		{
-			return (null, $"Plugin file not found: {pluginPath}");
-		}
-
-		var securityResult = await _securityManager.ValidatePluginAsync(pluginPath);
-		if (!securityResult.IsValid)
-		{
-			return (null, $"Security validation failed: {securityResult.Reason}");
-		}
-
-		var metadata = await LoadPluginMetadataAsync(pluginPath);
-		if (metadata is null)
-		{
-			return (null, "Failed to load plugin metadata");
-		}
-
-		if (_loadedPlugins.ContainsKey(metadata.Id))
-		{
-			return (null, $"Plugin {metadata.Id} is already loaded");
-		}
-
-		var dependencies = await ValidatePluginDependenciesAsync(metadata);
-		return dependencies.IsValid ? (metadata, null) : (null, $"Dependency validation failed: {dependencies.Reason}");
-	}
-
 	public async Task<bool> UnloadPluginAsync(string pluginId)
 	{
+		if (Interlocked.Exchange(ref _changingPlugins, 1) != 0)
+		{
+			return false;
+		}
 		try
 		{
 			if (!_loadedPlugins.TryRemove(pluginId, out var loadedPlugin))
@@ -140,20 +139,14 @@ internal sealed class PluginManager : IPluginManager, IDisposable
 			{
 				_logger.LogInformation("Unloading plugin {PluginId}", pluginId);
 			}
-			// Shutdown plugin
-			await loadedPlugin.Instance.ShutdownAsync();
-			// Unregister extension points
-			await UnregisterPluginExtensionPointsAsync(loadedPlugin);
-			// Dispose resources
-			if (loadedPlugin.Instance is IDisposable disposableInstance)
+			try
 			{
-				disposableInstance.Dispose();
+				await loadedPlugin.Instance.ShutdownAsync();
 			}
-
-			// Unload assembly context
-			if (_assemblyContexts.TryRemove(pluginId, out var assemblyContext))
+			finally
 			{
-				assemblyContext.Unload();
+				await UnregisterPluginExtensionPointsAsync(loadedPlugin);
+				DisposePlugin(loadedPlugin.Instance, loadedPlugin.AssemblyContext);
 			}
 
 			if (_logger.IsEnabled(Microsoft.Extensions.Logging.LogLevel.Information))
@@ -166,6 +159,10 @@ internal sealed class PluginManager : IPluginManager, IDisposable
 		{
 			_logger.LogError(ex, "Error unloading plugin {PluginId}", pluginId);
 			return false;
+		}
+		finally
+		{
+			Volatile.Write(ref _changingPlugins, 0);
 		}
 	}
 
@@ -253,7 +250,10 @@ internal sealed class PluginManager : IPluginManager, IDisposable
 		return null;
 	}
 
-	public async Task<PluginExecutionResult> ExecutePluginMethodAsync(string pluginId, string methodName, params object[] parameters)
+	public Task<PluginExecutionResult> ExecutePluginMethodAsync(string pluginId, string methodName, params object[] parameters)
+		=> ExecutePluginMethodAsync(pluginId, methodName, parameters, CancellationToken.None);
+
+	public async Task<PluginExecutionResult> ExecutePluginMethodAsync(string pluginId, string methodName, object[] parameters, CancellationToken cancellationToken)
 	{
 		try
 		{
@@ -274,7 +274,7 @@ internal sealed class PluginManager : IPluginManager, IDisposable
 			}
 
 			// Security check
-			if (!await _securityManager.CanExecuteMethodAsync(methodName))
+			if (!PluginSecurityManager.CanExecuteMethod(methodName))
 			{
 				return new PluginExecutionResult
 				{
@@ -282,14 +282,14 @@ internal sealed class PluginManager : IPluginManager, IDisposable
 					Error = $"Security policy prevents execution of method {methodName}"};
 			}
 
-			var result = await loadedPlugin.Instance.ExecuteMethodAsync(methodName, parameters);
+			var result = await loadedPlugin.Instance.ExecuteMethodAsync(methodName, parameters, cancellationToken);
 			return new PluginExecutionResult
 			{
 				Success = true,
 				Result = result
 			};
 		}
-		catch (Exception ex)
+		catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
 		{
 			_logger.LogError(ex, "Error executing method {MethodName} in plugin {PluginId}", methodName, pluginId);
 			return new PluginExecutionResult
@@ -350,28 +350,6 @@ internal sealed class PluginManager : IPluginManager, IDisposable
 		}
 
 		return new PluginExtensionPoint { Id = id, Name = name, Description = description, InterfaceType = interfaceType.FullName!, Parameters = parameters };
-	}
-
-	private async Task<PluginMetadata?> LoadPluginMetadataAsync(string pluginPath)
-	{
-		try
-		{
-			var pluginDirectory = Path.GetDirectoryName(pluginPath);
-			var metadataPath = Path.Combine(pluginDirectory!, "plugin.json");
-			if (!File.Exists(metadataPath))
-			{
-				_logger.LogWarning("Plugin metadata file not found: {MetadataPath}", metadataPath);
-				return null;
-			}
-
-			var metadataJson = await File.ReadAllTextAsync(metadataPath);
-			return JsonSerializer.Deserialize<PluginMetadata>(metadataJson);
-		}
-		catch (Exception ex)
-		{
-			_logger.LogError(ex, "Error loading plugin metadata from {PluginPath}", pluginPath);
-			return null;
-		}
 	}
 
 	private async Task<ValidationResult> ValidatePluginDependenciesAsync(PluginMetadata metadata)
@@ -457,22 +435,14 @@ internal sealed class PluginManager : IPluginManager, IDisposable
 
 	private async Task RegisterPluginExtensionPointsAsync(LoadedPlugin loadedPlugin)
 	{
-		try
+		var pluginExtensionPoints = await loadedPlugin.Instance.GetExtensionPointsAsync();
+		foreach (var extensionPoint in pluginExtensionPoints)
 		{
-			var pluginExtensionPoints = await loadedPlugin.Instance.GetExtensionPointsAsync();
-			foreach (var extensionPoint in pluginExtensionPoints)
+			extensionPoint.ProviderId = loadedPlugin.Id;
+			if (!_extensionPoints.TryAdd(extensionPoint.Id, extensionPoint))
 			{
-				extensionPoint.ProviderId = loadedPlugin.Id;
-				_extensionPoints[extensionPoint.Id] = extensionPoint;
-				if (_logger.IsEnabled(Microsoft.Extensions.Logging.LogLevel.Debug))
-				{
-					_logger.LogDebug("Registered extension point {ExtensionPointId} from plugin {PluginId}", extensionPoint.Id, loadedPlugin.Id);
-				}
+				throw new InvalidDataException($"Plugin extension point '{extensionPoint.Id}' is already registered.");
 			}
-		}
-		catch (Exception ex)
-		{
-			_logger.LogError(ex, "Error registering extension points for plugin {PluginId}", loadedPlugin.Id);
 		}
 	}
 
@@ -531,17 +501,5 @@ internal sealed class PluginManager : IPluginManager, IDisposable
 			}
 		}
 
-		// Dispose assembly contexts
-		foreach (var assemblyContext in _assemblyContexts.Values)
-		{
-			try
-			{
-				assemblyContext.Unload();
-			}
-			catch (Exception ex)
-			{
-				_logger.LogError(ex, "Error disposing assembly context");
-			}
-		}
 	}
 }

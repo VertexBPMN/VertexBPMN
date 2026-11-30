@@ -393,7 +393,7 @@ internal sealed class CliApplication
 		}
 	}
 
-	private async Task PrintValidationAsync(string bpmnXml)
+	private async Task<bool> PrintValidationAsync(string bpmnXml)
 	{
 		var validation = await _validationService.ValidateBpmnAsync(bpmnXml);
 		await _output.WriteLineAsync(validation.IsValid ? "BPMN is valid." : "BPMN is invalid.");
@@ -406,6 +406,7 @@ internal sealed class CliApplication
 		{
 			await _output.WriteLineAsync($"Warning: {warning}");
 		}
+		return validation.IsValid;
 	}
 
 	private static Guid ParseGuid(string value) => Guid.TryParse(value, out var id) ? id : throw new CliUsageException($"Invalid trigger id: {value}");
@@ -649,8 +650,7 @@ internal sealed class CliApplication
 	private async Task<int> RunValidateCommandAsync(string[] args)
 	{
 		RequireArguments(args, 2);
-		await PrintValidationAsync(await ReadFileAsync(args[1]));
-		return 0;
+		return await PrintValidationAsync(await ReadFileAsync(args[1])) ? 0 : 1;
 	}
 
 	private async Task<int> RunImportN8nCommandAsync(string[] args, CancellationToken cancellationToken)

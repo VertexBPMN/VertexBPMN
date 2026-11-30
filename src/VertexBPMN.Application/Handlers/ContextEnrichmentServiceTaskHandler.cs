@@ -1,5 +1,6 @@
 using System.Text;
 using System.Text.Json;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using OpenTelemetry.Trace;
 using VertexBPMN.Application.Extensions;
@@ -12,14 +13,20 @@ namespace VertexBPMN.Application.Handlers;
 /// Context enrichment service task handler that fetches and integrates external data sources
 /// to enhance process variables with additional context information from APIs, databases, or services.
 /// </summary>
-public class ContextEnrichmentServiceTaskHandler : IServiceTaskHandler
+public class ContextEnrichmentServiceTaskHandler : ITenantServiceTaskHandler
 {
 	private readonly HttpClient _httpClient;
 	private readonly ILogger<ContextEnrichmentServiceTaskHandler> _logger;
 	private readonly Tracer _tracer;
+	private readonly IServiceScopeFactory? _scopes;
+	private const int MaxSourceBytes = 1024 * 1024;
 
 	public ContextEnrichmentServiceTaskHandler(HttpClient httpClient, ILogger<ContextEnrichmentServiceTaskHandler> logger, TracerProvider tracerProvider)
+		: this(httpClient, logger, tracerProvider, null) { }
+
+	public ContextEnrichmentServiceTaskHandler(HttpClient httpClient, ILogger<ContextEnrichmentServiceTaskHandler> logger, TracerProvider tracerProvider, IServiceScopeFactory? scopes)
 	{
+		_scopes = scopes;
 		_httpClient = httpClient ?? throw new ArgumentNullException(nameof(httpClient));
 		_logger = logger ?? throw new ArgumentNullException(nameof(logger));
 		_tracer = (tracerProvider ?? TracerProvider.Default).GetTracer("VertexBPMN.ContextEnrichment");
@@ -28,61 +35,60 @@ public class ContextEnrichmentServiceTaskHandler : IServiceTaskHandler
 	/// <summary>
 	/// Executes context enrichment by fetching data from external sources and merging it into process variables.
 	/// </summary>
-	public async Task ExecuteAsync(IDictionary<string, string> attributes, IDictionary<string, object> variables, CancellationToken ct = default)
+	public Task ExecuteAsync(IDictionary<string, string> attributes, IDictionary<string, object> variables, CancellationToken ct = default)
+		=> ExecuteAsync(null, attributes, variables, ct);
+
+	public async Task ExecuteAsync(string? tenantId, IDictionary<string, string> attributes, IDictionary<string, object> variables, CancellationToken cancellationToken)
 	{
 		using var span = _tracer.StartActiveSpan("ContextEnrichment.ExecuteTask");
-
+		var config = ParseConfiguration(attributes);
 		try
 		{
-			var config = ParseConfiguration(attributes);
-			span.SetAttribute("context.source_type", config.SourceType);
-			span.SetAttribute("context.enrichment_type", config.EnrichmentType);
-
-			if (_logger.IsEnabled(Microsoft.Extensions.Logging.LogLevel.Information))
+			if (!string.IsNullOrWhiteSpace(config.TransformExpression))
 			{
-				_logger.LogInformation("Executing context enrichment from {SourceType} with type {EnrichmentType}",
-				config.SourceType, config.EnrichmentType);
+				FeelEvaluator.ValidateExpression(config.TransformExpression);
 			}
-
-			switch (config.SourceType.ToLowerInvariant())
+			var source = config.SourceType.ToLowerInvariant();
+			span.SetAttribute("context.source_type", source);
+			var data = source switch
 			{
-				case "api":
-				case "rest":
-					await EnrichFromRestApiAsync(config, variables, span, ct);
-					break;
-				case "database":
-				case "db":
-					await EnrichFromDatabaseAsync(config, variables, span);
-					break;
-				case "file":
-				case "filesystem":
-					await EnrichFromFileSystemAsync(config, variables, span, ct);
-					break;
-				case "memory":
-				case "cache":
-					await EnrichFromMemoryAsync(config, variables, span);
-					break;
-				case "mock":
-					await EnrichFromMockAsync(config, variables);
-					break;
-				case "composite":
-					await EnrichFromMultipleSourcesAsync(config, variables, span, ct);
-					break;
-				default:
-					throw new ServiceTaskExecutionException($"Unsupported source type: {config.SourceType}");
+				"api" or "rest" => await ReadRestAsync(config, variables, cancellationToken),
+				"file" or "filesystem" => await ReadFileAsync(config.SourceUrl, cancellationToken),
+				"database" or "db" => await ReadDatabaseAsync(RequiredTenant(tenantId), config, variables, cancellationToken),
+				"memory" or "cache" => ReadCache(RequiredTenant(tenantId), config.CacheKey),
+				"composite" => await ReadCompositeAsync(RequiredTenant(tenantId), config, variables, cancellationToken),
+				"mock" => new Dictionary<string, object>(StringComparer.Ordinal)
+				{
+					["dataType"] = config.DataType, ["entityId"] = variables.GetValueOrDefault("entityId", string.Empty)?.ToString() ?? string.Empty,
+					["enrichmentSource"] = "mock", ["enrichedAt"] = DateTime.UtcNow
+				},
+				_ => throw new ServiceTaskExecutionException($"Unsupported context source '{source}'.")
+			};
+			var result = Transform(data, config);
+			if (source == "mock" && config.MergeStrategy == "replace")
+			{
+				variables[config.ResultVariable] = JsonSerializer.Serialize(result, JsonOptions);
 			}
-
+			else
+			{
+				MergeEnrichedData(result, config, variables);
+			}
 			span.SetStatus(Status.Ok);
-			_logger.LogInformation("Context enrichment completed successfully");
 		}
-		catch (Exception ex) when (ex is not ServiceTaskExecutionException)
+		catch (Exception ex) when (ex is not OperationCanceledException)
 		{
-			var errorMessage = $"Context enrichment execution failed: {ex.Message}";
-			_logger.LogError(ex, "Context enrichment execution failed: {ErrorMessage}", ex.Message);
-			span.SetStatus(Status.Error.WithDescription(errorMessage));
-			throw new ServiceTaskExecutionException(errorMessage, ex);
+			span.SetStatus(Status.Error);
+			_logger.LogWarning("Context enrichment from {SourceType} failed ({ExceptionType})", config.SourceType, ex.GetType().Name);
+			if (config.FailOnError)
+			{
+				throw new ServiceTaskExecutionException("Context enrichment failed. " + ex.Message, ex);
+			}
+			variables[config.ResultVariable] = new Dictionary<string, object>(StringComparer.Ordinal) { ["error"] = ex.Message };
 		}
 	}
+
+	private static string RequiredTenant(string? tenant) => !string.IsNullOrWhiteSpace(tenant)
+		? tenant : throw new ServiceTaskExecutionException("A runtime tenant is required for this context source.");
 
 	private ContextEnrichmentConfiguration ParseConfiguration(IDictionary<string, string> attributes)
 	{
@@ -105,8 +111,7 @@ public class ContextEnrichmentServiceTaskHandler : IServiceTaskHandler
 			CacheKey = attributes.GetValueOrDefault("context:cacheKey", ""),
 			CacheTtl = int.TryParse(attributes.GetValueOrDefault("context:cacheTtl", "0"), out var ttl) ? ttl : 0,
 			RetryCount = int.TryParse(attributes.GetValueOrDefault("context:retryCount", "3"), out var retries) ? retries : 3,
-			FailOnError = string.Equals(attributes.GetValueOrDefault("context:failOnError", "true"), "true"
-, StringComparison.InvariantCultureIgnoreCase)
+			FailOnError = string.Equals(attributes.GetValueOrDefault("context:failOnError", "true"), "true", StringComparison.OrdinalIgnoreCase)
 		};
 	}
 
@@ -141,45 +146,41 @@ public class ContextEnrichmentServiceTaskHandler : IServiceTaskHandler
 		};
 	}
 
-	private async Task EnrichFromRestApiAsync(ContextEnrichmentConfiguration config, IDictionary<string, object> variables,
-		TelemetrySpan span, CancellationToken cancellationToken)
+	private async Task<Dictionary<string, object>> ReadRestAsync(ContextEnrichmentConfiguration config, IDictionary<string, object> variables, CancellationToken ct)
 	{
-		if (string.IsNullOrEmpty(config.SourceUrl))
-		{
-			throw new ServiceTaskExecutionException("Source URL is required for REST API enrichment");
-		}
-
-		span.SetAttribute("context.api.url", config.SourceUrl);
-		span.SetAttribute("context.api.method", config.HttpMethod);
-
 		var url = BuildUrlWithParameters(config.SourceUrl, config.InputVariables, variables);
-		using var request = BuildRestRequest(config, url, variables);
-
-		var response = await SendRestRequestWithRetryAsync(request, config, cancellationToken);
-
-		if (response?.IsSuccessStatusCode != true)
+		using var deadline = CancellationTokenSource.CreateLinkedTokenSource(ct);
+		deadline.CancelAfter(TimeSpan.FromSeconds(config.Timeout));
+		try
 		{
-			var errorMessage = $"Context enrichment API call failed: {response?.StatusCode} - {response?.ReasonPhrase}";
-			if (config.FailOnError)
+			var attempt = 0;
+			while (true)
 			{
-				throw new ServiceTaskExecutionException(errorMessage);
+				using var request = BuildRestRequest(config, url, variables);
+				try
+				{
+					using var response = await _httpClient.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, deadline.Token);
+					if (!IsRetryableStatusCode(response.StatusCode) || attempt >= config.RetryCount)
+					{
+						if (!response.IsSuccessStatusCode)
+						{
+							throw new ServiceTaskExecutionException($"Context source returned HTTP {(int)response.StatusCode}.");
+						}
+						await response.Content.LoadIntoBufferAsync(MaxSourceBytes, deadline.Token);
+						return ParseContent(await response.Content.ReadAsStringAsync(deadline.Token));
+					}
+				}
+				catch (HttpRequestException ex) when (attempt < config.RetryCount && ex.HttpRequestError != HttpRequestError.ConfigurationLimitExceeded)
+				{
+					// A fresh request, including its body, is constructed for every attempt.
+				}
+				attempt++;
+				await Task.Delay(TimeSpan.FromSeconds(1 << Math.Min(attempt, 5)), deadline.Token);
 			}
-			_logger.LogWarning("Context enrichment API call failed: {Status}", errorMessage);
-			variables[config.ResultVariable] = new Dictionary<string, object>(StringComparer.Ordinal) { ["error"] = errorMessage };
-
-			return;
 		}
-
-		var responseContent = await response.Content.ReadAsStringAsync(cancellationToken);
-		span.SetAttribute("context.api.response_size", responseContent.Length);
-
-		// Process response
-		var enrichedData = ProcessApiResponse(responseContent, config);
-		MergeEnrichedData(enrichedData, config, variables);
-
-		if (_logger.IsEnabled(Microsoft.Extensions.Logging.LogLevel.Debug))
+		catch (OperationCanceledException ex) when (!ct.IsCancellationRequested)
 		{
-			_logger.LogDebug("Successfully enriched context from REST API: {Url}", url);
+			throw new ServiceTaskExecutionException("Context source timed out.", ex);
 		}
 	}
 
@@ -210,286 +211,153 @@ public class ContextEnrichmentServiceTaskHandler : IServiceTaskHandler
 		return request;
 	}
 
-	private async Task<HttpResponseMessage?> SendRestRequestWithRetryAsync(HttpRequestMessage request,
-		ContextEnrichmentConfiguration config, CancellationToken cancellationToken)
+	private async Task<Dictionary<string, object>> ReadDatabaseAsync(string tenant, ContextEnrichmentConfiguration config,
+		IDictionary<string, object> variables, CancellationToken ct)
 	{
-		// Configure timeout
-		using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(config.Timeout));
-		using var combinedCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, cts.Token);
+		await using var scope = (_scopes ?? throw new ServiceTaskExecutionException("Database context source is unavailable.")).CreateAsyncScope();
+		var query = BuildRequestBody(config.SourceQuery, variables);
+		var data = await scope.ServiceProvider.GetRequiredService<IContextEnrichmentReader>().ReadAsync(tenant, query, ct)
+			?? throw new ServiceTaskExecutionException("Context record was not found.");
+		if (config.CacheTtl > 0 && !string.IsNullOrWhiteSpace(config.CacheKey))
+		{
+			scope.ServiceProvider.GetRequiredService<ContextEnrichmentCache>().Write(tenant, config.CacheKey, data, config.CacheTtl);
+		}
+		return data;
+	}
 
-		var retryCount = 0;
-		HttpResponseMessage? response = null;
+	private Dictionary<string, object> ReadCache(string tenant, string key)
+	{
+		using var scope = (_scopes ?? throw new ServiceTaskExecutionException("Context cache is unavailable.")).CreateScope();
+		return scope.ServiceProvider.GetRequiredService<ContextEnrichmentCache>().Read(tenant, key)
+			?? throw new ServiceTaskExecutionException("Context cache entry was not found.");
+	}
 
-		while (retryCount <= config.RetryCount)
+	private async Task<Dictionary<string, object>> ReadCompositeAsync(string tenant, ContextEnrichmentConfiguration config, IDictionary<string, object> variables, CancellationToken ct)
+	{
+		var data = new Dictionary<string, object>(StringComparer.Ordinal);
+		var errors = new Dictionary<string, string>(StringComparer.Ordinal);
+		async Task AddAsync(string name, Func<Task<Dictionary<string, object>>> read)
 		{
 			try
 			{
-				response = await _httpClient.SendAsync(request, combinedCts.Token);
-
-				if (response.IsSuccessStatusCode)
-				{
-					break;
-				}
-
-				if (!IsRetryableStatusCode(response.StatusCode))
-				{
-					break;
-				}
-
-				retryCount++;
-				if (retryCount <= config.RetryCount)
-				{
-					await Task.Delay(TimeSpan.FromSeconds(Math.Pow(2, retryCount)), combinedCts.Token);
-				}
+				data[name] = await read();
 			}
-			catch (OperationCanceledException ex) when (cts.Token.IsCancellationRequested)
+			catch (Exception ex) when (!config.FailOnError && ex is not OperationCanceledException)
 			{
-				throw new ServiceTaskExecutionException($"Context enrichment API call timed out after {config.Timeout} seconds", ex);
-			}
-			catch (HttpRequestException)
-			{
-				retryCount++;
-				if (retryCount <= config.RetryCount)
-				{
-					await Task.Delay(TimeSpan.FromSeconds(Math.Pow(2, retryCount)), combinedCts.Token);
-				}
-				else
-				{
-					throw;
-				}
+				errors[name] = ex.Message;
 			}
 		}
-
-		return response;
+		if (!string.IsNullOrWhiteSpace(config.SourceQuery))
+		{
+			await AddAsync("database", () => ReadDatabaseAsync(tenant, config with { CacheTtl = 0 }, variables, ct));
+		}
+		if (!string.IsNullOrWhiteSpace(config.CacheKey))
+		{
+			await AddAsync("cache", () => Task.FromResult(ReadCache(tenant, config.CacheKey)));
+		}
+		if (!string.IsNullOrWhiteSpace(config.SourceUrl))
+		{
+			await AddAsync("api", () => ReadRestAsync(config, variables, ct));
+		}
+		if (errors.Count > 0)
+		{
+			data["errors"] = errors;
+		}
+		return data.Count > 0 ? data : throw new ServiceTaskExecutionException("Composite context requires at least one configured source.");
 	}
 
-	private static async Task EnrichFromDatabaseAsync(ContextEnrichmentConfiguration config, IDictionary<string, object> variables, TelemetrySpan span)
+	private static async Task<Dictionary<string, object>> ReadFileAsync(string path, CancellationToken ct)
 	{
-		// Placeholder for database enrichment
-		// In a real implementation, this would use Entity Framework or direct SQL
-		span.SetAttribute("context.db.query", config.SourceQuery);
-
-		var mockDatabaseData = new Dictionary<string, object>(StringComparer.Ordinal)
-		{
-			["customerInfo"] = new Dictionary<string, object>(StringComparer.Ordinal)
-			{
-				["tier"] = "Gold",
-				["creditScore"] = 750,
-				["accountType"] = "Premium"
-			},
-			["enrichmentSource"] = "database",
-			["enrichedAt"] = DateTime.UtcNow
-		};
-
-		MergeEnrichedData(mockDatabaseData, config, variables);
-		await Task.CompletedTask;
+		await using var stream = File.OpenRead(path);
+		using var content = new StreamContent(stream);
+		await content.LoadIntoBufferAsync(MaxSourceBytes, ct);
+		var text = await content.ReadAsStringAsync(ct);
+		var data = path.EndsWith(".json", StringComparison.OrdinalIgnoreCase)
+			? JsonSerializer.Deserialize<Dictionary<string, object>>(text, JsonOptions) ?? throw new JsonException("Expected a context object.")
+			: new Dictionary<string, object>(StringComparer.Ordinal) { ["fileContent"] = text };
+		data["filePath"] = path;
+		data["enrichmentSource"] = "filesystem";
+		data["enrichedAt"] = DateTime.UtcNow;
+		return data;
 	}
 
-	private async Task EnrichFromFileSystemAsync(ContextEnrichmentConfiguration config, IDictionary<string, object> variables,
-		TelemetrySpan span, CancellationToken cancellationToken)
-	{
-		if (string.IsNullOrEmpty(config.SourceUrl))
-		{
-			throw new ServiceTaskExecutionException("File path is required for filesystem enrichment");
-		}
-
-		span.SetAttribute("context.file.path", config.SourceUrl);
-
-		try
-		{
-			if (File.Exists(config.SourceUrl))
-			{
-				var fileContent = await File.ReadAllTextAsync(config.SourceUrl, cancellationToken);
-
-				var enrichedData = config.SourceUrl.EndsWith(".json", StringComparison.OrdinalIgnoreCase)
-					? JsonSerializer.Deserialize<Dictionary<string, object>>(fileContent, JsonOptions)
-								   ?? new Dictionary<string, object>(StringComparer.Ordinal)
-					: new Dictionary<string, object>(StringComparer.Ordinal) { ["fileContent"] = fileContent };
-
-				enrichedData["enrichmentSource"] = "filesystem";
-				enrichedData["filePath"] = config.SourceUrl;
-				enrichedData["enrichedAt"] = DateTime.UtcNow;
-
-				MergeEnrichedData(enrichedData, config, variables);
-			}
-			else if (config.FailOnError)
-			{
-				throw new ServiceTaskExecutionException($"File not found: {config.SourceUrl}");
-			}
-			else
-			{
-				_logger.LogWarning("File not found: {FilePath}", config.SourceUrl);
-				variables[config.ResultVariable] = new Dictionary<string, object>(StringComparer.Ordinal) { ["error"] = "File not found" };
-			}
-		}
-		catch (Exception ex) when (!(ex is ServiceTaskExecutionException))
-		{
-			if (config.FailOnError)
-			{
-				throw new ServiceTaskExecutionException($"Failed to read file {config.SourceUrl}: {ex.Message}", ex);
-			}
-			_logger.LogWarning(ex, "Failed to read file: {FilePath}", config.SourceUrl);
-
-			variables[config.ResultVariable] = new Dictionary<string, object>(StringComparer.Ordinal) { ["error"] = ex.Message };
-		}
-	}
-
-	private async Task EnrichFromMemoryAsync(ContextEnrichmentConfiguration config, IDictionary<string, object> variables, TelemetrySpan span)
-	{
-		// Placeholder for in-memory cache enrichment
-		span.SetAttribute("context.cache.key", config.CacheKey);
-
-		var mockCacheData = new Dictionary<string, object>(StringComparer.Ordinal)
-		{
-			["processHistory"] = new List<object>
-			{
-				new { processId = "proc-001", completedAt = DateTime.UtcNow.AddDays(-1), outcome = "success" },
-				new { processId = "proc-002", completedAt = DateTime.UtcNow.AddDays(-2), outcome = "success" }
-			},
-			["enrichmentSource"] = "memory",
-			["cacheKey"] = config.CacheKey,
-			["enrichedAt"] = DateTime.UtcNow
-		};
-
-		MergeEnrichedData(mockCacheData, config, variables);
-		await Task.CompletedTask;
-	}
-
-	private static async Task EnrichFromMockAsync(ContextEnrichmentConfiguration config, IDictionary<string, object> variables)
-	{
-		var dataType = config.DataType;
-		var entityId = variables.TryGetValue("entityId", out var idValue)
-			? idValue?.ToString() ?? string.Empty
-			: string.Empty;
-
-		var mockData = new Dictionary<string, object>(StringComparer.Ordinal)
-		{
-			["dataType"] = dataType,
-			["entityId"] = entityId,
-			["enrichmentSource"] = "mock",
-			["enrichedAt"] = DateTime.UtcNow
-		};
-
-		variables[config.ResultVariable] = JsonSerializer.Serialize(mockData, JsonOptions);
-		await Task.CompletedTask;
-	}
-
-	private async Task EnrichFromMultipleSourcesAsync(ContextEnrichmentConfiguration config, IDictionary<string, object> variables,
-		TelemetrySpan span, CancellationToken cancellationToken)
-	{
-		span.SetAttribute("context.composite.sources", "api,database,memory");
-
-		var compositeData = new Dictionary<string, object>(StringComparer.Ordinal);
-
-		// Combine data from multiple sources
-		try
-		{
-			// API data
-			if (!string.IsNullOrEmpty(config.SourceUrl))
-			{
-				var apiConfig = config with { SourceType = "api" };
-				await EnrichFromRestApiAsync(apiConfig, compositeData, span, cancellationToken);
-			}
-
-			// Database data (mock)
-			var dbData = new Dictionary<string, object>(StringComparer.Ordinal)
-			{
-				["dbCustomerData"] = new { id = 123, segment = "Premium" }
-			};
-			foreach (var (key, value) in dbData)
-			{
-				compositeData[key] = value;
-			}
-
-			// Memory data (mock)
-			var memoryData = new Dictionary<string, object>(StringComparer.Ordinal)
-			{
-				["recentActivity"] = new { lastLogin = DateTime.UtcNow.AddHours(-2), activityScore = 85 }
-			};
-			foreach (var (key, value) in memoryData)
-			{
-				compositeData[key] = value;
-			}
-
-			compositeData["enrichmentSource"] = "composite";
-			compositeData["enrichedAt"] = DateTime.UtcNow;
-
-			MergeEnrichedData(compositeData, config, variables);
-		}
-		catch (Exception) when (config.FailOnError)
-		{
-			throw;
-		}
-		catch (Exception ex)
-		{
-			_logger.LogWarning(ex, "Partial failure in composite enrichment");
-
-			variables[config.ResultVariable] = compositeData;
-		}
-	}
-
-	private static Dictionary<string, object> ProcessApiResponse(string responseContent, ContextEnrichmentConfiguration config)
+	private static Dictionary<string, object> ParseContent(string content)
 	{
 		try
 		{
-			var data = JsonSerializer.Deserialize<Dictionary<string, object>>(responseContent, JsonOptions)
-					   ?? new Dictionary<string, object>(StringComparer.Ordinal);
-
-			// Apply filter expression if provided
-			if (!string.IsNullOrEmpty(config.FilterExpression))
-			{
-				data = ApplyJsonPathFilter(data);
-			}
-
-			// Apply transform expression if provided
-			if (!string.IsNullOrEmpty(config.TransformExpression))
-			{
-				data = ApplyTransformation(data);
-			}
-
-			return data;
+			return JsonSerializer.Deserialize<Dictionary<string, object>>(content, JsonOptions) ?? new(StringComparer.Ordinal);
 		}
 		catch (JsonException)
 		{
-			// If not JSON, store as text
-			return new Dictionary<string, object>(StringComparer.Ordinal) { ["rawResponse"] = responseContent };
+			return new(StringComparer.Ordinal) { ["rawResponse"] = content };
 		}
 	}
 
-	private static void MergeEnrichedData(Dictionary<string, object> enrichedData, ContextEnrichmentConfiguration config,
-		IDictionary<string, object> variables)
+	private static object Transform(Dictionary<string, object> data, ContextEnrichmentConfiguration config)
 	{
-		switch (config.MergeStrategy.ToLowerInvariant())
+		object selected = data;
+		if (!string.IsNullOrWhiteSpace(config.FilterExpression))
 		{
-			case "replace":
-				variables[config.ResultVariable] = enrichedData;
-				break;
-			case "merge":
-				if (variables.TryGetValue(config.ResultVariable, out var existingValue) &&
-					existingValue is Dictionary<string, object> existingDict)
+			var path = config.FilterExpression.Split('.');
+			if (path[0] != "$")
+			{
+				throw new ServiceTaskExecutionException("Use $.property paths for context:filter.");
+			}
+			var value = JsonSerializer.SerializeToElement(data);
+			foreach (var name in path.Skip(1))
+			{
+				if (name.Length == 0 || value.ValueKind != JsonValueKind.Object || !value.TryGetProperty(name, out value))
 				{
-					foreach (var (key, value) in enrichedData)
-					{
-						existingDict[key] = value;
-					}
-					variables[config.ResultVariable] = existingDict;
+					throw new ServiceTaskExecutionException("Context filter selected no value.");
 				}
-				else
-				{
-					variables[config.ResultVariable] = enrichedData;
-				}
-				break;
-			case "flatten":
-				foreach (var (key, value) in enrichedData)
-				{
-					variables[$"context_{key}"] = value;
-				}
-				break;
-			default:
-				variables[config.ResultVariable] = enrichedData;
-				break;
+			}
+			selected = value;
 		}
+		if (string.IsNullOrWhiteSpace(config.TransformExpression))
+		{
+			return selected;
+		}
+		return FeelEvaluator.EvaluateExpression(config.TransformExpression,
+			new Dictionary<string, object>(StringComparer.Ordinal) { ["data"] = selected })
+			?? throw new ServiceTaskExecutionException("Context transformation produced no value.");
 	}
+
+	private static void MergeEnrichedData(object data, ContextEnrichmentConfiguration config, IDictionary<string, object> variables)
+	{
+		var strategy = config.MergeStrategy.ToLowerInvariant();
+		if (strategy == "replace")
+		{
+			variables[config.ResultVariable] = data;
+			return;
+		}
+		var fields = AsDictionary(data) ?? throw new ServiceTaskExecutionException("Merging or flattening a context requires an object.");
+		if (strategy == "flatten")
+		{
+			foreach (var (key, value) in fields)
+			{
+				variables["context_" + key] = value;
+			}
+			return;
+		}
+		if (strategy != "merge")
+		{
+			throw new ServiceTaskExecutionException("Unknown context merge strategy.");
+		}
+		var merged = variables.TryGetValue(config.ResultVariable, out var existing) ? AsDictionary(existing) : null;
+		merged = merged is null ? new(StringComparer.Ordinal) : new(merged, StringComparer.Ordinal);
+		foreach (var (key, value) in fields)
+		{
+			merged[key] = value;
+		}
+		variables[config.ResultVariable] = merged;
+	}
+
+	private static Dictionary<string, object>? AsDictionary(object? value) => value switch
+	{
+		Dictionary<string, object> result => result,
+		JsonElement { ValueKind: JsonValueKind.Object } json => json.Deserialize<Dictionary<string, object>>(JsonOptions),
+		_ => null
+	};
 
 	private static Dictionary<string, string> ParseHeaders(string headersString)
 	{
@@ -558,26 +426,16 @@ public class ContextEnrichmentServiceTaskHandler : IServiceTaskHandler
 
 	private static string BuildRequestBody(string template, IDictionary<string, object> variables)
 	{
+		if (!template.Contains('{', StringComparison.Ordinal))
+		{
+			return template;
+		}
 		var body = template;
 		foreach (var (key, value) in variables)
 		{
 			body = body.Replace($"{{{key}}}", value?.ToString() ?? "", StringComparison.Ordinal);
 		}
 		return body;
-	}
-
-	private static Dictionary<string, object> ApplyJsonPathFilter(Dictionary<string, object> data)
-	{
-		// Simplified JSONPath-like filtering
-		// In a real implementation, use a proper JSONPath library like JsonPath.Net
-		return data;
-	}
-
-	private static Dictionary<string, object> ApplyTransformation(Dictionary<string, object> data)
-	{
-		// Simplified transformation logic
-		// In a real implementation, use a transformation engine like Jint or similar
-		return data;
 	}
 
 	private static bool IsRetryableStatusCode(System.Net.HttpStatusCode statusCode)

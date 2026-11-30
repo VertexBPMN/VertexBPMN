@@ -18,6 +18,51 @@ Vorhandene lokale Dienste:
 
 Zugangsdaten über `VERTEXBPMN_WSLC_PASSWORD` oder Parameter bereitstellen, nicht committen. Nur lokale dedizierte Testdienste verwenden: Tests erstellen Datenbanken, Broker-Ressourcen und Testdaten. WSLC-Modus verwendet den vorhandenen Infrastrukturstarter; Existing startet keine Dienste. Für Entwicklung ist `-AllowDirty` möglich; selbst ein vollständig grüner Lauf erhält dann nur `DiagnosticPassed`.
 
+## Inbox auf SQL Server mit zwei API-Hosts prüfen
+
+Die Gruppe `SqlServerInboxAcceptance` benötigt einen isolierten SQL Server mit Rechten zum Anlegen und Löschen von Testdatenbanken. Sie synchronisiert zwei API-Hosts bei der ersten Zustellung und prüft Wiederholungen nach einem Neustart, die Mandantentrennung sowie die SQL-Server-Fehler 2601 und 2627. Jeder Fall migriert eine eigene Datenbank mit zufälligem Namen und löscht sie bei der Bereinigung.
+
+Auf Windows mit installiertem SQL Server Express LocalDB aus dem Repository-Stamm nach dem Release-Build ausführen:
+
+```powershell
+$testInstance = 'VertexInbox_' + [guid]::NewGuid().ToString('N').Substring(0, 12)
+sqllocaldb create $testInstance -s
+if ($LASTEXITCODE -ne 0) { throw 'LocalDB-Instanz konnte nicht erstellt werden.' }
+try {
+    $env:VERTEXBPMN_TEST_SQLSERVER_ADMIN = "Server=(localdb)\$testInstance;Database=master;Integrated Security=true;TrustServerCertificate=true;Pooling=false"
+    dotnet test --project tests/VertexBPMN.Tests/VertexBPMN.Tests.csproj -c Release --no-build --no-restore --filter-trait 'Category=SqlServerInboxAcceptance'
+    if ($LASTEXITCODE -ne 0) { throw 'SQL-Server-Inbox-Abnahme fehlgeschlagen.' }
+} finally {
+    Remove-Item Env:VERTEXBPMN_TEST_SQLSERVER_ADMIN -ErrorAction SilentlyContinue
+    sqllocaldb stop $testInstance
+    sqllocaldb delete $testInstance
+}
+```
+
+Für eine bereits bereitgestellte isolierte SQL-Server-Testinstanz genügt derselbe `dotnet test`-Aufruf mit deren administrativer Verbindung in `VERTEXBPMN_TEST_SQLSERVER_ADMIN`. Ein erfolgreicher Lauf umfasst zwei bestandene Fälle und null übersprungene Fälle.
+
+### Migration und Wiederherstellung
+
+Mit derselben Testinstanz und gesetztem `VERTEXBPMN_TEST_SQLSERVER_ADMIN` vor der Bereinigung die Migration der fünf fachlichen Datenbanken prüfen. Der BPMN-Vertrag erstellt einen synthetischen Bestand auf dem historischen Schema, migriert gespeicherte Formulare sowie eingefrorene Benutzertasks und vergleicht deren UTF-8-Hashes nach erneutem Öffnen. Die unabhängige Dependency Registry setzt im lokalen Profil SQLite ein.
+
+```powershell
+dotnet test --project tests/VertexBPMN.Tests/VertexBPMN.Tests.csproj -c Release --no-build --no-restore --filter-trait 'Category=SqlServerMigrationAcceptance'
+```
+
+Für die Wiederherstellung ein vorhandenes Testverzeichnis mit freiem Speicher wählen, das unter demselben absoluten Pfad für SQL Server und den Runner schreibbar ist. Auf LocalDB kann dies ein leeres Verzeichnis auf dem eigenen Datenlaufwerk sein. `SqlServerRecoveryAcceptance` sichert die BPMN-Datenbank mit `BACKUP DATABASE ... WITH CHECKSUM` und stellt sie mit `RESTORE DATABASE ... WITH CHECKSUM` unter neuem Namen wieder her. Der Test prüft eine offene Aufgabe und einen Timer und schließt die Aufgabe über einen frischen API-Host ab. Die Testdatenbanken und die Sicherungsdatei werden im Anschluss entfernt.
+
+```powershell
+$recoveryDirectory = New-Item -ItemType Directory -Path (Join-Path ([IO.Path]::GetTempPath()) ('VertexRecovery_' + [guid]::NewGuid().ToString('N')))
+try {
+    $env:VERTEXBPMN_TEST_SQLSERVER_BACKUP_DIR = $recoveryDirectory.FullName
+    dotnet test --project tests/VertexBPMN.Tests/VertexBPMN.Tests.csproj -c Release --no-build --no-restore --filter-trait 'Category=SqlServerRecoveryAcceptance'
+    if ($LASTEXITCODE -ne 0) { throw 'SQL-Server-Restore fehlgeschlagen.' }
+} finally {
+    Remove-Item Env:VERTEXBPMN_TEST_SQLSERVER_BACKUP_DIR -ErrorAction SilentlyContinue
+    if (-not (Get-ChildItem -LiteralPath $recoveryDirectory.FullName -Force)) { Remove-Item -LiteralPath $recoveryDirectory.FullName }
+}
+```
+
 ## Auswertung
 
 Berichte liegen unter `tests/VertexBPMN.Studio.UiTests/TestResults/production-readiness/<runId>/`. `summary.json` enthält Status, Commit, SDK, Zeitpunkte, gezählte Testfälle und nach dem Build Artefakthashes. Testgruppen werden auch bei Fehlschlag mit Dauer sowie Total/Passed/Failed/Skipped/Errors erfasst; bei fehlendem Bericht bleiben die Zählwerte unbekannt (`null`). Logs und XML-Ergebnisse sind lokale Diagnoseartefakte; vor Weitergabe auf sensible Inhalte prüfen, insbesondere Browser-Traces und XML-Testfehler. Die Konsolenlog-Redaktion ersetzt keine vollständige Inhaltsprüfung.

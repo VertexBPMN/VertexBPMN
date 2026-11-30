@@ -14,7 +14,9 @@ internal sealed class OllamaAgentRuntime(HttpClient client, IOptions<ContractRev
 	public async ValueTask<AgentRuntimeResponse> CompleteAsync(AgentRuntimeRequest request, CancellationToken cancellationToken)
 	{
 		var settings = options.Value;
-		var payload = new OllamaChatRequest(settings.Model, request.Messages.Select(MapMessage).ToArray(), request.Tools.Count == 0 ? null : request.Tools.Select(MapTool).ToArray(), request.OutputSchema, new OllamaOptions(0, request.MaximumOutputTokens), false, false, "0");
+		// The local tool executes immediately between rounds. A short lease also expires if the worker exits.
+		var keepAlive = request.HasFollowingRound ? "10s" : "0";
+		var payload = new OllamaChatRequest(settings.Model, request.Messages.Select(MapMessage).ToArray(), request.Tools.Count == 0 ? null : request.Tools.Select(MapTool).ToArray(), request.OutputSchema, new OllamaOptions(0, request.MaximumOutputTokens), false, false, keepAlive);
 		var payloadBytes = JsonSerializer.SerializeToUtf8Bytes(payload, JsonOptions);
 		if (payloadBytes.Length > (settings.MaximumDocumentBytes * 2) + 32_768)
 		{

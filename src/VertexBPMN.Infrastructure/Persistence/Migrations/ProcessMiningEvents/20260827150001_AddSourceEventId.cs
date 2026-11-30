@@ -17,14 +17,15 @@ public class AddSourceEventId : Migration
         migrationBuilder.AddColumn<Guid>(
             name: "SourceEventId",
             table: "Events",
-            type: "TEXT",
+            type: ActiveProvider == "Microsoft.EntityFrameworkCore.SqlServer" ? "uniqueidentifier" : "TEXT",
             nullable: true);
 
         migrationBuilder.CreateIndex(
             name: "IX_Events_SourceEventId",
             table: "Events",
             column: "SourceEventId",
-            unique: true);
+            unique: true,
+            filter: ActiveProvider == "Microsoft.EntityFrameworkCore.SqlServer" ? "[SourceEventId] IS NOT NULL" : null);
     }
 
     protected override void Down(MigrationBuilder migrationBuilder)

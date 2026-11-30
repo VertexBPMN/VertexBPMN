@@ -37,16 +37,18 @@ public sealed class PersonalTaskControllerTests
 	private static TaskInboxRow Row()
 		=> new(TaskId, "Approve", UserTaskStatus.Pending, Guid.NewGuid(), "tenant-a", DateTime.UtcNow, null, null, null);
 
-	[Fact]
-	public async Task Query_ReturnsMinimizedDtos_BoundedByClaimTenantAndCaller()
+	[Theory]
+	[InlineData(false)]
+	[InlineData(true)]
+	public async Task Query_ReturnsMinimizedDtos_BoundedByClaimTenantAndCaller(bool offlineGuards)
 	{
 		var personal = new Mock<IPersonalTaskService>();
 		personal.Setup(p => p.QueryInboxAsync(It.IsAny<TaskInboxQuery>(), TestContext.Current.CancellationToken))
 			.Returns(() => ValueTask.FromResult(new PagedTaskInbox(
-				new[] { Row() }, Total: 1, Page: 1, PageSize: 20)));
+				new[] { Row() with { Revision = 7, FormSchemaHash = "frozen" } }, Total: 1, Page: 1, PageSize: 20)));
 		var controller = Controller(personal);
 
-		var action = await controller.Query(search: null, page: 1, pageSize: 20, TestContext.Current.CancellationToken);
+		var action = await controller.Query(search: null, page: 1, pageSize: 20, offlineGuards: offlineGuards, ct: TestContext.Current.CancellationToken);
 
 		var page = Assert.IsType<PagedResultDto<PersonalTaskDto>>(action.Value);
 		var dto = Assert.Single(page.Items);
@@ -54,6 +56,7 @@ public sealed class PersonalTaskControllerTests
 		Assert.Equal(TaskId, dto.Id);
 		Assert.Equal("Approve", dto.Name);
 		Assert.Equal("pending", dto.Status);
+		Assert.Equal(offlineGuards ? new PersonalTaskDto.TaskSnapshot(7, "frozen") : null, dto.OfflineGuard);
 		Assert.True(PersonalTaskStatus.IsControlled(dto.Status));
 
 		personal.Verify(p => p.QueryInboxAsync(

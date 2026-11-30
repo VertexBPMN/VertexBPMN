@@ -14,8 +14,32 @@ public sealed class BffTaskController(IBffRuntimeGateway gateway) : ControllerBa
     public async Task<IActionResult> Inbox([FromQuery] int page = 1, [FromQuery] int pageSize = 20, CancellationToken ct = default)
     {
         var tenant = User.FindFirstValue("tenant_id");
+        if (OfflineDraftOwner.Get(User) is { } owner)
+        {
+            Response.Headers[OfflineDraftOwner.HeaderName] = owner;
+        }
         return tenant is null ? Forbid() : Content(await gateway.GetInboxAsync(tenant, page, pageSize, ct), "application/json");
     }
+
+    [HttpPost("~/api/offline/completions/replay")]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> Replay([FromBody] OfflineBatch request,
+        [FromHeader(Name = OfflineDraftOwner.HeaderName)] string? draftOwner, CancellationToken ct)
+    {
+        var owner = OfflineDraftOwner.Get(User);
+        if (owner is null || !string.Equals(owner, draftOwner, StringComparison.Ordinal))
+        {
+            return Forbid();
+        }
+        if (request.Items is not { Count: > 0 and <= 50 } || request.Items.Any(item => item is null || item.TaskId == Guid.Empty ||
+            item.ExpectedRevision is null || !Guid.TryParse(item.IdempotencyKey, out _)))
+        {
+            return BadRequest();
+        }
+        return Content(await gateway.ReplayOfflineAsync(User.FindFirstValue("tenant_id")!, request.Items, ct), "application/json");
+    }
+
+    public sealed record OfflineBatch(IReadOnlyList<VertexBPMN.Domain.Entities.OfflineCompletionCommand> Items);
 
     [HttpPost("inbox/{taskId:guid}/claim")]
     [ValidateAntiForgeryToken]

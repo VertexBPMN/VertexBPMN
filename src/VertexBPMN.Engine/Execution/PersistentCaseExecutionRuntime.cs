@@ -273,7 +273,7 @@ public sealed class PersistentCaseExecutionRuntime(
 					continue;
 				}
 
-				completedSomething |= await ActivatePlanItemAsync(item, values, states, trace, cancellationToken);
+				completedSomething |= await ActivatePlanItemAsync(item, instance.TenantId, values, states, trace, cancellationToken);
 			}
 
 			completedSomething |= CompleteReadyStages(model, states, trace);
@@ -314,7 +314,7 @@ public sealed class PersistentCaseExecutionRuntime(
 	}
 
 	private async Task<bool> ActivatePlanItemAsync(
-		PlanItem item, Dictionary<string, object> values, Dictionary<string, string> states,
+		PlanItem item, string tenantId, Dictionary<string, object> values, Dictionary<string, string> states,
 		List<string> trace, CancellationToken cancellationToken)
 	{
 		var type = NormalizeType(item.Type);
@@ -338,7 +338,7 @@ public sealed class PersistentCaseExecutionRuntime(
 					throw new InvalidOperationException($"No service-task handler is registered for CMMN plan item '{item.Id}'.");
 				}
 
-				await handler.ExecuteAsync(item.Attributes ?? [with(StringComparer.Ordinal)], values, cancellationToken);
+				await handler.ExecuteForTenantAsync(tenantId, item.Attributes ?? [with(StringComparer.Ordinal)], values, cancellationToken);
 				states[item.Id] = "Completed";
 				trace.Add($"PLAN_ITEM_COMPLETED:{item.Id}:servicetask");
 				return true;

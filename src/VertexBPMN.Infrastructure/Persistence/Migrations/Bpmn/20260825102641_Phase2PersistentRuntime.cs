@@ -180,7 +180,7 @@ namespace VertexBPMN.Infrastructure.Persistence.Migrations.Bpmn;
                         column: x => x.ProcessInstanceId,
                         principalTable: "ProcessInstances",
                         principalColumn: "Id",
-                        onDelete: ReferentialAction.Cascade);
+                        onDelete: ActiveProvider == "Microsoft.EntityFrameworkCore.SqlServer" ? ReferentialAction.NoAction : ReferentialAction.Cascade);
                 });
 
             migrationBuilder.CreateTable(

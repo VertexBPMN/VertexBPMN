@@ -490,7 +490,7 @@ public sealed class Phase5RecoveryAcceptanceTests(ITestOutputHelper output)
 	// Helfer (gespiegelt aus Phase4OutageAcceptanceTests, da dort private)
 	// -------------------------------------------------------------------------------------
 
-	private static async Task<(Guid instanceId, Guid taskId)> DeployAndStartUserTaskAsync(
+	internal static async Task<(Guid instanceId, Guid taskId)> DeployAndStartUserTaskAsync(
 		HttpClient client, string key, string taskName)
 	{
 		var bpmn = "<definitions xmlns='http://www.omg.org/spec/BPMN/20100524/MODEL'>" +
@@ -520,7 +520,7 @@ public sealed class Phase5RecoveryAcceptanceTests(ITestOutputHelper output)
 		return (instanceId, taskId);
 	}
 
-	private static async Task DeployAndStartTimerAsync(HttpClient client, string key)
+	internal static async Task DeployAndStartTimerAsync(HttpClient client, string key)
 	{
 		// Timer-Intermediat-Catch (PT10S) -> erzeugt eine durable Job (Type=timer) in der DB.
 		var bpmn = "<definitions xmlns='http://www.omg.org/spec/BPMN/20100524/MODEL'>" +

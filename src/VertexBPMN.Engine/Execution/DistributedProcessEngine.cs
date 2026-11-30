@@ -31,7 +31,7 @@ public partial class DistributedProcessEngine : IDistributedProcessEngine, IDisp
 	private readonly BpmnExecutionComponent _executionComponent = new();
 	private readonly ConcurrentDictionary<Guid, CaseToken> _processingCaseTokens = new();
 	private readonly ConcurrentDictionary<Guid, ExecutionToken> _processingTokens = new();
-	private readonly Timer _heartbeatTimer;
+	private readonly Timer? _heartbeatTimer;
 
 	public DistributedProcessEngine(
 		ILogger<DistributedProcessEngine> logger,
@@ -58,6 +58,11 @@ public partial class DistributedProcessEngine : IDistributedProcessEngine, IDisp
 		_aiDecisionService = aiDecisionService ?? throw new ArgumentNullException(nameof(aiDecisionService));
 		_tracer = tracerProvider.GetTracer("VertexBPMN");
 
+		// Persistent workers register explicitly and report their own heartbeats independently of API request scopes.
+		if (_store is IDistributedTokenExecutionStore)
+		{
+			return;
+		}
 		var currentWorker = new WorkerNode(
 			Environment.MachineName,
 			Environment.MachineName,
@@ -179,15 +184,19 @@ public partial class DistributedProcessEngine : IDistributedProcessEngine, IDisp
 
 		try
 		{
-			var bestWorker = await FindBestWorkerAsync(token.NodeType);
-
-			var assignedToken = CreateAssignedToken(token, bestWorker);
-
-			await _store.SaveTokenAsync(assignedToken);
-
-			await _messageDispatcher.PublishTokenAsync(
-				assignedToken,
-				cancellationToken);
+			ExecutionToken assignedToken;
+			if (_store is IDistributedTokenExecutionStore durable)
+			{
+				assignedToken = CreateAssignedToken(token, null);
+				await durable.DistributeAsync(assignedToken, _messageDispatcher.PublishTokenAsync, cancellationToken);
+			}
+			else
+			{
+				assignedToken = CreateAssignedToken(token, await FindBestWorkerAsync(token.NodeType));
+				await _store.SaveTokenAsync(assignedToken);
+				await _messageDispatcher.PublishTokenAsync(assignedToken, cancellationToken);
+			}
+			token.Revision = assignedToken.Revision;
 
 			if (_logger.IsEnabled(Microsoft.Extensions.Logging.LogLevel.Information))
 			{
@@ -233,6 +242,7 @@ public partial class DistributedProcessEngine : IDistributedProcessEngine, IDisp
 					? new Dictionary<string, object>(token.Variables, StringComparer.Ordinal)
 					: new Dictionary<string, object>(StringComparer.Ordinal),
 			CreatedAt = token.CreatedAt,
+			Revision = token.Revision,
 			AssignedWorker = worker?.Id,
 			AssignedAt = worker == null
 					? null
@@ -352,11 +362,7 @@ public partial class DistributedProcessEngine : IDistributedProcessEngine, IDisp
 	{
 		try
 		{
-			var worker = await _store.GetWorkerAsync(workerId);
-			if (worker != null)
-			{
-				await _store.SaveWorkerAsync(worker with { LastHeartbeat = DateTime.UtcNow });
-			}
+			await _store.TouchWorkerAsync(workerId);
 		}
 		catch (Exception ex)
 		{
@@ -647,6 +653,11 @@ public partial class DistributedProcessEngine : IDistributedProcessEngine, IDisp
 			.FirstOrDefault();
 	}
 
+	private async Task<string?> ResolveTaskWorkerAsync(ExecutionToken token, string nodeType)
+		=> token.AssignedWorker is not null || _store is IDistributedTokenExecutionStore
+			? token.AssignedWorker
+			: (await FindBestWorkerAsync(nodeType))?.Id;
+
 	private static bool SupportsNodeType(WorkerNode worker, string nodeType) => nodeType switch
 	{
 		"businessRuleTask" => worker.SupportsDmn,
@@ -686,7 +697,14 @@ public partial class DistributedProcessEngine : IDistributedProcessEngine, IDisp
 
 		try
 		{
-			await ExecuteTokenWithRetriesAsync(token, model, trace, frame, cancellationToken);
+			if (_store is IDistributedTokenExecutionStore durable)
+			{
+				await durable.TryExecuteTokenAsync(token, ct => ExecuteTokenWithRetriesAsync(token, model, trace, frame, ct), cancellationToken);
+			}
+			else
+			{
+				await ExecuteTokenWithRetriesAsync(token, model, trace, frame, cancellationToken);
+			}
 		}
 		finally
 		{
@@ -772,7 +790,7 @@ public partial class DistributedProcessEngine : IDistributedProcessEngine, IDisp
 
 	private async Task ReleaseAssignedWorkerLoadAsync(ExecutionToken token)
 	{
-		if (token.AssignedWorker is null)
+		if (token.AssignedWorker is null || _store is IDistributedTokenExecutionStore)
 		{
 			return;
 		}
@@ -904,7 +922,7 @@ public partial class DistributedProcessEngine : IDistributedProcessEngine, IDisp
 
 	private async Task ReleaseCaseWorkerLoadAsync(CaseToken token)
 	{
-		if (token.AssignedWorker is null)
+		if (token.AssignedWorker is null || _store is IDistributedTokenExecutionStore)
 		{
 			return;
 		}
@@ -1302,7 +1320,7 @@ when evt.Definitions?.Count == 1 &&
 		}
 		else
 		{
-			var targetWorker = token.AssignedWorker ?? (await FindBestWorkerAsync(task.Type))?.Id;
+			var targetWorker = await ResolveTaskWorkerAsync(token, task.Type);
 			if (child is not null)
 			{
 				token.SetState(ExecutionToken.WaitingState);
@@ -1335,6 +1353,8 @@ when evt.Definitions?.Count == 1 &&
 			Variables = new Dictionary<string, object>(variables, StringComparer.Ordinal),
 			CreatedAt = token.CreatedAt,
 			AssignedAt = token.AssignedAt,
+			AssignedWorker = token.AssignedWorker,
+			Revision = token.Revision,
 			RetryCount = token.RetryCount,
 			State = token.State
 		};
@@ -1400,7 +1420,7 @@ when evt.Definitions?.Count == 1 &&
 	{
 		try
 		{
-			var targetWorker = token.AssignedWorker ?? (await FindBestWorkerAsync(task.Type))?.Id;
+			var targetWorker = await ResolveTaskWorkerAsync(token, task.Type);
 			if (targetWorker != null && (await _store.GetWorkerAsync(targetWorker))?.SupportsDmn == true)
 			{
 				trace.Add($"BusinessRuleTask: dispatching to DMN-capable worker {targetWorker}");
@@ -1680,6 +1700,7 @@ when evt.Definitions?.Count == 1 &&
 			Variables = new Dictionary<string, object>(token.Variables, StringComparer.Ordinal),
 			CreatedAt = token.CreatedAt,
 			AssignedAt = DateTime.UtcNow,
+			Revision = token.Revision,
 			RetryCount = token.RetryCount,
 			State = token.State
 		};
@@ -1722,7 +1743,10 @@ when evt.Definitions?.Count == 1 &&
 		{
 			var flow = flows[i];
 			var next = new ExecutionToken(i == 0 ? token.Id : Guid.NewGuid(), token.ProcessInstanceId,
-				flow.TargetRef, GetNodeType(model, flow.TargetRef), new(token.Variables, StringComparer.Ordinal), token.CreatedAt);
+				flow.TargetRef, GetNodeType(model, flow.TargetRef), new(token.Variables, StringComparer.Ordinal), token.CreatedAt)
+			{
+				Revision = i == 0 ? token.Revision : 0
+			};
 			await DistributeTokenAsync(next, cancellationToken);
 			trace.Add($"{traceLabel}: {(traceLabel == "SequenceFlow" ? flow.Id : flow.TargetRef)}");
 		}

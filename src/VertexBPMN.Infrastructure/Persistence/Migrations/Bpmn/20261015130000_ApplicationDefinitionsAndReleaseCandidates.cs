@@ -7,7 +7,7 @@ namespace VertexBPMN.Infrastructure.Persistence.Migrations.Bpmn;
 
 [DbContext(typeof(BpmnDbContext))]
 [Migration("20261015130000_ApplicationDefinitionsAndReleaseCandidates")]
-public sealed class ApplicationDefinitionsAndReleaseCandidates : Migration
+public sealed class ApplicationDefinitionsAndReleaseCandidates : SharedBpmnMigration
 {
     private static readonly string[] DefinitionUniqueColumns = new[] { "TenantId", "Key" };
     private static readonly string[] RevisionUniqueColumns = new[] { "ApplicationDefinitionId", "Version" };

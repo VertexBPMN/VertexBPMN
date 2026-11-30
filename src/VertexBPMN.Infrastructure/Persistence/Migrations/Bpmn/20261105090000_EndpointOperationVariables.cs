@@ -6,7 +6,7 @@ namespace VertexBPMN.Infrastructure.Persistence.Migrations.Bpmn;
 [System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "MA0048", Justification = "EF migrations use timestamp-prefixed file names.")]
 [DbContext(typeof(BpmnDbContext))]
 [Migration("20261105090000_EndpointOperationVariables")]
-public sealed class EndpointOperationVariables : Migration
+public sealed class EndpointOperationVariables : SharedBpmnMigration
 {
     protected override void Up(MigrationBuilder migrationBuilder)
         => migrationBuilder.AddColumn<string>(

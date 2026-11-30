@@ -24,7 +24,6 @@ using VertexBPMN.Infrastructure.Notifications;
 using VertexBPMN.Infrastructure.Persistence;
 using VertexBPMN.Infrastructure.Persistence.Repositories;
 using VertexBPMN.Infrastructure.Persistence.Services;
-using System.Security.Cryptography;
 using SendGrid;
 using Microsoft.AspNetCore.HttpOverrides;
 using System.Net;
@@ -298,45 +297,21 @@ if (enablePlugins)
 		throw new InvalidOperationException("Production plug-ins require an explicit Dependencies:Plugins:Files allowlist.");
 	}
 
-	var pluginsDir = Path.IsPathRooted(dependencyOptions.Plugins.Directory) ? dependencyOptions.Plugins.Directory : Path.Combine(AppContext.BaseDirectory, dependencyOptions.Plugins.Directory);
-	if (!Directory.Exists(pluginsDir))
-	{
-		Directory.CreateDirectory(pluginsDir);
-	}
-
-	// Load plugins from the "plugins" directory
 	using var pluginScope = app.Services.CreateScope();
-		var pluginManager = pluginScope.ServiceProvider.GetRequiredService<IPluginManager>();
-		var logger = pluginScope.ServiceProvider.GetRequiredService<ILoggerFactory>().CreateLogger("PluginLoader");
-		var pluginFiles = dependencyOptions.Plugins.Files.Count == 0 ? Directory.GetFiles(pluginsDir, "*.dll", SearchOption.TopDirectoryOnly) : dependencyOptions.Plugins.Files.Select(file => Path.IsPathRooted(file) ? file : Path.Combine(pluginsDir, file));
-		foreach (var pluginPath in pluginFiles)
+	var pluginManager = pluginScope.ServiceProvider.GetRequiredService<IPluginManager>();
+	var logger = pluginScope.ServiceProvider.GetRequiredService<ILoggerFactory>().CreateLogger("PluginLoader");
+	foreach (var file in dependencyOptions.Plugins.Files)
+	{
+		var result = await pluginManager.LoadPluginAsync(file);
+		if (!result.Success)
 		{
 			if (opMode is OperationalMode.Production or OperationalMode.Stage)
 			{
-				var fileName = Path.GetFileName(pluginPath);
-				if (!dependencyOptions.Plugins.Sha256.TryGetValue(fileName, out var expectedHash) || string.IsNullOrWhiteSpace(expectedHash))
-				{
-					throw new InvalidOperationException($"No SHA-256 allowlist entry exists for plug-in '{fileName}'.");
-				}
-
-				await using var pluginStream = File.OpenRead(pluginPath);
-				var actualHash = Convert.ToHexString(await SHA256.HashDataAsync(pluginStream)).ToLowerInvariant();
-				if (!CryptographicOperations.FixedTimeEquals(Convert.FromHexString(expectedHash), Convert.FromHexString(actualHash)))
-				{
-					throw new InvalidOperationException($"SHA-256 verification failed for plug-in '{fileName}'.");
-				}
+				throw new InvalidOperationException($"Failed to load configured plugin '{file}': {result.Error}");
 			}
-
-			var result = await pluginManager.LoadPluginAsync(pluginPath);
-			if (!result.Success)
-			{
-				logger.LogError("Failed to load plugin {PluginPath}: {Error}", pluginPath, result.Error);
-			}
-			else if (logger.IsEnabled(Microsoft.Extensions.Logging.LogLevel.Information))
-			{
-				logger.LogInformation("Loaded plugin: {PluginPath}", pluginPath);
-			}
+			logger.LogError("Failed to load plugin {PluginPath}: {Error}", file, result.Error);
 		}
+	}
 }
 
 // Configure the HTTP request pipeline.
@@ -397,6 +372,7 @@ if (opMode != OperationalMode.Test)
 	app.UseRateLimiter();
 }
 
+app.UseMiddleware<VertexBPMN.Api.Services.PerformanceMeasurementMiddleware>();
 app.UseMiddleware<CorrelationIdMiddleware>();
 // Request/Response Logging Middleware
 app.Use(async (context, next) =>

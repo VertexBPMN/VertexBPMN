@@ -3,6 +3,7 @@ using System.Net;
 using System.Net.Sockets;
 using System.Text;
 using System.Text.Json;
+using System.Xml.Linq;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
@@ -62,7 +63,7 @@ public sealed class ImportedConnectorBindingExecutionTests
 		await using var db = new BpmnDbContext(new DbContextOptionsBuilder<BpmnDbContext>()
 			.UseSqlite(connection).Options);
 		await db.Database.EnsureCreatedAsync(cancellationToken);
-		var definition = CreateDefinition(db, binding);
+		var definition = CreateDefinition(db, ProcessXml(binding));
 		await db.SaveChangesAsync(cancellationToken);
 		var processRuntime = new PersistentProcessExecutionRuntime(
 			db,
@@ -79,6 +80,36 @@ public sealed class ImportedConnectorBindingExecutionTests
 
 		// 5) Abnahmenachweis: der eine reale Request entspricht dem importierten Binding.
 		VerifyCompleted(db, instance, recorded, definition.BpmnXml);
+	}
+
+	[Fact]
+	public async Task N8nStaticHttpNodeExecutesItsOriginalMethodAndUrl()
+	{
+		var ct = TestContext.Current.CancellationToken;
+		var requests = new ConcurrentBag<RecordedRequest>();
+		await using var server = new RecordingServer(requests);
+		var workflow = """
+			{"name":"Local import","nodes":[{"name":"Start","type":"n8n-nodes-base.webhook"},
+			{"name":"Call","type":"n8n-nodes-base.httpRequest","parameters":{"url":"LOOPBACK/import-proof","method":"POST","options":{}}}],
+			"connections":{"Start":{"main":[[{"node":"Call"}]]}}}
+			""".Replace("LOOPBACK", server.BaseUrl, StringComparison.Ordinal);
+		var imported = new N8nWorkflowImporter().Import(workflow, []);
+		Assert.Contains(imported.Report, item => item.NodeName == "Call" && item.Disposition == N8nImportDisposition.Migrated);
+		using var transport = new HttpClientHandler { AllowAutoRedirect = false, CheckCertificateRevocationList = true };
+		using var client = new HttpClient(transport);
+		await using var connection = new SqliteConnection("Data Source=:memory:");
+		await connection.OpenAsync(ct);
+		await using var db = new BpmnDbContext(new DbContextOptionsBuilder<BpmnDbContext>().UseSqlite(connection).Options);
+		await db.Database.EnsureCreatedAsync(ct);
+		var definition = CreateDefinition(db, imported.BpmnXml);
+		await db.SaveChangesAsync(ct);
+		var runtime = new PersistentProcessExecutionRuntime(db, BuildConnectorRegistry(client).Object,
+			Mock.Of<IDecisionService>(), NullLogger<PersistentProcessExecutionRuntime>.Instance);
+		var instance = await runtime.StartAsync(definition, variables: null, businessKey: null, tenantId: "tenant-a", cancellationToken: ct);
+		Assert.Equal(ProcessInstanceStatus.Completed, instance.Status);
+		var request = Assert.Single(requests);
+		Assert.Equal("POST", request.Method);
+		Assert.Equal("/import-proof", request.Path);
 	}
 
 	private static void VerifyCompleted(BpmnDbContext db, ProcessInstance instance, IEnumerable<RecordedRequest> recorded, string bpmnXml)
@@ -152,20 +183,21 @@ public sealed class ImportedConnectorBindingExecutionTests
 		return taskRegistry;
 	}
 
-	private static ProcessDefinition CreateDefinition(BpmnDbContext db, IDictionary<string, string> binding)
+	private static ProcessDefinition CreateDefinition(BpmnDbContext db, string bpmnXml)
 	{
 		var deployment = new EngineDeployment { Id = Guid.NewGuid(), Name = "lc02-binding" };
+		XNamespace bpmn = "http://www.omg.org/spec/BPMN/20100524/MODEL";
 		var definition = new ProcessDefinition
 		{
 			Id = Guid.NewGuid(),
-			Key = "lc02-binding",
+			Key = XDocument.Parse(bpmnXml).Descendants(bpmn + "process").Single().Attribute("id")!.Value,
 			Name = "LC02 imported binding",
 			Version = 1,
 			TenantId = "tenant-a",
 			Deployment = deployment,
 			DeploymentId = deployment.Id,
 			CreatedAt = DateTime.UtcNow,
-			BpmnXml = ProcessXml(binding)
+			BpmnXml = bpmnXml
 		};
 		db.ProcessDefinitions.Add(definition);
 		return definition;

@@ -51,6 +51,9 @@ public sealed class ContractReviewExternalTaskHandlerTests
 		result.Result.GetProperty("promptVersion").GetString().ShouldBe(ContractReviewExternalTaskHandler.PromptVersion);
 		result.Result.GetProperty("documentHash").GetString()!.Length.ShouldBe(64);
 		runtime.Requests.Count.ShouldBe(3);
+		runtime.Requests[0].HasFollowingRound.ShouldBeTrue();
+		runtime.Requests[1].HasFollowingRound.ShouldBeTrue();
+		runtime.Requests[2].HasFollowingRound.ShouldBeFalse();
 		runtime.Requests.SelectMany(request => request.Tools).Select(tool => tool.Name).Distinct(StringComparer.Ordinal)
 			.ShouldBe(AllowedDocumentTools, ignoreOrder: true);
 		runtime.Requests.ShouldAllBe(request => request.Messages.All(message =>
@@ -181,8 +184,10 @@ public sealed class ContractReviewExternalTaskHandlerTests
 		runtime.Requests.Count.ShouldBe(4);
 	}
 
-	[Fact]
-	public async Task Ollama_adapter_uses_documented_non_streaming_chat_schema_and_limits_response()
+	[Theory]
+	[InlineData(false, "0")]
+	[InlineData(true, "10s")]
+	public async Task Ollama_adapter_uses_documented_non_streaming_chat_schema_and_limits_response(bool hasFollowingRound, string expectedKeepAlive)
 	{
 		using var httpResponse = new HttpResponseMessage(HttpStatusCode.OK)
 		{
@@ -196,7 +201,7 @@ public sealed class ContractReviewExternalTaskHandlerTests
 			Options.Create(Settings()));
 
 		var response = await runtime.CompleteAsync(new AgentRuntimeRequest(
-			[new AgentChatMessage("user", "review")], [], JsonSerializer.SerializeToElement(new { type = "object" }), 123),
+			[new AgentChatMessage("user", "review")], [], JsonSerializer.SerializeToElement(new { type = "object" }), 123) { HasFollowingRound = hasFollowingRound },
 			CancellationToken.None);
 
 		response.PromptTokens.ShouldBe(12);
@@ -205,7 +210,7 @@ public sealed class ContractReviewExternalTaskHandlerTests
 		using var request = JsonDocument.Parse(transport.Body!);
 		request.RootElement.GetProperty("stream").GetBoolean().ShouldBeFalse();
 		request.RootElement.GetProperty("think").GetBoolean().ShouldBeFalse();
-		request.RootElement.GetProperty("keep_alive").GetString().ShouldBe("0");
+		request.RootElement.GetProperty("keep_alive").GetString().ShouldBe(expectedKeepAlive);
 		request.RootElement.GetProperty("options").GetProperty("temperature").GetDouble().ShouldBe(0);
 		request.RootElement.GetProperty("options").GetProperty("num_predict").GetInt32().ShouldBe(123);
 		request.RootElement.GetProperty("format").GetProperty("type").GetString().ShouldBe("object");

@@ -10,7 +10,7 @@ namespace VertexBPMN.Infrastructure.Persistence.Migrations.Bpmn;
 
 [DbContext(typeof(BpmnDbContext))]
 [Migration("20260820003000_AddCaseDefinitions")]
-public class AddCaseDefinitions : Migration
+public class AddCaseDefinitions : SharedBpmnMigration
 {
     protected override void Up(MigrationBuilder migrationBuilder)
     {

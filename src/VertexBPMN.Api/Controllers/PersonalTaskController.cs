@@ -34,11 +34,13 @@ public sealed class PersonalTaskController : ControllerBase
 		_taskService = taskService;
 	}
 
+
 	[HttpGet]
 	public async Task<ActionResult<PagedResultDto<PersonalTaskDto>>> Query(
 		[FromQuery] string? search = null,
 		[FromQuery] int page = 1,
 		[FromQuery] int pageSize = 20,
+		[FromQuery] bool offlineGuards = false,
 		CancellationToken ct = default)
 	{
 		var tenantId = ClaimTenant();
@@ -52,7 +54,7 @@ public sealed class PersonalTaskController : ControllerBase
 
 		return new PagedResultDto<PersonalTaskDto>
 		{
-			Items = result.Items.Select(ToDto).ToList(),
+			Items = result.Items.Select(row => ToDto(row, offlineGuards)).ToList(),
 			Total = result.Total,
 			Page = result.Page,
 			PageSize = result.PageSize,
@@ -170,7 +172,7 @@ public sealed class PersonalTaskController : ControllerBase
 			|| task.CandidateUsers.Contains(userId, StringComparer.Ordinal)
 			|| (!string.IsNullOrEmpty(task.CandidateRole) && roles.Contains(task.CandidateRole, StringComparer.Ordinal));
 
-	private static PersonalTaskDto ToDto(TaskInboxRow row)
+	private static PersonalTaskDto ToDto(TaskInboxRow row, bool offlineGuards = false)
 		=> new()
 		{
 			Id = row.Id,
@@ -182,5 +184,6 @@ public sealed class PersonalTaskController : ControllerBase
 			Due = row.DueDate,
 			Completed = row.CompletedAt,
 			FormKey = row.FormKey,
+			OfflineGuard = offlineGuards ? new PersonalTaskDto.TaskSnapshot(row.Revision, row.FormSchemaHash) : null,
 		};
 }

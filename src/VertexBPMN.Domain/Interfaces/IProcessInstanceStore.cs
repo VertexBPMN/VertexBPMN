@@ -20,6 +20,14 @@ public interface IProcessInstanceStore
     Task<IReadOnlyList<ExecutionToken>> GetTokensForInstanceAsync(Guid processInstanceId, CancellationToken cancellationToken = default);
     Task SaveWorkerAsync(WorkerNode worker);
     Task<WorkerNode?> GetWorkerAsync(string workerId);
+    async Task TouchWorkerAsync(string workerId)
+    {
+        var worker = await GetWorkerAsync(workerId);
+        if (worker is not null)
+        {
+            await SaveWorkerAsync(worker with { LastHeartbeat = DateTime.UtcNow });
+        }
+    }
     Task<List<WorkerNode>> GetActiveWorkersAsync();
     Task RemoveWorkerAsync(string workerId);
     Task SaveToDeadLetterQueueAsync<T>(T token, string errorMessage);

@@ -1,4 +1,7 @@
 using System.Net.Mail;
+using System.Net;
+using System.Net.Sockets;
+using System.Text;
 using VertexBPMN.Application.Connectors;
 using VertexBPMN.Domain.Exceptions;
 
@@ -6,6 +9,62 @@ namespace VertexBPMN.Tests.Unit.Application;
 
 public sealed class EmailConnectorTransportTests
 {
+	[Fact]
+	public async Task LocalRelayReceivesTheConfiguredMessage()
+	{
+		using var timeout = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+		timeout.CancelAfter(TimeSpan.FromSeconds(20));
+		using var relay = new TcpListener(IPAddress.Loopback, 0);
+		relay.Start();
+		var attributes = new Dictionary<string, string>(StringComparer.Ordinal)
+		{
+			["vertex:connector.ssl"] = "false", ["vertex:connector.smtpHost"] = "127.0.0.1",
+			["vertex:connector.smtpPort"] = ((IPEndPoint)relay.LocalEndpoint).Port.ToString(System.Globalization.CultureInfo.InvariantCulture),
+			["vertex:connector.to"] = "recipient@example.test", ["vertex:connector.from"] = "sender@example.test",
+			["vertex:connector.subject"] = "Local qualification", ["vertex:connector.body"] = "Recorded by the loopback relay."
+		};
+		var context = Context() with { Attributes = attributes };
+		var sending = new EmailConnectorExecutor().ExecuteAsync(context, timeout.Token);
+		string message;
+		ConnectorExecutionResult sent;
+		try
+		{
+			message = await ReceiveMailAsync(relay, timeout.Token);
+		}
+		finally
+		{
+			sent = await sending;
+		}
+		Assert.True(sent.Success);
+		Assert.Contains("RCPT TO:<recipient@example.test>", message, StringComparison.OrdinalIgnoreCase);
+		Assert.Contains("Subject: Local qualification", message, StringComparison.OrdinalIgnoreCase);
+		Assert.Contains("Recorded by the loopback relay.", message, StringComparison.Ordinal);
+	}
+
+	private static async Task<string> ReceiveMailAsync(TcpListener relay, CancellationToken ct)
+	{
+		using var connection = await relay.AcceptTcpClientAsync(ct);
+		await using var stream = connection.GetStream();
+		using var reader = new StreamReader(stream, Encoding.ASCII, leaveOpen: true);
+		await using var writer = new StreamWriter(stream, Encoding.ASCII, leaveOpen: true) { NewLine = "\r\n", AutoFlush = true };
+		await writer.WriteLineAsync("220 localhost test relay".AsMemory(), ct);
+		var message = new StringBuilder();
+		var inMessage = false;
+		while (await reader.ReadLineAsync(ct) is { } line)
+		{
+			message.AppendLine(line);
+			if (inMessage && line != ".") { continue; }
+			if (line == ".")
+			{
+				await writer.WriteLineAsync("250 queued".AsMemory(), ct);
+				break;
+			}
+			inMessage = string.Equals(line, "DATA", StringComparison.OrdinalIgnoreCase);
+			await writer.WriteLineAsync((inMessage ? "354 send data" : "250 OK").AsMemory(), ct);
+		}
+		return message.ToString();
+	}
+
 	[Fact]
 	public void RemoteTransportRequiresTlsByDefault()
 	{

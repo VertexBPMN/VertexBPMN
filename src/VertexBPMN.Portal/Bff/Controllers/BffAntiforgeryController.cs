@@ -21,6 +21,6 @@ public sealed class BffAntiforgeryController(IAntiforgery antiforgery) : Control
     public IActionResult Token()
     {
         var tokens = antiforgery.GetAndStoreTokens(HttpContext);
-        return Ok(new { requestToken = tokens.RequestToken, cookieName = tokens.CookieToken });
+        return Ok(new { requestToken = tokens.RequestToken, cookieName = tokens.CookieToken, offlineOwner = OfflineDraftOwner.Get(User) });
     }
 }

@@ -106,7 +106,7 @@ public class BpmnDbContext : DbContext
         ConfigureUserTask(modelBuilder);
         ConfigureHistoryEvent(modelBuilder);
         ConfigureIncident(modelBuilder);
-        ConfigureEventSubscriptions(modelBuilder);
+        ConfigureEventSubscriptions(modelBuilder, Database.IsSqlServer() ? DeleteBehavior.NoAction : DeleteBehavior.Cascade);
         ConfigureRuntimeMessaging(modelBuilder);
         EventStreamModel.Configure(modelBuilder);
         ConfigureWorkerRegistrations(modelBuilder);
@@ -130,7 +130,8 @@ public class BpmnDbContext : DbContext
         modelBuilder.Entity<ApplicationRevisionRecord>().HasIndex(x => new { x.ApplicationDefinitionId, x.Version }).IsUnique();
         modelBuilder.Entity<ApplicationEndpointOperation>()
             .HasIndex(x => new { x.TenantId, x.ApplicationKey, x.EndpointKey, x.IdempotencyKey }).IsUnique();
-        modelBuilder.Entity<ApplicationEndpointOperation>().Property(x => x.VariablesJson).HasColumnType("TEXT");
+        modelBuilder.Entity<ApplicationEndpointOperation>().Property(x => x.VariablesJson)
+            .HasColumnType(Database.IsSqlServer() ? "nvarchar(max)" : "TEXT");
         ConfigureFormDefinitions(modelBuilder);
         ConfigureCaseDefinitions(modelBuilder);
 
@@ -611,7 +612,7 @@ public class BpmnDbContext : DbContext
         entity.HasIndex(e => e.TenantId);
     }
 
-    private static void ConfigureEventSubscriptions(ModelBuilder modelBuilder)
+    private static void ConfigureEventSubscriptions(ModelBuilder modelBuilder, DeleteBehavior processDeleteBehavior)
     {
         var entity = modelBuilder.Entity<EventSubscription>();
         entity.HasKey(e => e.Id);
@@ -622,7 +623,8 @@ public class BpmnDbContext : DbContext
         entity.Property(e => e.ActiveKey).HasMaxLength(320);
         entity.Property(e => e.TenantId).HasMaxLength(64);
         entity.Property(e => e.Revision).IsConcurrencyToken();
-        entity.HasOne<ProcessInstance>().WithMany().HasForeignKey(e => e.ProcessInstanceId).OnDelete(DeleteBehavior.Cascade);
+        // SQL Server already cascades from the instance through its execution tokens to subscriptions.
+        entity.HasOne<ProcessInstance>().WithMany().HasForeignKey(e => e.ProcessInstanceId).OnDelete(processDeleteBehavior);
         entity.HasOne<ExecutionToken>().WithMany().HasForeignKey(e => e.ExecutionTokenId).OnDelete(DeleteBehavior.Cascade);
         entity.HasIndex(e => new { e.EventType, e.EventName, e.State, e.TenantId });
         entity.HasIndex(e => new { e.ProcessInstanceId, e.ActivityId, e.State });

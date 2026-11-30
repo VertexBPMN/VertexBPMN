@@ -17,4 +17,9 @@ public sealed class PersonalTaskDto
 	public DateTime? Due { get; set; }
 	public DateTime? Completed { get; set; }
 	public string? FormKey { get; set; }
+
+	[System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+	public TaskSnapshot? OfflineGuard { get; set; }
+
+	public sealed record TaskSnapshot(long Revision, string? FormSchemaHash);
 }

@@ -16,4 +16,4 @@ public sealed record TaskInboxRow(
 	DateTime CreatedAt,
 	DateTime? DueDate,
 	DateTime? CompletedAt,
-	string? FormKey);
+	string? FormKey, long Revision = 0, string? FormSchemaHash = null);

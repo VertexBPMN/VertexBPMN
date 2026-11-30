@@ -202,5 +202,5 @@ public class TaskRepository : ITaskRepository
             task.CreatedAt,
             task.DueDate,
             task.CompletedAt,
-            task.FormKey);
+            task.FormKey, task.Revision, task.FormSchemaHash);
 }

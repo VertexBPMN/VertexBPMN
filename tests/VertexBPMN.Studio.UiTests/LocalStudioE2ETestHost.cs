@@ -22,7 +22,7 @@ namespace VertexBPMN.Studio.UiTests;
 /// WSLC as well as native local installations.
 /// </summary>
 [System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1515", Justification = "Public xUnit test fixture referenced via IClassFixture<T>.")]
-public sealed class LocalStudioE2ETestHost : IAsyncLifetime
+public sealed partial class LocalStudioE2ETestHost : IAsyncLifetime
 {
 	public const string EnabledEnvironmentVariable = "VERTEXBPMN_STUDIO_E2E_ENABLED";
 
@@ -48,7 +48,7 @@ public sealed class LocalStudioE2ETestHost : IAsyncLifetime
 			StringComparison.OrdinalIgnoreCase);
 
 	public string RunId { get; private set; } = string.Empty;
-	public string TenantId => $"studio-e2e-{RunId}";
+	public string TenantId => CapacityEnabled ? "tenant-a" : $"studio-e2e-{RunId}";
 	public string AgentTenantName => $"Agent E2E {RunId}";
 	public Uri ApiBaseAddress { get; private set; } = null!;
 	public Uri StudioBaseAddress { get; private set; } = null!;
@@ -194,7 +194,8 @@ public sealed class LocalStudioE2ETestHost : IAsyncLifetime
 		}
 
 		var client = new HttpClient { BaseAddress = ApiBaseAddress };
-		client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", IssueToken(_fixtureSigningKey, "ui-test-user", TenantId, "Admin"));
+		client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer",
+			_capacityAdminToken ?? IssueToken(_fixtureSigningKey, "ui-test-user", TenantId, "Admin"));
 		client.DefaultRequestHeaders.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
 		return client;
 	}
@@ -241,7 +242,7 @@ public sealed class LocalStudioE2ETestHost : IAsyncLifetime
 		await WriteStudioAccessTokenAsync();
 
 		ApiBaseAddress = new Uri($"http://127.0.0.1:{GetFreePort()}/");
-		StudioBaseAddress = new Uri($"http://127.0.0.1:{GetFreePort()}/");
+		StudioBaseAddress = CapacityEnabled ? new Uri("http://localhost:5263/") : new Uri($"http://127.0.0.1:{GetFreePort()}/");
 
 		var bpmnConnection = await CreateIsolatedDatabaseAsync(RequiredEnvironment("VERTEXBPMN_E2E_BPMN_CONNECTION"));
 		var tenantConnection = await CreateIsolatedDatabaseAsync(RequiredEnvironment("VERTEXBPMN_E2E_TENANT_CONNECTION"));
@@ -251,6 +252,11 @@ public sealed class LocalStudioE2ETestHost : IAsyncLifetime
 
 		var apiEnvironment = BuildApiEnvironment(
 			bpmnConnection, tenantConnection, simulationConnection, eventsConnection, decisionConnection);
+		var studioEnvironment = BuildStudioEnvironment();
+		if (CapacityEnabled)
+		{
+			await ConfigureCapacityAsync(apiEnvironment, studioEnvironment, bpmnConnection);
+		}
 
 		_apiProcess = StartProject(apiProject, configuration, ApiBaseAddress, apiEnvironment, _apiLogs);
 		await WaitForEndpointAsync(
@@ -260,11 +266,9 @@ public sealed class LocalStudioE2ETestHost : IAsyncLifetime
 			"API readiness");
 		await CreateAgentTenantAsync(tenantConnection);
 
-		var studioEnvironment = BuildStudioEnvironment();
-
 		_studioProcess = StartProject(studioProject, configuration, StudioBaseAddress, studioEnvironment, _studioLogs);
 		await WaitForEndpointAsync(
-			new Uri(StudioBaseAddress, "health"),
+			new Uri(StudioBaseAddress, CapacityEnabled ? "app.css" : "health"),
 			_studioProcess,
 			_studioLogs,
 			"Studio readiness");
@@ -322,7 +326,10 @@ public sealed class LocalStudioE2ETestHost : IAsyncLifetime
 			["RateLimiting__WindowSeconds"] = "3600"
 		};
 
-		ConfigureExternalTaskContracts(apiEnvironment);
+		if (!CapacityEnabled)
+		{
+			ConfigureExternalTaskContracts(apiEnvironment);
+		}
 
 		return apiEnvironment;
 	}
@@ -759,11 +766,16 @@ public sealed class LocalStudioE2ETestHost : IAsyncLifetime
 			RedirectStandardError = true,
 			CreateNoWindow = true
 		};
-		foreach (var argument in new[]
-				 {
-					 "run", "--project", project, "--configuration", configuration,
-					 "--no-build", "--no-restore", "--no-launch-profile", "--urls", address.ToString()
-				 })
+		string[] arguments = ["run", "--project", project, "--configuration", configuration,
+			"--no-build", "--no-restore", "--no-launch-profile", "--urls", address.ToString()];
+		if (CapacityEnabled)
+		{
+			var assemblyName = Path.GetFileNameWithoutExtension(project);
+			var studio = RequiredEnvironment("VERTEXBPMN_CAPACITY_STUDIO_PUBLISH");
+			startInfo.WorkingDirectory = assemblyName == "VertexBPMN.Studio" ? studio : Path.GetFullPath(Path.Combine(studio, "..", "api"));
+			arguments = [Path.Combine(startInfo.WorkingDirectory, assemblyName + ".dll"), "--urls", address.ToString()];
+		}
+		foreach (var argument in arguments)
 		{
 			startInfo.ArgumentList.Add(argument);
 		}

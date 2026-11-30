@@ -843,6 +843,49 @@
         },
         "type": "object"
       },
+      "VertexBPMN.Api.Controllers.InstanceHistoryPageController.InstanceHistoryEntry": {
+        "additionalProperties": false,
+        "properties": {
+          "elementId": {
+            "nullable": true,
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "instanceId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "timestamp": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "type": {
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "VertexBPMN.Api.Controllers.InstanceHistoryPageController.InstanceHistoryPage": {
+        "additionalProperties": false,
+        "properties": {
+          "events": {
+            "items": {
+              "$ref": "#/components/schemas/VertexBPMN.Api.Controllers.InstanceHistoryPageController.InstanceHistoryEntry"
+            },
+            "nullable": true,
+            "type": "array"
+          },
+          "nextCursor": {
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "VertexBPMN.Api.Controllers.LoadPluginRequest": {
         "additionalProperties": false,
         "properties": {
@@ -2101,7 +2144,7 @@
         },
         "type": "object"
       },
-      "VertexBPMN.Api.Dto.PagedResultDto`1[[VertexBPMN.Api.Dto.PersonalTaskDto, VertexBPMN.Api, Version=1.2.0.0, Culture=neutral, PublicKeyToken=null]]": {
+      "VertexBPMN.Api.Dto.PagedResultDto`1[[VertexBPMN.Api.Dto.PersonalTaskDto, VertexBPMN.Api, Version=2.0.0.0, Culture=neutral, PublicKeyToken=null]]": {
         "additionalProperties": false,
         "description": "Fixed-pagination envelope returned by the personal-inbox query.",
         "properties": {
@@ -2161,6 +2204,9 @@
             "nullable": true,
             "type": "string"
           },
+          "offlineGuard": {
+            "$ref": "#/components/schemas/VertexBPMN.Api.Dto.PersonalTaskDto.TaskSnapshot"
+          },
           "processInstanceId": {
             "format": "uuid",
             "type": "string"
@@ -2172,6 +2218,20 @@
           "tenantId": {
             "nullable": true,
             "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "VertexBPMN.Api.Dto.PersonalTaskDto.TaskSnapshot": {
+        "additionalProperties": false,
+        "properties": {
+          "formSchemaHash": {
+            "nullable": true,
+            "type": "string"
+          },
+          "revision": {
+            "format": "int64",
+            "type": "integer"
           }
         },
         "type": "object"
@@ -6005,7 +6065,7 @@
         },
         "type": "object"
       },
-      "VertexBPMN.SourceControl.Abstractions.SourceControlPage`1[[VertexBPMN.SourceControl.Abstractions.CommitSummary, VertexBPMN.SourceControl.Abstractions, Version=1.2.0.0, Culture=neutral, PublicKeyToken=null]]": {
+      "VertexBPMN.SourceControl.Abstractions.SourceControlPage`1[[VertexBPMN.SourceControl.Abstractions.CommitSummary, VertexBPMN.SourceControl.Abstractions, Version=2.0.0.0, Culture=neutral, PublicKeyToken=null]]": {
         "additionalProperties": false,
         "properties": {
           "items": {
@@ -6022,7 +6082,7 @@
         },
         "type": "object"
       },
-      "VertexBPMN.SourceControl.Abstractions.SourceControlPage`1[[VertexBPMN.SourceControl.Abstractions.RepositoryFile, VertexBPMN.SourceControl.Abstractions, Version=1.2.0.0, Culture=neutral, PublicKeyToken=null]]": {
+      "VertexBPMN.SourceControl.Abstractions.SourceControlPage`1[[VertexBPMN.SourceControl.Abstractions.RepositoryFile, VertexBPMN.SourceControl.Abstractions, Version=2.0.0.0, Culture=neutral, PublicKeyToken=null]]": {
         "additionalProperties": false,
         "properties": {
           "items": {
@@ -8904,6 +8964,47 @@
         ]
       }
     },
+    "/api/credentials/{id}/rotate": {
+      "post": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/VertexBPMN.Api.Controllers.CredentialController.RotateCredentialSecretRequest"
+              }
+            },
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VertexBPMN.Api.Controllers.CredentialController.RotateCredentialSecretRequest"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VertexBPMN.Api.Controllers.CredentialController.RotateCredentialSecretRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "Credential"
+        ]
+      }
+    },
     "/api/credentials/{id}/secret": {
       "put": {
         "parameters": [
@@ -10108,6 +10209,53 @@
         },
         "tags": [
           "History"
+        ]
+      }
+    },
+    "/api/history/by-process-instance/{instanceId}/page": {
+      "get": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "instanceId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "after",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VertexBPMN.Api.Controllers.InstanceHistoryPageController.InstanceHistoryPage"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VertexBPMN.Api.Controllers.InstanceHistoryPageController.InstanceHistoryPage"
+                }
+              },
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/VertexBPMN.Api.Controllers.InstanceHistoryPageController.InstanceHistoryPage"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "InstanceHistoryPage"
         ]
       }
     },
@@ -11644,7 +11792,6 @@
             "description": "OK"
           }
         },
-        "summary": "Get real-time performance dashboard data",
         "tags": [
           "Performance"
         ]
@@ -11657,7 +11804,6 @@
             "description": "OK"
           }
         },
-        "summary": "Trigger system health check",
         "tags": [
           "Performance"
         ]
@@ -11670,7 +11816,6 @@
             "description": "OK"
           }
         },
-        "summary": "Get current load balancer status",
         "tags": [
           "Performance"
         ]
@@ -11680,10 +11825,20 @@
       "get": {
         "responses": {
           "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              },
+              "text/json": {
+                "schema": {}
+              },
+              "text/plain": {
+                "schema": {}
+              }
+            },
             "description": "OK"
           }
         },
-        "summary": "Get current system performance metrics",
         "tags": [
           "Performance"
         ]
@@ -11707,7 +11862,6 @@
             "description": "OK"
           }
         },
-        "summary": "Start performance monitoring",
         "tags": [
           "Performance"
         ]
@@ -11731,7 +11885,6 @@
             "description": "OK"
           }
         },
-        "summary": "Stop performance monitoring",
         "tags": [
           "Performance"
         ]
@@ -11766,7 +11919,6 @@
             "description": "OK"
           }
         },
-        "summary": "Get performance trends over time",
         "tags": [
           "Performance"
         ]
@@ -13702,17 +13854,17 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/VertexBPMN.SourceControl.Abstractions.SourceControlPage`1[[VertexBPMN.SourceControl.Abstractions.RepositoryFile, VertexBPMN.SourceControl.Abstractions, Version=1.2.0.0, Culture=neutral, PublicKeyToken=null]]"
+                  "$ref": "#/components/schemas/VertexBPMN.SourceControl.Abstractions.SourceControlPage`1[[VertexBPMN.SourceControl.Abstractions.RepositoryFile, VertexBPMN.SourceControl.Abstractions, Version=2.0.0.0, Culture=neutral, PublicKeyToken=null]]"
                 }
               },
               "text/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/VertexBPMN.SourceControl.Abstractions.SourceControlPage`1[[VertexBPMN.SourceControl.Abstractions.RepositoryFile, VertexBPMN.SourceControl.Abstractions, Version=1.2.0.0, Culture=neutral, PublicKeyToken=null]]"
+                  "$ref": "#/components/schemas/VertexBPMN.SourceControl.Abstractions.SourceControlPage`1[[VertexBPMN.SourceControl.Abstractions.RepositoryFile, VertexBPMN.SourceControl.Abstractions, Version=2.0.0.0, Culture=neutral, PublicKeyToken=null]]"
                 }
               },
               "text/plain": {
                 "schema": {
-                  "$ref": "#/components/schemas/VertexBPMN.SourceControl.Abstractions.SourceControlPage`1[[VertexBPMN.SourceControl.Abstractions.RepositoryFile, VertexBPMN.SourceControl.Abstractions, Version=1.2.0.0, Culture=neutral, PublicKeyToken=null]]"
+                  "$ref": "#/components/schemas/VertexBPMN.SourceControl.Abstractions.SourceControlPage`1[[VertexBPMN.SourceControl.Abstractions.RepositoryFile, VertexBPMN.SourceControl.Abstractions, Version=2.0.0.0, Culture=neutral, PublicKeyToken=null]]"
                 }
               }
             },
@@ -13831,17 +13983,17 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/VertexBPMN.SourceControl.Abstractions.SourceControlPage`1[[VertexBPMN.SourceControl.Abstractions.CommitSummary, VertexBPMN.SourceControl.Abstractions, Version=1.2.0.0, Culture=neutral, PublicKeyToken=null]]"
+                  "$ref": "#/components/schemas/VertexBPMN.SourceControl.Abstractions.SourceControlPage`1[[VertexBPMN.SourceControl.Abstractions.CommitSummary, VertexBPMN.SourceControl.Abstractions, Version=2.0.0.0, Culture=neutral, PublicKeyToken=null]]"
                 }
               },
               "text/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/VertexBPMN.SourceControl.Abstractions.SourceControlPage`1[[VertexBPMN.SourceControl.Abstractions.CommitSummary, VertexBPMN.SourceControl.Abstractions, Version=1.2.0.0, Culture=neutral, PublicKeyToken=null]]"
+                  "$ref": "#/components/schemas/VertexBPMN.SourceControl.Abstractions.SourceControlPage`1[[VertexBPMN.SourceControl.Abstractions.CommitSummary, VertexBPMN.SourceControl.Abstractions, Version=2.0.0.0, Culture=neutral, PublicKeyToken=null]]"
                 }
               },
               "text/plain": {
                 "schema": {
-                  "$ref": "#/components/schemas/VertexBPMN.SourceControl.Abstractions.SourceControlPage`1[[VertexBPMN.SourceControl.Abstractions.CommitSummary, VertexBPMN.SourceControl.Abstractions, Version=1.2.0.0, Culture=neutral, PublicKeyToken=null]]"
+                  "$ref": "#/components/schemas/VertexBPMN.SourceControl.Abstractions.SourceControlPage`1[[VertexBPMN.SourceControl.Abstractions.CommitSummary, VertexBPMN.SourceControl.Abstractions, Version=2.0.0.0, Culture=neutral, PublicKeyToken=null]]"
                 }
               }
             },
@@ -14364,6 +14516,14 @@
             }
           },
           {
+            "in": "query",
+            "name": "offlineGuards",
+            "schema": {
+              "default": false,
+              "type": "boolean"
+            }
+          },
+          {
             "in": "header",
             "name": "Idempotency-Key",
             "schema": {
@@ -14376,17 +14536,17 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/VertexBPMN.Api.Dto.PagedResultDto`1[[VertexBPMN.Api.Dto.PersonalTaskDto, VertexBPMN.Api, Version=1.2.0.0, Culture=neutral, PublicKeyToken=null]]"
+                  "$ref": "#/components/schemas/VertexBPMN.Api.Dto.PagedResultDto`1[[VertexBPMN.Api.Dto.PersonalTaskDto, VertexBPMN.Api, Version=2.0.0.0, Culture=neutral, PublicKeyToken=null]]"
                 }
               },
               "text/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/VertexBPMN.Api.Dto.PagedResultDto`1[[VertexBPMN.Api.Dto.PersonalTaskDto, VertexBPMN.Api, Version=1.2.0.0, Culture=neutral, PublicKeyToken=null]]"
+                  "$ref": "#/components/schemas/VertexBPMN.Api.Dto.PagedResultDto`1[[VertexBPMN.Api.Dto.PersonalTaskDto, VertexBPMN.Api, Version=2.0.0.0, Culture=neutral, PublicKeyToken=null]]"
                 }
               },
               "text/plain": {
                 "schema": {
-                  "$ref": "#/components/schemas/VertexBPMN.Api.Dto.PagedResultDto`1[[VertexBPMN.Api.Dto.PersonalTaskDto, VertexBPMN.Api, Version=1.2.0.0, Culture=neutral, PublicKeyToken=null]]"
+                  "$ref": "#/components/schemas/VertexBPMN.Api.Dto.PagedResultDto`1[[VertexBPMN.Api.Dto.PersonalTaskDto, VertexBPMN.Api, Version=2.0.0.0, Culture=neutral, PublicKeyToken=null]]"
                 }
               }
             },
@@ -17614,6 +17774,9 @@
       "name": "Inspector"
     },
     {
+      "name": "InstanceHistoryPage"
+    },
+    {
       "description": "Load balancer controller for distributed process execution\r\nOlympic-level feature: Enterprise Scalability - Load balancing",
       "name": "LoadBalancer"
     },
@@ -17647,7 +17810,7 @@
       "name": "OpenApiImport"
     },
     {
-      "description": "Performance monitoring and dashboard controller\r\nOlympic-level feature: Enterprise Scalability - Performance monitoring",
+      "description": "Process-wide and cluster-wide operational measurements for administrators.",
       "name": "Performance"
     },
     {

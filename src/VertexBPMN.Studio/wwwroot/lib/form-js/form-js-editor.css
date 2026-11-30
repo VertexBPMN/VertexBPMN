@@ -1,122 +1,79 @@
+@charset "UTF-8";
+/**
+ * Semantic tokens, copied from `@bpmn-io/theme` to style the components
+ * according to this theme.
+ *
+ * Names and values of the tokens should stay intact with the `@bpmn-io/theme`
+ * source of truth, to ensure matching styles and allow overrides with an
+ * alternative theme.
+ */
+.bio-theme-parent {
+  --bio-surface: hsl(0, 0%, 100%);
+  --bio-surface-subtle: hsl(225, 10%, 97%);
+  --bio-surface-medium: hsl(225, 10%, 95%);
+  --bio-surface-strong: hsl(225, 10%, 90%);
+  --bio-text: hsl(225, 10%, 15%);
+  --bio-text-subtle: hsl(225, 10%, 35%);
+  --bio-text-subtlest: hsl(225, 10%, 55%);
+  --bio-border: hsl(225, 10%, 75%);
+  --bio-border-input: hsl(225, 10%, 75%);
+  --bio-border-subtle: hsl(225, 10%, 85%);
+  --bio-border-disabled: hsl(225, 10%, 90%);
+  --bio-primary: hsl(205, 100%, 40%);
+  --bio-primary-surface: hsl(205, 100%, 95%);
+  --bio-danger: hsl(360, 100%, 45%);
+  --bio-danger-surface: hsl(360, 100%, 92%);
+  --bio-focus: hsl(205, 100%, 40%);
+  --bio-shadow: hsla(0, 0%, 0%, 30%);
+}
+
 .fjs-editor-container {
-  --color-children-selected-border: var(--cds-border-interactive, var(--color-blue-219-100-53));
+  --color-children-selected-border: var(--bio-primary);
   --color-children-selected-background: transparent;
-  --color-children-hover-border: var(--cds-border-interactive, var(--color-blue-219-100-53-05));
+  --color-children-hover-border: color-mix(in srgb, var(--bio-primary) 50%, transparent);
   --color-context-pad-item-background: transparent;
-  --color-context-pad-item-fill: var(--cds-icon-secondary, var(--color-grey-225-10-15));
-  --color-context-pad-item-hover-fill: var(--color-red-360-100-45);
-  --color-resize-handle-background: var(--cds-border-interactive, var(--color-blue-219-100-53));
-  --color-resize-handle-border: var(--cds-border-interactive, var(--color-blue-219-100-53));
-  --color-dragula-background: var(--cds-highlight, var(--color-blue-205-100-95));
-  --color-dragula-border: var(--cds-border-interactive, var(--color-blue-205-100-45));
-  --color-dragula-mirror-background: var(--cds-background, var(--color-white));
-  --color-dragula-mirror-border: var(--cds-border-strong, var(--cds-border-strong-01, var(--color-grey-225-10-90)));
-  --color-dragula-error-background: var(--color-red-360-100-92);
-  --color-dragula-error-border: var(--cds-text-error, var(--color-red-360-100-45));
+  --color-context-pad-item-fill: var(--bio-text);
+  --color-context-pad-item-hover-fill: var(--bio-danger);
+  --color-resize-handle-background: var(--bio-primary);
+  --color-resize-handle-border: var(--bio-primary);
+  --color-dragula-background: var(--bio-primary-surface);
+  --color-dragula-border: var(--bio-primary);
+  --color-dragula-mirror-background: var(--bio-surface);
+  --color-dragula-mirror-border: var(--bio-border-disabled);
+  --color-dragula-error-background: var(--bio-danger-surface);
+  --color-dragula-error-border: var(--bio-danger);
 }
 
 .fjs-palette-container {
-  --color-palette-text: var(--cds-text-primary, var(--color-grey-225-10-15));
-  --color-palette-container-background: var(--cds-background, var(--color-grey-225-10-95));
-  --color-palette-container-border: var(--cds-border-strong, var(--cds-border-strong-01, var(--color-grey-225-10-80)));
-  --color-palette-header: var(--cds-text-primary, var(--color-text));
-  --color-palette-header-background: var(--cds-background, var(--color-grey-225-10-95));
-  --color-palette-header-border: var(--cds-border-strong, var(--cds-border-strong-01, var(--color-grey-225-10-85)));
+  --color-palette-text: var(--bio-text);
+  --color-palette-container-background: var(--bio-surface-medium);
+  --color-palette-container-border: var(--bio-border);
+  --color-palette-header: var(--color-text);
+  --color-palette-header-background: var(--bio-surface-medium);
+  --color-palette-header-border: var(--bio-border-subtle);
   --color-palette-search: var(--color-palette-text);
-  --color-palette-search-icon: var(--cds-icon-secondary, var(--color-grey-225-10-35));
-  --color-palette-search-icon-hover: var(--cds-icon-primary, var(--color-grey-225-10-15));
-  --color-palette-search-background: var(--cds-field, var(--cds-field-01, var(--color-white)));
-  --color-palette-search-border: var(--cds-border-strong, var(--cds-border-strong-01, var(--color-grey-225-10-75)));
-  --color-palette-search-focus-background: var(--cds-field, var(--cds-field-01, var(--color-blue-205-100-95)));
-  --color-palette-search-focus-border: var(--cds-focus, var(--color-blue-205-100-50));
-  --color-palette-search-clear-focus-border: var(--cds-focus, var(--color-grey-225-10-50));
+  --color-palette-search-icon: var(--bio-text-subtle);
+  --color-palette-search-icon-hover: var(--bio-text);
+  --color-palette-search-background: var(--bio-surface);
+  --color-palette-search-border: var(--bio-border);
+  --color-palette-search-focus-background: var(--bio-primary-surface);
+  --color-palette-search-focus-border: var(--bio-focus);
+  --color-palette-search-clear-focus-border: var(--bio-border-input);
   --color-palette-group-title: var(--color-palette-text);
   --color-palette-field: var(--color-palette-text);
-  --color-palette-field-background: var(--cds-layer, var(--cds-layer-01, var(--color-white)));
-  --color-palette-field-border: var(--cds-border-subtle, var(--cds-border-subtle-01, var(--color-grey-225-10-93)));
-  --color-palette-field-focus: var(--cds-border-interactive, var(--color-blue-205-100-45));
-  --color-palette-field-hover-background: var(--cds-background-hover, var(--color-grey-225-10-90));
-  --color-palette-field-hover-border: var(
-    --cds-border-strong,
-    var(--cds-border-strong-01, var(--color-grey-225-10-55))
-  );
+  --color-palette-field-background: var(--bio-surface);
+  --color-palette-field-border: var(--bio-border-disabled);
+  --color-palette-field-focus: var(--bio-primary);
+  --color-palette-field-hover-background: var(--bio-surface-strong);
+  --color-palette-field-hover-border: var(--bio-border-input);
   --cursor-palette-field: grab;
   --palette-width: 270px;
 }
 
 .fjs-properties-container {
-  --color-properties-container-background: var(--cds-background, var(--color-white));
-  --color-properties-container-border: var(
-    --cds-border-strong,
-    var(--cds-border-strong-01, var(--color-grey-225-10-80))
-  );
+  --color-properties-container-background: var(--bio-surface);
+  --color-properties-container-border: var(--bio-border);
   --properties-panel-width: 300px;
-}
-
-/**
- * Theming overrides
- */
-.fjs-properties-container .bio-properties-panel {
-  --text-base-color: var(--cds-text-primary, var(--color-grey-225-10-15));
-  --text-error-color: var(--cds-text-color, var(--color-red-360-100-45));
-  --link-color: var(--cds-text-primary, var(--color-blue-205-100-50));
-  --description-color: var(--cds-text-secondary, var(--color-grey-225-10-35));
-  --description-code-background-color: var(--cds-layer, var(--cds-layer-01, var(--color-grey-225-10-97)));
-  --description-code-border-color: var(--cds-border-strong, var(--cds-border-strong-01, var(--color-grey-225-10-85)));
-  --description-list-item-color: var(--cds-text-secondary, var(--color-grey-225-10-35));
-  --placeholder-color: var(--cds-text-placeholder, var(--color-grey-225-10-35));
-  --placeholder-background-color: var(--cds-layer, var(--cds-layer-01, var(--color-grey-225-10-95)));
-  --header-background-color: var(--cds-layer, var(--cds-layer-01, var(--color-grey-225-10-95)));
-  --header-icon-fill-color: var(--cds-icon-primary, var(--color-grey-225-10-15));
-  --header-bottom-border-color: var(--color-grey-225-10-75);
-  --group-background-color: var(--cds-background, var(--color-white));
-  --group-bottom-border-color: var(--cds-border-strong, var(--cds-border-strong-01, var(--color-grey-225-10-75)));
-  --sticky-group-background-color: var(--cds-layer, var(--cds-layer-01, var(--color-grey-225-10-95)));
-  --sticky-group-bottom-border-color: var(
-    --cds-border-strong,
-    var(--cds-border-strong-01, var(--color-grey-225-10-75))
-  );
-  --add-entry-fill-color: var(--cds-icon-secondary, var(--color-grey-225-10-35));
-  --add-entry-hover-fill-color: var(--cds-icon-inverse, var(--color-white));
-  --add-entry-hover-background-color: var(--cds-interactive, var(--color-blue-205-100-50));
-  --add-entry-label-color: var(--cds-text-inverse, var(--color-white));
-  --remove-entry-fill-color: var(--color-red-360-100-45);
-  --remove-entry-hover-background-color: var(--color-red-360-100-92);
-  --arrow-fill-color: var(--cds-icon-secondary, var(--color-grey-225-10-35));
-  --arrow-hover-background-color: var(--cds-layer, var(--cds-layer-01, var(--color-grey-225-10-95)));
-  --dot-color: var(--cds-text-secondary, var(--color-grey-225-10-35));
-  --list-badge-color: var(--cds-text-inverse, var(--color-white));
-  --list-badge-background-color: var(--cds-background-inverse, var(--color-grey-225-10-35));
-  --input-background-color: var(--cds-field, var(--cds-field-01, var(--color-grey-225-10-97)));
-  --input-border-color: var(--cds-border-strong, var(--cds-border-strong-01, var(--color-grey-225-10-75)));
-  --input-focus-background-color: var(--cds-field, var(--cds-field-01, var(--color-blue-205-100-95)));
-  --input-focus-border-color: var(--cds-focus, var(--color-blue-205-100-50));
-  --input-error-background-color: var(--cds-field, var(--cds-field-01, var(--color-red-360-100-97)));
-  --input-error-border-color: var(--cds-text-error, var(--color-red-360-100-45));
-  --input-error-focus-border-color: var(--cds-text-error, var(--color-red-360-100-45));
-  --input-disabled-color: var(--cds-text-disabled, var(--color-grey-225-10-55));
-  --input-disabled-background-color: var(--cds-field, var(--cds-field-01, var(--color-grey-225-10-97)));
-  --input-disabled-border-color: var(--cds-border-disabled, var(--color-grey-225-10-90));
-  --toggle-switch-on-background-color: var(--cds-interactive, var(--color-blue-205-100-50));
-  --toggle-switch-off-background-color: var(--cds-toggle-off, var(--color-grey-225-10-75));
-  --toggle-switch-switcher-background-color: var(--cds-background, var(--color-white));
-  --side-line-background-color: var(--cds-text-secondary, var(--color-grey-225-10-35));
-  --side-line-extension-background-color: var(--cds-text-secondary, var(--color-grey-225-10-35));
-  --list-entry-dot-background-color: var(--cds-background-inverse, var(--color-grey-225-10-35));
-  --list-entry-header-button-fill-color: var(--cds-background-inverse, var(--color-grey-225-10-35));
-  --list-entry-add-entry-empty-background-color: var(--cds-interactive, var(--color-blue-205-100-50));
-  --list-entry-add-entry-empty-hover-background-color: var(--cds-interactive, var(--color-blue-205-100-45));
-  --list-entry-add-entry-label-color: var(--cds-text-inverse, var(--color-white));
-  --list-entry-add-entry-background-color: var(--cds-interactive, var(--color-blue-205-100-50));
-  --list-entry-add-entry-fill-color: var(--cds-icon-inverse, var(--color-white));
-  --feel-background-color: transparent;
-  --feel-active-color: var(--cds-interactive, var(--color-blue-205-100-45));
-  --feel-inactive-color: var(--cds-icon-secondary, var(--color-grey-225-10-35));
-  --feel-hover-color: var(--cds-icon-primary, var(--color-grey-225-10-15));
-  --feel-hover-background-color: var(--cds-layer-02, var(--color-grey-225-10-97));
-  --feel-active-background-color: transparent;
-  --feel-required-color: var(--cds-icon-disabled, var(--color-grey-225-10-55));
-  --feel-indicator-background-color: var(--cds-background-hover, var(--color-grey-225-10-90));
 }
 
 .fjs-properties-container .bio-properties-panel-input {
@@ -191,13 +148,13 @@
 }
 
 .fjs-editor-container .fjs-children .fjs-element.fjs-editor-selected {
-  border-color: var(--color-children-selected-border) !important;
+  border-color: var(--color-children-selected-border);
   background-color: var(--color-children-selected-background);
   border-style: solid;
 }
 
-.fjs-editor-container .fjs-children .fjs-element:hover.fjs-editor-hovered,
-.fjs-editor-container .fjs-children .fjs-element:focus {
+.fjs-editor-container .fjs-children .fjs-element:not(.fjs-editor-selected):hover.fjs-editor-hovered,
+.fjs-editor-container .fjs-children .fjs-element:not(.fjs-editor-selected):focus {
   border-color: var(--color-children-hover-border);
   border-style: solid;
 }
@@ -222,7 +179,7 @@
   outline: none;
 }
 
-.fjs-editor-container .fjs-form-field-grouplike .cds--grid {
+.fjs-editor-container .fjs-form-field-grouplike .fjs-children {
   padding: 0 2rem;
 }
 
@@ -258,7 +215,7 @@
 }
 
 .fjs-editor-container .fjs-empty-component .fjs-empty-component-text {
-  color: var(--cds-text-disabled, var(--color-grey-225-10-55));
+  color: var(--color-text-lighter);
 }
 
 @container (width < 100px) {
@@ -342,7 +299,7 @@
   max-height: calc(100% - 2px);
   border: 1px solid var(--color-resize-handle-border);
   border-radius: 50px;
-  background: var(--color-white);
+  background: var(--bio-surface);
   z-index: 3;
 }
 
@@ -380,7 +337,7 @@
 
 .fjs-editor-container .fjs-repeat-render-footer {
   font-size: var(--font-size-label);
-  background: var(--cds-field, var(--color-background-disabled));
+  background: var(--color-background-disabled);
   color: var(--color-text-light);
   padding: 3px;
   display: flex;
@@ -396,7 +353,7 @@
 /* do not show resize handles on small screens */
 @media (max-width: 66rem) {
   .fjs-editor-container .fjs-children .fjs-editor-selected .fjs-field-resize-handle {
-    display: none !important;
+    display: none;
   }
 }
 /**
@@ -511,12 +468,12 @@
   color: var(--color-palette-search);
   border: 1px solid var(--color-palette-search-border);
   background-color: var(--color-palette-search-background);
-  border-radius: 2px;
+  border-radius: var(--input-border-radius);
   font-size: 14px;
 }
 
 .fjs-palette-container .fjs-palette-search-container:focus-within {
-  outline: none;
+  outline: var(--outline-definition);
   background-color: var(--color-palette-search-focus-background);
   border: 1px solid var(--color-palette-search-focus-border);
 }
@@ -593,6 +550,7 @@
 
 .fjs-palette-field {
   height: 72px;
+  overflow: hidden;
   display: flex;
   flex-direction: column;
   justify-content: center;
@@ -624,6 +582,7 @@
 .fjs-palette-field .fjs-palette-field-text {
   text-align: center;
   width: inherit;
+  overflow-wrap: anywhere;
 }
 
 .fjs-palette-container .fjs-palette-field:hover {
@@ -647,7 +606,7 @@
 }
 
 .fjs-json-editor .cm-placeholder {
-  color: var(--cds-text-placeholder, var(--color-grey-225-10-35));
+  color: var(--color-text-placeholder);
 }
 
 .fjs-json-editor .cm-placeholder > :first-child {
@@ -716,7 +675,7 @@
 
 .fjs-editor-container .fjs-form-field-spacer {
   min-height: 30px;
-  background: repeating-linear-gradient(45deg, #ffffff, #ffffff 10px, #f5f5f5 10px, #f5f5f5 20px);
+  background: repeating-linear-gradient(45deg, var(--bio-surface), var(--bio-surface) 10px, var(--bio-surface-subtle) 10px, var(--bio-surface-subtle) 20px);
 }
 
 .fjs-editor-container .fjs-form-field-html,
@@ -731,58 +690,58 @@
 /**
  * Custom Dragula Styles
  */
-.gu-transit {
-  background: var(--color-dragula-background) !important;
-  border: dashed 2px var(--color-dragula-border) !important;
-  border-radius: 3px !important;
-  filter: none !important;
-  height: 70px !important;
-  opacity: 1 !important;
+.fjs-editor-container .gu-transit {
+  background: var(--color-dragula-background);
+  border: dashed 2px var(--color-dragula-border);
+  border-radius: 3px;
+  filter: none;
+  height: 70px;
+  opacity: 1;
   /* mitigate for additional border in row */
-  flex-grow: 0.98 !important;
-  margin: 0 !important;
+  flex-grow: 0.98;
+  margin: 0;
 }
 
 /* row drop preview */
-.fjs-children > .gu-transit {
-  height: 28px !important;
-  width: 100% !important;
-  flex: unset !important;
+.fjs-editor-container .fjs-children > .gu-transit {
+  height: 28px;
+  width: 100%;
+  flex: unset;
 }
 
 /* error drop preview */
-.fjs-error-drop > .gu-transit {
-  height: 100% !important;
-  background: var(--color-dragula-error-background) !important;
-  border: none !important;
-  width: 6px !important;
-  flex: none !important;
-  padding: 0 !important;
-  border-radius: 5px !important;
+.fjs-editor-container .fjs-error-drop > .gu-transit {
+  height: 100%;
+  background: var(--color-dragula-error-background);
+  border: none;
+  width: 6px;
+  flex: none;
+  padding: 0;
+  border-radius: 5px;
 }
 
-.fjs-error-drop.cds--row {
-  flex-wrap: nowrap !important;
+.fjs-editor-container .fjs-error-drop.fjs-layout-row {
+  flex-wrap: nowrap;
 }
 
-.gu-transit * {
-  display: none !important;
+.fjs-editor-container .gu-transit > * {
+  display: none;
 }
 
-.gu-mirror {
-  background-color: var(--color-dragula-mirror-background) !important;
-  border: solid 1px var(--color-dragula-mirror-border) !important;
-  border-radius: 5px !important;
-  box-shadow: 0px 0px 20px rgba(0, 0, 0, 0.15) !important;
-  display: flex !important;
-  filter: none !important;
-  flex-direction: row !important;
-  justify-content: center !important;
-  align-items: center !important;
-  opacity: 0.5 !important;
-  padding: 0 !important;
-  pointer-events: none !important;
-  height: 54px !important;
+.fjs-editor-container .gu-mirror {
+  background-color: var(--color-dragula-mirror-background);
+  border: solid 1px var(--color-dragula-mirror-border);
+  border-radius: 5px;
+  box-shadow: 0px 0px 20px var(--bio-shadow);
+  display: flex;
+  filter: none;
+  flex-direction: row;
+  justify-content: center;
+  align-items: center;
+  opacity: 0.5;
+  padding: 0;
+  pointer-events: none;
+  height: 54px;
 }
 
 .fjs-field-preview {
@@ -793,7 +752,7 @@
   font-size: 11px;
   user-select: none;
   color: var(--color-text);
-  background: var(--color-white);
+  background: var(--bio-surface);
 }
 
 .fjs-field-preview .fjs-field-preview-icon {
@@ -804,24 +763,24 @@
   text-align: center;
 }
 
-.gu-mirror.fjs-field-preview-container {
+.fjs-editor-container .gu-mirror.fjs-field-preview-container {
   transform: rotate(-15deg);
   font-family: var(--font-family);
-  width: 68px !important;
-  height: 68px !important;
+  width: 68px;
+  height: 68px;
 }
 
-.gu-mirror.fjs-drag-row-move {
-  padding: 4px 12px !important;
-  height: fit-content !important;
-  opacity: 0.8 !important;
-  max-height: 120px !important;
-  overflow: hidden !important;
-  align-items: start !important;
+.fjs-editor-container .gu-mirror.fjs-drag-row-move {
+  padding: 4px 12px;
+  height: fit-content;
+  opacity: 0.8;
+  max-height: 120px;
+  overflow: hidden;
+  align-items: start;
 }
 
-.gu-mirror.fjs-drag-row-move .cds--row {
-  flex-wrap: nowrap !important;
+.fjs-editor-container .gu-mirror.fjs-drag-row-move .fjs-layout-row {
+  flex-wrap: nowrap;
 }
 
 .gu-mirror {
@@ -851,111 +810,165 @@
 }
 
 /**
- * Theming
+ * Semantic tokens, copied from `@bpmn-io/theme` to style the components
+ * according to this theme.
+ *
+ * Names and values of the tokens should stay intact with the `@bpmn-io/theme`
+ * source of truth, to ensure matching styles and allow overrides with an
+ * alternative theme.
  */
-.bio-properties-panel,
-.djs-parent {
-  --color-grey-225-10-15: hsl(225, 10%, 15%);
-  --color-grey-225-10-35: hsl(225, 10%, 35%);
-  --color-grey-225-10-55: hsl(225, 10%, 55%);
-  --color-grey-225-10-75: hsl(225, 10%, 75%);
-  --color-grey-225-10-80: hsl(225, 10%, 80%);
-  --color-grey-225-10-85: hsl(225, 10%, 85%);
-  --color-grey-225-10-90: hsl(225, 10%, 90%);
-  --color-grey-225-10-95: hsl(225, 10%, 95%);
-  --color-grey-225-10-97: hsl(225, 10%, 97%);
-  --color-grey-0-0-22: hsl(0, 0%, 22%);
-  --color-blue-205-100-35: hsl(205, 100%, 35%);
-  --color-blue-205-100-40: hsl(205, 100%, 40%);
-  --color-green-150-86-44: hsl(150, 86%, 44%);
-  --color-blue-205-100-45: hsl(205, 100%, 45%);
-  --color-blue-205-100-50: hsl(205, 100%, 50%);
-  --color-blue-219-99-53: hsl(219, 99%, 53%);
-  --color-blue-218-100-74: hsl(218, 100%, 74%);
-  --color-blue-205-100-85: hsl(205, 100%, 85%);
-  --color-blue-205-100-95: hsl(205, 100%, 95%);
-  --color-red-360-100-40: hsl(360, 100%, 40%);
-  --color-red-360-100-45: hsl(360, 100%, 45%);
-  --color-red-360-100-92: hsl(360, 100%, 92%);
-  --color-red-360-100-97: hsl(360, 100%, 97%);
-  --color-white: white;
-  --color-black: black;
-  --color-transparent: transparent;
+.bio-theme-parent {
+  --bio-surface: hsl(0, 0%, 100%);
+  --bio-surface-overlay: hsl(0, 0%, 100%);
+  --bio-surface-subtle: hsl(225, 10%, 97%);
+  --bio-surface-medium: hsl(225, 10%, 95%);
+  --bio-surface-strong: hsl(225, 10%, 90%);
+  --bio-surface-inverted: hsl(0, 0%, 22%);
+  --bio-text: hsl(225, 10%, 15%);
+  --bio-text-subtle: hsl(225, 10%, 35%);
+  --bio-text-subtlest: hsl(225, 10%, 55%);
+  --bio-text-on-primary: hsl(0, 0%, 100%);
+  --bio-text-on-inverted: hsl(0, 0%, 100%);
+  --bio-border: hsl(225, 10%, 75%);
+  --bio-border-subtle: hsl(225, 10%, 85%);
+  --bio-border-disabled: hsl(225, 10%, 90%);
+  --bio-border-input: hsl(225, 10%, 75%);
+  --bio-primary: hsl(205, 100%, 40%);
+  --bio-primary-hover: hsl(205, 100%, 35%);
+  --bio-primary-surface: hsl(205, 100%, 95%);
+  --bio-primary-surface-strong: hsl(205, 100%, 85%);
+  --bio-neutral: hsl(225, 10%, 35%);
+  --bio-danger: hsl(360, 100%, 45%);
+  --bio-danger-hover: hsl(360, 100%, 40%);
+  --bio-danger-surface: hsl(360, 100%, 92%);
+  --bio-danger-surface-subtle: hsl(360, 100%, 97%);
+  --bio-warning: hsl(35, 84%, 62%);
+  --bio-warning-hover: hsl(35, 84%, 57%);
+  --bio-warning-text: hsl(39, 100%, 33%);
+  --bio-warning-surface: hsl(38, 100%, 96%);
+  --bio-info: hsl(205, 100%, 40%);
+  --bio-info-on-inverted: hsl(218, 100%, 74%);
+  --bio-focus: hsl(205, 100%, 40%);
+  --bio-focus-ring: hsla(205, 100%, 40%, 0.35);
+  --bio-focus-ring-danger: hsla(360, 100%, 45%, 0.35);
+  --bio-focus-ring-warning: hsla(35, 84%, 62%, 0.35);
+  --bio-shadow: hsla(0, 0%, 0%, 30%);
+  --bio-shadow-subtle: hsla(0, 0%, 0%, 10%);
+  --bio-radius-sm: 2px;
+  --bio-radius-lg: 4px;
 }
 
 .bio-properties-panel {
-  --text-base-color: var(--color-grey-225-10-15);
-  --text-error-color: var(--color-red-360-100-45);
-  --link-color: var(--color-blue-205-100-50);
-  --description-color: var(--color-grey-225-10-35);
-  --description-code-background-color: var(--color-grey-225-10-97);
-  --description-code-border-color: var(--color-grey-225-10-85);
-  --description-list-item-color: var(--color-grey-225-10-35);
-  --tooltip-underline-color: var(--color-grey-225-10-55);
-  --placeholder-color: var(--color-grey-225-10-35);
-  --placeholder-background-color: var(--color-grey-225-10-95);
-  --header-background-color: var(--color-grey-225-10-95);
-  --header-icon-fill-color: var(--color-grey-225-10-15);
-  --header-bottom-border-color: var(--color-grey-225-10-75);
-  --group-background-color: var(--color-white);
-  --group-bottom-border-color: var(--color-grey-225-10-75);
-  --sticky-group-background-color: var(--color-grey-225-10-95);
-  --sticky-group-bottom-border-color: var(--color-grey-225-10-75);
-  --add-entry-fill-color: var(--color-grey-225-10-35);
-  --add-entry-hover-fill-color: var(--color-white);
-  --add-entry-hover-background-color: var(--color-blue-205-100-50);
-  --add-entry-label-color: var(--color-white);
-  --remove-entry-fill-color: var(--color-red-360-100-45);
-  --remove-entry-hover-background-color: var(--color-red-360-100-92);
-  --arrow-fill-color: var(--color-grey-225-10-35);
-  --arrow-hover-background-color: var(--color-grey-225-10-95);
-  --dot-color: var(--color-grey-225-10-35);
-  --dot-color-error: var(--color-red-360-100-45);
-  --list-badge-color: var(--color-white);
-  --list-badge-background-color: var(--color-grey-225-10-35);
-  --input-background-color: var(--color-grey-225-10-97);
-  --input-border-color: var(--color-grey-225-10-75);
-  --input-focus-background-color: var(--color-blue-205-100-95);
-  --input-focus-border-color: var(--color-blue-205-100-50);
-  --focus-outline-color: var(--color-blue-205-100-40);
-  --input-error-background-color: var(--color-red-360-100-97);
-  --input-error-border-color: var(--color-red-360-100-45);
-  --input-error-focus-border-color: var(--color-red-360-100-45);
-  --input-disabled-color: var(--color-grey-225-10-55);
-  --input-disabled-background-color: var(--color-grey-225-10-97);
-  --input-disabled-border-color: var(--color-grey-225-10-90);
-  --toggle-switch-on-background-color: var(--color-blue-205-100-50);
-  --toggle-switch-off-background-color: var(--color-grey-225-10-75);
-  --toggle-switch-switcher-background-color: var(--color-white);
-  --side-line-background-color: var(--color-grey-225-10-35);
-  --side-line-extension-background-color: var(--color-grey-225-10-35);
-  --list-entry-dot-background-color: var(--color-grey-225-10-35);
-  --list-entry-header-button-fill-color: var(--color-grey-225-10-35);
-  --list-entry-add-entry-empty-background-color: var(--color-blue-205-100-50);
-  --list-entry-add-entry-empty-hover-background-color: var(--color-blue-205-100-45);
-  --list-entry-add-entry-label-color: var(--color-white);
-  --list-entry-add-entry-background-color: var(--color-blue-205-100-50);
-  --list-entry-add-entry-fill-color: var(--color-white);
-  --dropdown-item-background-color: var(--color-white);
-  --dropdown-item-hover-background-color: var(--color-grey-225-10-95);
-  --dropdown-separator-background-color: var(--color-grey-225-10-75);
+  --text-base-color: var(--bio-text);
+  --text-error-color: var(--bio-danger);
+  --text-warning-color: var(--bio-warning-text);
+  --accent-color: var(--bio-primary);
+  --accent-hover-color: var(--bio-primary-hover);
+  --link-color: var(--bio-info);
+  --description-color: var(--bio-text-subtle);
+  --description-code-background-color: var(--bio-surface-subtle);
+  --description-code-border-color: var(--bio-border-subtle);
+  --description-list-item-color: var(--bio-text-subtle);
+  --tooltip-underline-color: var(--bio-text-subtlest);
+  --placeholder-color: var(--bio-text-subtle);
+  --placeholder-background-color: var(--bio-surface-medium);
+  --header-background-color: var(--bio-surface-medium);
+  --header-icon-fill-color: var(--bio-text);
+  --header-bottom-border-color: var(--bio-border);
+  --group-background-color: var(--bio-surface);
+  --group-bottom-border-color: var(--bio-border);
+  --sticky-group-background-color: var(--bio-surface-medium);
+  --sticky-list-entry-background-color: var(--bio-surface);
+  --sticky-group-bottom-border-color: var(--bio-border);
+  --add-entry-fill-color: var(--bio-text-subtle);
+  --add-entry-hover-fill-color: var(--bio-text-on-primary);
+  --add-entry-hover-background-color: var(--bio-primary);
+  --add-entry-label-color: var(--bio-text-on-primary);
+  --remove-entry-fill-color: var(--bio-danger);
+  --remove-entry-hover-background-color: var(--bio-danger-surface);
+  --arrow-fill-color: var(--bio-text-subtle);
+  --arrow-hover-background-color: var(--bio-surface-medium);
+  --warning-badge-background-color: var(--bio-warning);
+  --warning-badge-color: var(--bio-text);
+  --warning-badge-hover-background-color: var(--bio-warning-hover);
+  --error-badge-background-color: var(--bio-danger);
+  --error-badge-color: var(--bio-text-on-primary);
+  --error-badge-hover-background-color: var(--bio-danger-hover);
+  --accent-badge-background-color: var(--accent-color);
+  --accent-badge-color: var(--bio-text-on-primary);
+  --accent-badge-fill-color: var(--bio-text-on-primary);
+  --accent-badge-hover-background-color: var(--accent-hover-color);
+  --dot-color: var(--bio-neutral);
+  --dot-color-error: var(--error-badge-background-color);
+  --dot-color-warning: var(--warning-badge-background-color);
+  --list-badge-color: var(--bio-text-on-primary);
+  --list-badge-background-color: var(--bio-neutral);
+  --input-background-color: var(--bio-surface-subtle);
+  --input-border-color: var(--bio-border-input);
+  --input-border-radius: var(--bio-radius-sm);
+  --checkbox-size: 14px;
+  --checkbox-border-radius: var(--bio-radius-lg);
+  --checkbox-border-color: var(--input-border-color);
+  --checkbox-background-color: var(--input-background-color);
+  --checkbox-checked-background-color: var(--bio-primary);
+  --checkbox-checked-border-color: var(--bio-primary);
+  --input-focus-background-color: var(--bio-primary-surface);
+  --input-focus-border-color: var(--bio-primary);
+  --focus-outline-color: var(--bio-focus);
+  /**
+   * Focus ring — reusable, themeable primitive shared by inputs, checkboxes,
+   * toggles and any control with the `bio-properties-panel-focus-ring` class.
+   */
+  --focus-ring-color: var(--bio-focus-ring);
+  --focus-ring-error-color: var(--bio-focus-ring-danger);
+  --focus-ring-warning-color: var(--bio-focus-ring-warning);
+  --focus-ring-width: 2px;
+  --focus-ring-offset: 0px;
+  --focus-ring-offset-color: var(--group-background-color);
+  --input-error-background-color: var(--bio-danger-surface-subtle);
+  --input-error-border-color: var(--bio-danger);
+  --input-error-focus-border-color: var(--bio-danger);
+  --input-warning-background-color: var(--bio-warning-surface);
+  --input-warning-border-color: var(--bio-warning);
+  --input-warning-focus-border-color: var(--bio-warning);
+  --input-disabled-color: var(--bio-text-subtlest);
+  --input-disabled-background-color: var(--bio-surface-subtle);
+  --input-disabled-border-color: var(--bio-border-disabled);
+  --toggle-switch-on-background-color: var(--bio-primary);
+  --toggle-switch-off-background-color: var(--bio-border-input);
+  --toggle-switch-switcher-background-color: var(--bio-surface);
+  --side-line-background-color: var(--bio-text-subtle);
+  --side-line-extension-background-color: var(--bio-text-subtle);
+  --list-entry-dot-background-color: var(--bio-neutral);
+  --list-entry-header-button-fill-color: var(--bio-text-subtle);
+  --list-entry-add-entry-empty-background-color: var(--bio-primary);
+  --list-entry-add-entry-empty-hover-background-color: var(--bio-primary-hover);
+  --list-entry-add-entry-label-color: var(--bio-text-on-primary);
+  --list-entry-add-entry-background-color: var(--bio-primary);
+  --list-entry-add-entry-fill-color: var(--bio-text-on-primary);
+  --dropdown-item-background-color: var(--bio-surface-overlay);
+  --dropdown-item-hover-background-color: var(--bio-surface-medium);
+  --dropdown-separator-background-color: var(--bio-border);
   --feel-background-color: transparent;
-  --feel-active-color: var(--color-blue-205-100-45);
-  --feel-inactive-color: var(--color-grey-225-10-35);
-  --feel-hover-color: var(--color-grey-225-10-15);
-  --feel-hover-background-color: var(--color-grey-225-10-97);
+  --feel-active-color: var(--accent-color);
+  --feel-inactive-color: var(--bio-text-subtle);
+  --feel-hover-color: var(--bio-text);
+  --feel-hover-background-color: var(--bio-surface-subtle);
   --feel-active-background-color: transparent;
-  --feel-required-color: var(--color-grey-225-10-55);
-  --feel-open-popup-color: hsla(0, 0%, 32%, 1);
-  --feel-open-popup-background-color: var(--color-white);
-  --feel-open-popup-hover-color: hsla(219, 99%, 53%, 1);
-  --feel-indicator-background-color: var(--color-grey-225-10-90);
-  --feelers-select-color: var(--color-blue-205-100-85);
+  --feel-required-color: var(--bio-text-subtlest);
+  --feel-open-popup-color: var(--bio-text-subtle);
+  --feel-open-popup-background-color: var(--bio-surface-overlay);
+  --feel-open-popup-hover-color: var(--bio-primary);
+  --feel-indicator-background-color: var(--bio-surface-strong);
+  --feelers-select-color: var(--bio-primary-surface-strong);
   --text-size-base: 14px;
   --text-size-small: 13px;
   --text-size-smallest: 12px;
   --text-line-height: 21px;
-  --line-height-condensed: 17px;
+  --line-height-condensed: 18px;
+  --input-height: 28px;
+  --description-offset: 5px;
+  --label-offset: 3px;
   --font-family: sans-serif;
   --font-family-monospace: monospace;
   display: flex;
@@ -1200,6 +1213,10 @@
   background-color: var(--dot-color);
 }
 
+.bio-properties-panel-dot--warning {
+  --dot-color: var(--dot-color-warning);
+}
+
 .bio-properties-panel-dot--error {
   --dot-color: var(--dot-color-error);
 }
@@ -1231,15 +1248,26 @@
   background-color: var(--list-badge-background-color);
 }
 
+.bio-properties-panel-list-badge--warning {
+  --list-badge-background-color: var(--warning-badge-background-color);
+  --list-badge-color: var(--warning-badge-color);
+}
+
 .bio-properties-panel-list-badge--error {
-  --list-badge-background-color: var(--dot-color-error);
+  --list-badge-background-color: var(--error-badge-background-color);
+  --list-badge-color: var(--error-badge-color);
+}
+
+.bio-properties-panel-list-badge--accent {
+  --list-badge-background-color: var(--accent-badge-background-color);
+  --list-badge-color: var(--accent-badge-color);
 }
 
 /**
  * Basic entries
  */
 .bio-properties-panel-entry {
-  margin: 2px 32px 6px 12px;
+  margin: 3px 32px 6px 12px;
 }
 
 .bio-properties-panel-entry:last-child {
@@ -1249,7 +1277,7 @@
 .bio-properties-panel-label {
   display: block;
   font-size: var(--text-size-small);
-  margin: 2px 0 1px;
+  margin: var(--label-offset) 0;
 }
 
 .bio-properties-panel-description,
@@ -1258,7 +1286,7 @@
 .bio-properties-panel-description div {
   color: var(--description-color);
   display: block;
-  margin: 2px 0 4px;
+  margin: var(--description-offset) 0;
   line-height: var(--line-height-condensed);
   font-weight: 400;
   font-size: var(--text-size-small);
@@ -1302,10 +1330,24 @@
 
 .bio-properties-panel-feelers-editor.bio-properties-panel-input {
   padding: 0;
+  min-height: var(--input-height);
+}
+
+/**
+ * Normalize the vertical rhythm of the feelers and JSON editors so single-line
+ * editors line up with plain inputs. CodeMirror's default `.cm-content` padding
+ * of `4px 0` would otherwise render them a few pixels taller than the
+ * surrounding controls. (The FEEL editor already zeroes its own content padding
+ * and sizes to the shared baseline, so it is intentionally left untouched.)
+ */
+.bio-properties-panel-feelers-editor .cm-content,
+.bio-properties-panel-json-editor .cm-content {
+  padding-top: 3px;
+  padding-bottom: 2px;
 }
 
 .bio-properties-panel-feelers-input .cm-editor {
-  min-height: 32px;
+  min-height: var(--input-height);
   max-height: 215px;
   background-color: transparent;
 }
@@ -1318,7 +1360,7 @@
 .bio-properties-panel-input {
   padding: 3px 6px 2px;
   border: 1px solid var(--input-border-color);
-  border-radius: 2px;
+  border-radius: var(--input-border-radius);
   background-color: var(--input-background-color);
   font-size: var(--text-size-base);
   font-family: inherit;
@@ -1330,23 +1372,50 @@ textarea.bio-properties-panel-input,
 .bio-properties-panel-input[type=text] {
   display: block;
   width: 100%;
+  min-height: var(--input-height);
 }
 
-textarea.bio-properties-panel-input {
-  min-height: 28px;
-}
-
+/**
+ * Focus ring
+ *
+ * A themeable, reusable focus indicator shared by all controls — inputs,
+ * checkboxes (rendered as custom `appearance: none` controls so the ring
+ * paints and follows their corners) and toggles. To reuse it in a custom
+ * component, add the `bio-properties-panel-focus-ring` class to the focusable
+ * element; when placed inside an entry with `has-error` it switches to the
+ * error color. Tune the look via the `--focus-ring-*` variables (and
+ * `--input-border-radius` / `--checkbox-border-radius` for corners).
+ */
 .bio-properties-panel-input:focus,
-.bio-properties-panel-input:focus-within {
+.bio-properties-panel-input:focus-within,
+.bio-properties-panel-toggle-switch__switcher:focus-within,
+.bio-properties-panel-focus-ring:focus,
+.bio-properties-panel-focus-ring:focus-within {
   outline: none;
+  box-shadow: 0 0 0 var(--focus-ring-offset) var(--focus-ring-offset-color), 0 0 0 calc(var(--focus-ring-offset) + var(--focus-ring-width)) var(--focus-ring-color);
+}
+
+/* keep focus visible where box-shadow is dropped (e.g. Windows High Contrast) */
+@media (forced-colors: active) {
+  .bio-properties-panel-input:focus,
+  .bio-properties-panel-input:focus-within,
+  .bio-properties-panel-toggle-switch__switcher:focus-within,
+  .bio-properties-panel-focus-ring:focus,
+  .bio-properties-panel-focus-ring:focus-within {
+    outline: 2px solid Highlight;
+    outline-offset: var(--focus-ring-offset);
+  }
+  /* the custom checkmark (SVG background) is not recolored by the OS; fall back
+     to the native checkbox so the checked state stays visible */
+  .bio-properties-panel-input[type=checkbox] {
+    appearance: auto;
+    -webkit-appearance: auto;
+  }
+}
+.bio-properties-panel-input:focus:not([type=checkbox]),
+.bio-properties-panel-input:focus-within {
   background-color: var(--input-focus-background-color);
   border: 1px solid var(--input-focus-border-color);
-}
-
-.bio-properties-panel-textfield:focus-within,
-.bio-properties-panel-feel-entry:focus-within {
-  --input-background-color: var(--input-focus-background-color);
-  --input-border-color: var(--input-focus-border-color);
 }
 
 .bio-properties-panel-input:disabled {
@@ -1364,22 +1433,57 @@ select.bio-properties-panel-input {
   font-family: var(--font-family-monospace);
 }
 
-.bio-properties-panel-input[type=checkbox], .bio-properties-panel-input[type=radio] {
+.bio-properties-panel-input[type=radio] {
   margin: 0;
   vertical-align: middle;
 }
 
-.bio-properties-panel-input[type=checkbox]:focus {
-  outline: auto;
-  outline-color: var(--focus-outline-color);
-  outline-offset: 2px;
+/* native radios drop `box-shadow`; keep a visible outline-based focus ring */
+.bio-properties-panel-input[type=radio]:focus {
+  outline: var(--focus-ring-width) solid var(--focus-ring-color);
+  outline-offset: var(--focus-ring-offset);
+}
+
+/**
+ * Checkbox
+ *
+ * Rendered as a custom control (`appearance: none`) following shadcn/ui: native
+ * checkboxes drop `box-shadow`, so the shared focus ring could never paint on
+ * them and fell back to the browser's square outline. As a custom element the
+ * box-shadow ring renders and follows `border-radius`, giving a properly rounded
+ * ring — no checkbox-specific focus rule needed. Themeable via `--checkbox-*`.
+ */
+.bio-properties-panel-input[type=checkbox] {
+  appearance: none;
+  -webkit-appearance: none;
+  box-sizing: border-box;
+  width: var(--checkbox-size);
+  height: var(--checkbox-size);
+  margin: 0;
+  padding: 0;
+  vertical-align: middle;
+  border: 1px solid var(--checkbox-border-color);
+  border-radius: var(--checkbox-border-radius);
+  background: var(--checkbox-background-color) center/contain no-repeat;
+  cursor: pointer;
+}
+
+.bio-properties-panel-input[type=checkbox]:checked {
+  border-color: var(--checkbox-checked-border-color);
+  background-color: var(--checkbox-checked-background-color);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23fff' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M13 4.5 6.5 11.5 3 8'/%3E%3C/svg%3E");
+}
+
+.bio-properties-panel-input[type=checkbox]:disabled {
+  cursor: not-allowed;
+  border-color: var(--input-disabled-border-color);
+  background-color: var(--input-disabled-background-color);
 }
 
 .bio-properties-panel-checkbox > .bio-properties-panel-label {
   display: inline-block;
   font-size: var(--text-size-base);
   margin-left: 6px;
-  margin-top: auto;
   vertical-align: middle;
 }
 
@@ -1395,6 +1499,36 @@ textarea.bio-properties-panel-input {
   resize: vertical;
 }
 
+textarea.bio-properties-panel-input.auto-resize {
+  /* auto-resizing textareas grow with their content, so manual resizing is pointless */
+  resize: none;
+  field-sizing: content;
+}
+
+.bio-properties-panel-entry.has-warning .bio-properties-panel-input,
+.bio-properties-panel-entry.has-warning .bio-properties-panel-feel-editor__open-popup-placeholder {
+  border-color: var(--input-warning-border-color);
+  background-color: var(--input-warning-background-color);
+}
+
+.bio-properties-panel-entry.has-warning .bio-properties-panel-feel-indicator {
+  border-color: var(--input-warning-border-color);
+}
+
+.bio-properties-panel-entry.has-warning .bio-properties-panel-input:focus,
+.bio-properties-panel-entry.has-warning .bio-properties-panel-input:focus-within,
+.bio-properties-panel-entry.has-warning .bio-properties-panel-feel-indicator:focus {
+  border-color: var(--input-warning-focus-border-color);
+}
+
+.bio-properties-panel-entry.has-warning .bio-properties-panel-input:focus,
+.bio-properties-panel-entry.has-warning .bio-properties-panel-input:focus-within,
+.bio-properties-panel-entry.has-warning .bio-properties-panel-toggle-switch__switcher:focus-within,
+.bio-properties-panel-entry.has-warning .bio-properties-panel-focus-ring:focus,
+.bio-properties-panel-entry.has-warning .bio-properties-panel-focus-ring:focus-within {
+  --focus-ring-color: var(--focus-ring-warning-color);
+}
+
 .bio-properties-panel-entry.has-error .bio-properties-panel-input,
 .bio-properties-panel-entry.has-error .bio-properties-panel-feel-editor__open-popup-placeholder {
   border-color: var(--input-error-border-color);
@@ -1406,14 +1540,32 @@ textarea.bio-properties-panel-input {
 }
 
 .bio-properties-panel-entry.has-error .bio-properties-panel-input:focus,
+.bio-properties-panel-entry.has-error .bio-properties-panel-input:focus-within,
 .bio-properties-panel-entry.has-error .bio-properties-panel-feel-indicator:focus {
   border-color: var(--input-error-focus-border-color);
 }
 
-.bio-properties-panel-entry .bio-properties-panel-error {
-  color: var(--text-error-color);
-  margin: 4px 0;
+.bio-properties-panel-entry.has-error .bio-properties-panel-input:focus,
+.bio-properties-panel-entry.has-error .bio-properties-panel-input:focus-within,
+.bio-properties-panel-entry.has-error .bio-properties-panel-toggle-switch__switcher:focus-within,
+.bio-properties-panel-entry.has-error .bio-properties-panel-focus-ring:focus,
+.bio-properties-panel-entry.has-error .bio-properties-panel-focus-ring:focus-within {
+  --focus-ring-color: var(--focus-ring-error-color);
+}
+
+.bio-properties-panel-warning,
+.bio-properties-panel-error {
+  margin: var(--description-offset) 0;
   font-size: var(--text-size-small);
+  line-height: var(--line-height-condensed);
+}
+
+.bio-properties-panel-warning {
+  color: var(--text-warning-color);
+}
+
+.bio-properties-panel-error {
+  color: var(--text-error-color);
 }
 
 .bio-properties-panel-simple {
@@ -1430,6 +1582,7 @@ textarea.bio-properties-panel-input {
  */
 .bio-properties-panel-json-editor .bio-properties-panel-input {
   padding: 0;
+  min-height: var(--input-height);
 }
 
 .bio-properties-panel-json-editor .cm-editor {
@@ -1489,11 +1642,7 @@ textarea.bio-properties-panel-input {
   position: relative;
   width: 32px;
   height: 16px;
-}
-
-.bio-properties-panel-toggle-switch .bio-properties-panel-toggle-switch__switcher:focus-within {
-  outline: 2px solid var(--input-focus-border-color);
-  outline-offset: 1px;
+  border-radius: 34px;
 }
 
 .bio-properties-panel-toggle-switch .bio-properties-panel-toggle-switch__switcher input[type=checkbox] {
@@ -1672,7 +1821,7 @@ textarea.bio-properties-panel-input {
 }
 
 .bio-properties-panel-list-entry-header.sticky {
-  background-color: var(--color-white);
+  background-color: var(--sticky-list-entry-background-color);
   border-bottom: 1px solid var(--sticky-group-bottom-border-color);
   top: 32px;
   z-index: 9;
@@ -1820,7 +1969,7 @@ textarea.bio-properties-panel-input {
   z-index: 101;
   background-color: var(--dropdown-item-background-color);
   padding: 8px 0;
-  box-shadow: 0 1px 4px 0 var(--color-grey-225-10-85), 0 2px 16px 0 var(--color-grey-225-10-75);
+  box-shadow: 0 1px 4px 0 var(--bio-shadow-subtle), 0 2px 16px 0 var(--bio-shadow);
 }
 
 .bio-properties-panel-dropdown-button__menu-item {
@@ -1929,7 +2078,17 @@ textarea.bio-properties-panel-input {
 .bio-properties-panel-feel-container .bio-properties-panel-feel-editor-container > div {
   position: static;
   padding-left: 2.4em !important;
-  min-height: 28px;
+  min-height: var(--input-height);
+}
+
+/* reserve space on the first line for the open pop-up button, only while the input is focused or hovered */
+.bio-properties-panel-feel-container .bio-properties-panel-feel-editor-container:is(:hover, :focus-within) .cm-line:first-child::before,
+.bio-properties-panel-feelers-input .bio-properties-panel-feelers-editor-container:is(:hover, :focus-within) .cm-line:first-child::before,
+.bio-properties-panel-feel-container .bio-properties-panel-feelers-editor-container:is(:hover, :focus-within) .cm-line:first-child::before {
+  content: "";
+  float: right;
+  width: 1.7em;
+  height: 1.5em;
 }
 
 .bio-properties-panel-feel-indicator {
@@ -1937,12 +2096,29 @@ textarea.bio-properties-panel-input {
   border: 1px solid var(--input-border-color);
   background-color: var(--feel-indicator-background-color);
   border-right: 0px;
-  border-radius: 2px 0 0 2px;
+  border-radius: var(--input-border-radius) 0 0 var(--input-border-radius);
   z-index: 1;
   height: 100%;
   width: 2em;
   text-align: center;
   padding: 2px 6px;
+}
+
+/**
+ * `:has()` so the indicator tracks real editor focus only — a plain
+ * `:focus-within` would also match the sibling pop-out button. Degrades to a
+ * neutral border where `:has()` is unsupported.
+ */
+.bio-properties-panel-feel-container:has(.bio-properties-panel-input:focus-within) .bio-properties-panel-feel-indicator {
+  border-color: var(--input-focus-border-color);
+}
+
+.bio-properties-panel-entry.has-warning .bio-properties-panel-feel-container:has(.bio-properties-panel-input:focus-within) .bio-properties-panel-feel-indicator {
+  border-color: var(--input-warning-focus-border-color);
+}
+
+.bio-properties-panel-entry.has-error .bio-properties-panel-feel-container:has(.bio-properties-panel-input:focus-within) .bio-properties-panel-feel-indicator {
+  border-color: var(--input-error-focus-border-color);
 }
 
 .bio-properties-panel-feel-editor-container .cm-scroller {
@@ -2009,12 +2185,13 @@ textarea.bio-properties-panel-input {
 }
 
 .bio-properties-panel-tooltip {
-  --tooltip-background-color: var(--color-grey-0-0-22);
-  --tooltip-link: var(--color-blue-218-100-74);
-  --tooltip-code-background-color: var(--color-grey-225-10-97);
-  --tooltip-code-border-color: var(--color-grey-225-10-85);
+  --tooltip-background-color: var(--bio-surface-inverted);
+  --tooltip-color: var(--bio-text-on-inverted);
+  --tooltip-link: var(--bio-info-on-inverted);
+  --tooltip-code-background-color: var(--bio-surface-subtle);
+  --tooltip-code-border-color: var(--bio-border-subtle);
   display: flex;
-  color: var(--color-white, white);
+  color: var(--tooltip-color);
   position: fixed;
   z-index: 1001;
   max-width: 300px;
@@ -2087,15 +2264,20 @@ textarea.bio-properties-panel-input {
   transform: rotate(90deg);
 }
 
+.bio-properties-panel-textarea-container {
+  position: relative;
+}
+
 .bio-properties-panel-feelers-editor-container .bio-properties-panel-feelers-editor__open-popup-placeholder,
-.bio-properties-panel-feel-editor-container .bio-properties-panel-feel-editor__open-popup-placeholder {
+.bio-properties-panel-feel-editor-container .bio-properties-panel-feel-editor__open-popup-placeholder,
+.bio-properties-panel-textarea-container .bio-properties-panel-textarea__open-popup-placeholder {
   display: none;
   justify-content: center;
   flex-direction: column;
   color: hsla(0, 0%, 9%, 0.25);
   padding: 3px 6px 2px;
   border: 1px solid var(--input-border-color);
-  border-radius: 2px;
+  border-radius: var(--input-border-radius);
   background-color: var(--input-background-color);
   font-size: var(--text-size-base);
   font-family: inherit;
@@ -2108,18 +2290,29 @@ textarea.bio-properties-panel-input {
   display: none;
 }
 
+.bio-properties-panel-textarea-container.popupOpen .bio-properties-panel-input {
+  visibility: hidden;
+}
+
 .bio-properties-panel-feelers-editor-container.popupOpen .bio-properties-panel-feelers-editor__open-popup-placeholder,
-.bio-properties-panel-feel-editor-container.popupOpen .bio-properties-panel-feel-editor__open-popup-placeholder {
+.bio-properties-panel-feel-editor-container.popupOpen .bio-properties-panel-feel-editor__open-popup-placeholder,
+.bio-properties-panel-textarea-container.popupOpen .bio-properties-panel-textarea__open-popup-placeholder {
   display: flex;
 }
 
+.bio-properties-panel-textarea-container.popupOpen .bio-properties-panel-textarea__open-popup-placeholder {
+  position: absolute;
+  inset: 0;
+  justify-content: flex-start;
+}
+
 .bio-properties-panel-popup {
-  --popup-background-color: hsla(0, 0%, 96%, 1);
-  --popup-header-background-color: white;
-  --popup-font-color: hsla(0, 0%, 0%, 1);
-  --popup-title-color: hsla(0, 0%, 0%, 1);
-  --feel-popup-close-background-color: hsla(219, 99%, 53%, 1);
-  --feel-popup-gutters-background-color: hsla(0, 0%, 90%, 1);
+  --popup-background-color: var(--bio-surface-subtle);
+  --popup-header-background-color: var(--bio-surface);
+  --popup-font-color: var(--bio-text);
+  --popup-title-color: var(--bio-text);
+  --feel-popup-close-background-color: var(--bio-primary);
+  --feel-popup-gutters-background-color: var(--bio-surface-strong);
   position: fixed;
   display: flex;
   flex: auto;
@@ -2134,6 +2327,15 @@ textarea.bio-properties-panel-input {
   width: auto;
   overflow: hidden;
   font-size: 14px;
+}
+
+/**
+ * Popups render through a portal outside `.bio-properties-panel`, so re-apply
+ * the global box-sizing reset here.
+ */
+.bio-properties-panel-popup,
+.bio-properties-panel-popup * {
+  box-sizing: border-box;
 }
 
 .bio-properties-panel-popup h1,
@@ -2187,6 +2389,7 @@ textarea.bio-properties-panel-input {
 
 .bio-properties-panel-popup .bio-properties-panel-popup__title {
   margin-left: 8px;
+  margin-right: auto;
 }
 
 .bio-properties-panel-popup .bio-properties-panel-popup__title::first-letter {
@@ -2234,11 +2437,6 @@ textarea.bio-properties-panel-input {
   position: absolute;
   bottom: 0;
   right: 8px;
-}
-
-.bio-properties-panel-feel-popup {
-  min-height: 400px;
-  width: fit-content;
 }
 
 .bio-properties-panel-feel-popup .bio-properties-panel-feel-popup__body {
@@ -2300,36 +2498,42 @@ textarea.bio-properties-panel-input {
 }
 
 .bio-properties-panel-feelers-editor-container .bio-properties-panel-open-feel-popup,
-.bio-properties-panel-feel-container .bio-properties-panel-open-feel-popup {
+.bio-properties-panel-feel-container .bio-properties-panel-open-feel-popup,
+.bio-properties-panel-textarea-container .bio-properties-panel-open-feel-popup {
   position: absolute;
-  top: 0;
+  top: 4px;
   right: 0;
   line-height: 1;
-  padding: 3px 4px;
-  margin: 3px;
+  padding: 2px 4px;
+  margin: 0 3px;
   display: none;
   background: none;
   border: none;
-  color: var(--feel-open-popup-color);
+  fill: var(--feel-open-popup-color);
   cursor: pointer;
 }
 
 .bio-properties-panel-feelers-editor-container .bio-properties-panel-open-feel-popup svg,
-.bio-properties-panel-feel-container .bio-properties-panel-open-feel-popup svg {
+.bio-properties-panel-feel-container .bio-properties-panel-open-feel-popup svg,
+.bio-properties-panel-textarea-container .bio-properties-panel-open-feel-popup svg {
+  display: block;
   width: 16px;
   height: 16px;
 }
 
 .bio-properties-panel-feelers-editor-container:hover .bio-properties-panel-open-feel-popup,
 .bio-properties-panel-feel-container:hover .bio-properties-panel-open-feel-popup,
+.bio-properties-panel-textarea-container:hover .bio-properties-panel-open-feel-popup,
 .bio-properties-panel-feelers-editor-container:focus-within .bio-properties-panel-open-feel-popup,
-.bio-properties-panel-feel-container:focus-within .bio-properties-panel-open-feel-popup {
+.bio-properties-panel-feel-container:focus-within .bio-properties-panel-open-feel-popup,
+.bio-properties-panel-textarea-container:focus-within .bio-properties-panel-open-feel-popup {
   display: block;
 }
 
 .bio-properties-panel-feelers-editor-container .bio-properties-panel-open-feel-popup:hover,
-.bio-properties-panel-feel-container .bio-properties-panel-open-feel-popup:hover {
-  color: var(--feel-open-popup-hover-color);
+.bio-properties-panel-feel-container .bio-properties-panel-open-feel-popup:hover,
+.bio-properties-panel-textarea-container .bio-properties-panel-open-feel-popup:hover {
+  fill: var(--feel-open-popup-hover-color);
 }
 
 .bio-properties-panel-feel-popup .bio-properties-panel-popup__footer .bio-properties-panel-feel-popup__close-btn {
@@ -2369,6 +2573,15 @@ textarea.bio-properties-panel-input {
 
 .bio-properties-panel-feel-popup .cm-gutters .cm-lineNumbers .cm-gutterElement {
   text-align: center;
+}
+
+.bio-properties-panel-text-popup .bio-properties-panel-input {
+  width: 100%;
+  height: 100%;
+  min-height: 100%;
+  resize: none;
+  border: none;
+  padding: 8px 12px;
 }
 
 /* Checkbox Group */

@@ -14,11 +14,16 @@ public class DecisionService : IDecisionService
 {
 	private readonly ILogger<DecisionService> _logger;
 	private readonly IDecisionRepository _repository;
+	private readonly DmnDecisionGraphCache _graphs;
 
 	public DecisionService(ILogger<DecisionService> logger, IDecisionRepository repository)
+		: this(logger, repository, new DmnDecisionGraphCache()) { }
+
+	public DecisionService(ILogger<DecisionService> logger, IDecisionRepository repository, DmnDecisionGraphCache graphs)
 	{
 		_logger = logger ?? throw new ArgumentNullException(nameof(logger));
 		_repository = repository ?? throw new ArgumentNullException(nameof(repository));
+		_graphs = graphs ?? throw new ArgumentNullException(nameof(graphs));
 	}
 
 	public async IAsyncEnumerable<DecisionDefinition> ListAsync(string? key = null, string? tenantId = null,
@@ -113,9 +118,9 @@ public class DecisionService : IDecisionService
 		await _repository.SaveChangesAsync(ct);
 	}
 
-	private static DecisionResult EvaluateDecisionTable(DecisionDefinition definition, IDictionary<string, object> variables)
+	private DecisionResult EvaluateDecisionTable(DecisionDefinition definition, IDictionary<string, object> variables)
 	{
-		var result = DmnDecisionGraph.Parse(definition.DmnXml, definition.Key).Evaluate(variables);
+		var result = _graphs.GetOrParse(definition.TenantId, definition.Key, definition.DmnXml).Evaluate(variables);
 		return new DecisionResult(result);
 	}
 

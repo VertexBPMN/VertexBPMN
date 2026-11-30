@@ -60,8 +60,10 @@ public static class InfrastructureModule
         services.AddDbContext<DependencyRegistryDbContext>(options =>
             DependencyRegistryProvider.Configure(options, depRegistryProvider, depRegistryCs));
         services.AddScoped<IDependencyRegistry, DependencyRegistryService>();
+        services.AddScoped<VertexBPMN.Application.Handlers.IContextEnrichmentReader, ContextEnrichmentReader>();
         services.AddScoped<IDesignTimeDbContextFactory<ProcessMiningEventDbContext>, ProcessMiningEventDbContextFactory>();
         services.AddScoped<IProcessInstanceStore, ProductionProcessInstanceStore>();
+        services.AddScoped<IWorkerAssignmentStore, WorkerAssignmentStore>();
         services.AddScoped<ISimulationScenarioService, SimulationScenarioService>();
         services.AddScoped<IMessageDispatcher, PersistentMessageDispatcher>();
         services.AddScoped<PersistentProcessMiningEventSink>();

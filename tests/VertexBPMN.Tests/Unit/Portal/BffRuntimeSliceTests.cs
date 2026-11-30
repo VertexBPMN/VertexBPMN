@@ -17,6 +17,39 @@ public sealed class BffRuntimeSliceTests : IClassFixture<PortalWebApplicationFac
 
     public BffRuntimeSliceTests(PortalWebApplicationFactory factory) => _factory = factory;
 
+    [Theory]
+    [InlineData("valid", HttpStatusCode.OK)]
+    [InlineData("without-csrf", HttpStatusCode.BadRequest)]
+    [InlineData("other-owner", HttpStatusCode.Forbidden)]
+    [InlineData("oversized", HttpStatusCode.BadRequest)]
+    public async Task Offline_replay_checks_authenticated_owner_csrf_and_batch_size(string condition, HttpStatusCode expected)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        using var client = _factory.CreateClient();
+        using var inbox = await client.GetAsync("/api/bff/tasks/inbox", ct);
+        inbox.EnsureSuccessStatusCode();
+        var owner = Assert.Single(inbox.Headers.GetValues("X-Vertex-Draft-Owner"));
+        using var token = await client.GetAsync("/api/bff/antiforgery/token", ct);
+        var handshake = await token.Content.ReadFromJsonAsync<JsonElement>(cancellationToken: ct);
+        Assert.Equal(owner, handshake.GetProperty("offlineOwner").GetString());
+        if (condition != "without-csrf")
+        {
+            client.DefaultRequestHeaders.Add("X-CSRF-TOKEN", handshake.GetProperty("requestToken").GetString());
+        }
+        client.DefaultRequestHeaders.Add("X-Vertex-Draft-Owner", condition == "other-owner" ? "another-owner" : owner);
+        var taskId = Guid.NewGuid();
+        var item = new { taskId, expectedRevision = 2, idempotencyKey = Guid.NewGuid().ToString() };
+        using var response = await client.PostAsJsonAsync("/api/offline/completions/replay",
+            new { items = Enumerable.Repeat(item, condition == "oversized" ? 51 : 1) }, ct);
+        Assert.Equal(expected, response.StatusCode);
+        if (expected == HttpStatusCode.OK)
+        {
+            Assert.Equal("vertexbpmn", _factory.Gateway.LastReplayedTenant);
+            var body = await response.Content.ReadFromJsonAsync<JsonElement>(cancellationToken: ct);
+            Assert.Equal(taskId, body.GetProperty("results")[0].GetProperty("taskId").GetGuid());
+        }
+    }
+
     [Fact]
     public async Task GetReleased_serves_only_the_released_revision_never_latest_or_draft()
     {

@@ -7,7 +7,7 @@ using Microsoft.EntityFrameworkCore.Migrations;
 namespace VertexBPMN.Infrastructure.Persistence.Migrations.Bpmn;
 
     /// <inheritdoc />
-    public partial class AddPersistentMultiInstanceRuntime : Migration
+    public partial class AddPersistentMultiInstanceRuntime : SharedBpmnMigration
     {
         /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)

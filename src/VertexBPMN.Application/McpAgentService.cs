@@ -1,4 +1,3 @@
-using System.Text;
 using System.Text.Json.Nodes;
 using Microsoft.Extensions.Configuration;
 using VertexBPMN.Domain.Interfaces;
@@ -8,16 +7,13 @@ namespace VertexBPMN.Application;
 /// <summary>
 /// Service für MCP-Agent-Kommunikation (REST + WebSocket)
 /// </summary>
-public class McpAgentService : IMcpAgentService
+public class McpAgentService : IMcpAgentService, IDisposable
 {
 	private readonly Dictionary<string, AgentConfig> _agents;
-	private readonly HttpClient _httpClient;
+	private readonly McpAgentExchange _exchange;
 
 	public McpAgentService(IConfiguration configuration, HttpClient? httpClient = null)
 	{
-		_httpClient = httpClient ?? new HttpClient();
-		//var configJson = File.ReadAllText(configPath);
-		//var config = JsonNode.Parse(configJson)!["agents"]!.AsArray();
 		var config = configuration.GetSection("McpAgents");
 		if (!config.GetChildren().Any())
 		{
@@ -39,6 +35,7 @@ public class McpAgentService : IMcpAgentService
 				Url = x["url"] ?? throw new InvalidOperationException("MCP agent configuration is missing 'url'."),
 				Auth = x["auth"]
 			}, StringComparer.Ordinal);
+		_exchange = new McpAgentExchange(httpClient);
 	}
 
 	/// <summary>
@@ -51,21 +48,26 @@ public class McpAgentService : IMcpAgentService
 			throw new ArgumentException($"Agent '{agentName}' nicht gefunden.");
 		}
 
-		using var req = new StringContent(input.ToJsonString(), Encoding.UTF8, "application/json");
-		using var resp = await _httpClient.PostAsync(agent.Url, req, ct);
-		resp.EnsureSuccessStatusCode();
-		var respJson = await resp.Content.ReadAsStringAsync(ct);
-		return JsonNode.Parse(respJson)!;
+		return await _exchange.CallAsync(new Uri(agent.Url, UriKind.Absolute), input, ct);
 	}
 
 	/// <summary>
 	/// Wartet auf eine Antwort eines MCP-Agents (z.B. WebSocket, CorrelationId)
 	/// </summary>
-	public async Task<JsonNode> WaitForAgentResponseAsync(string correlationId, CancellationToken ct)
+	public Task<JsonNode> WaitForAgentResponseAsync(string correlationId, CancellationToken ct) => _exchange.WaitAsync(correlationId, ct);
+
+	public void Dispose()
 	{
-		// Demo: Simuliert Antwort nach 1 Sekunde
-		await Task.Delay(1000, ct);
-		return new JsonObject { ["correlationId"] = correlationId, ["result"] = "DemoResponse" };
+		Dispose(disposing: true);
+		GC.SuppressFinalize(this);
+	}
+
+	protected virtual void Dispose(bool disposing)
+	{
+		if (disposing)
+		{
+			_exchange.Dispose();
+		}
 	}
 
 	private sealed class AgentConfig

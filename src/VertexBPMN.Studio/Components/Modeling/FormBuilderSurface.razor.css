@@ -1,0 +1,26 @@
+.bpmn-io-canvas {
+    container-type: inline-size;
+}
+
+.bpmn-io-canvas ::deep .fjs-form-editor {
+    min-width: 0;
+}
+
+@container (max-width: 820px) {
+    .bpmn-io-canvas ::deep .fjs-form-editor {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr);
+        grid-template-rows: 12rem minmax(0, 1fr) 9rem;
+    }
+
+    .bpmn-io-canvas ::deep .fjs-palette-container,
+    .bpmn-io-canvas ::deep .fjs-properties-container {
+        box-sizing: border-box;
+        width: 100%;
+    }
+
+    .bpmn-io-canvas ::deep .fjs-properties-panel-container {
+        min-height: 0;
+        overflow: auto;
+    }
+}

@@ -81,7 +81,7 @@ a {
 
 .bpmn-io-canvas {
     min-width: 0;
-    min-height: 560px;
+    min-height: 0;
     background: #fff;
 }
 
@@ -122,6 +122,14 @@ a {
     justify-content: center;
     color: #64748b;
     background: repeating-linear-gradient(45deg, #ffffff, #ffffff 12px, #f8fafc 12px, #f8fafc 24px);
+}
+
+.bpmn-io-canvas-placeholder:not(:only-child) { display: none; }
+
+.bpmn-io-canvas .bjs-container .djs-palette.open {
+    max-height: calc(100% - 64px);
+    overflow-y: auto;
+    scrollbar-width: thin;
 }
 
 .bpmn-modeler-mobile-actions { display: none; }

@@ -23,12 +23,18 @@ const bundles = [
 const assets = [
   ['node_modules/bpmn-js/dist/assets/diagram-js.css', 'bpmn-js/diagram-js.css'],
   ['node_modules/bpmn-js/dist/assets/bpmn-js.css', 'bpmn-js/bpmn.css'],
+  ['node_modules/bpmn-js/dist/assets/bpmn-font/css/bpmn.css', 'bpmn-js/bpmn-font/css/bpmn.css'],
+  ['node_modules/bpmn-js-token-simulation/assets/css/bpmn-js-token-simulation.css', 'bpmn-js/bpmn-js-token-simulation.css'],
   ['node_modules/@bpmn-io/properties-panel/dist/assets/properties-panel.css', 'bpmn-js-properties-panel/properties-panel.css'],
   ['node_modules/dmn-js/dist/assets/diagram-js.css', 'dmn-js/diagram-js.css'],
   ['node_modules/dmn-js/dist/assets/dmn-js-decision-table.css', 'dmn-js/dmn-js-decision-table.css'],
+  ['node_modules/dmn-js/dist/assets/dmn-js-decision-table-controls.css', 'dmn-js/dmn-js-decision-table-controls.css'],
+  ['node_modules/dmn-js/dist/assets/dmn-js-boxed-expression.css', 'dmn-js/dmn-js-boxed-expression.css'],
+  ['node_modules/dmn-js/dist/assets/dmn-js-boxed-expression-controls.css', 'dmn-js/dmn-js-boxed-expression-controls.css'],
   ['node_modules/dmn-js/dist/assets/dmn-js-drd.css', 'dmn-js/dmn-js-drd.css'],
   ['node_modules/dmn-js/dist/assets/dmn-js-literal-expression.css', 'dmn-js/dmn-js-literal-expression.css'],
   ['node_modules/dmn-js/dist/assets/dmn-js-shared.css', 'dmn-js/dmn.css'],
+  ['node_modules/dmn-js/dist/assets/dmn-font/css/dmn.css', 'dmn-js/dmn-font/css/dmn.css'],
   ['node_modules/cmmn-js/dist/assets/diagram-js.css', 'cmmn-js/diagram-js.css'],
   ['node_modules/cmmn-js/dist/assets/cmmn-font/css/cmmn.css', 'cmmn-js/cmmn.css'],
   ['node_modules/@bpmn-io/form-js/dist/assets/form-js.css', 'form-js/form-js.css'],
@@ -67,11 +73,20 @@ for (const [entryPoint, outfile, globalName] of bundles) {
 
 await Promise.all(assets.map(copyAsset));
 
-await cp(
-  join(studioRoot, 'node_modules/cmmn-js/dist/assets/cmmn-font/font'),
-  join(outRoot, 'cmmn-js/cmmn-font/font'),
-  { recursive: true }
-);
+for (const notation of ['bpmn', 'dmn', 'cmmn']) {
+  const fontDir = `${notation}-font/font`;
+  await cp(
+    join(studioRoot, 'node_modules', `${notation}-js/dist/assets`, fontDir),
+    join(outRoot, `${notation}-js`, fontDir),
+    { recursive: true }
+  );
+}
+
+// cmmn-js uses an older diagram-js whose palette and popup selectors also
+// match the newer BPMN and DMN toolkits when the Studio hosts them together.
+const legacyDiagramCss = join(outRoot, 'cmmn-js/diagram-js.css');
+const legacyDiagramStyles = await readFile(legacyDiagramCss, 'utf8');
+await writeFile(legacyDiagramCss, `@scope (.cjs-container) {\n${legacyDiagramStyles}\n}\n`);
 
 const cmmnCss = join(outRoot, 'cmmn-js/cmmn.css');
 const cmmnCssContent = await readFile(cmmnCss, 'utf8');
@@ -81,4 +96,4 @@ const vertexModdleDir = join(outRoot, 'vertex-bpmn-moddle');
 await mkdir(vertexModdleDir, { recursive: true });
 await copyFile(join(srcRoot, 'vertex.json'), join(vertexModdleDir, 'vertex.json'));
 
-console.log(`Built ${bundles.length} bpmn.io bundles and copied ${assets.length} stylesheet assets, CMMN font assets, and vertex-bpmn-moddle.`);
+console.log(`Built ${bundles.length} bpmn.io bundles and copied ${assets.length} stylesheets, notation fonts, and vertex-bpmn-moddle.`);

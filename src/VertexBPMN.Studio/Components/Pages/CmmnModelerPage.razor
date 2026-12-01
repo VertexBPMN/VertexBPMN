@@ -43,7 +43,7 @@
     <div class="studio-bpmn-tools studio-editor-tools">
         <div class="studio-bpmn-tools__tabs" role="tablist" aria-label="CMMN tools">
             <button type="button" role="tab" aria-selected="@AriaSelected(0)" class="studio-bpmn-tools__tab @ToolTabClass(0)" @onclick="@(() => _activeToolTab = 0)"><MudIcon Icon="@Icons.Material.Outlined.PlayCircle" Size="Size.Small" />Runtime</button>
-            <button type="button" role="tab" aria-selected="@AriaSelected(1)" class="studio-bpmn-tools__tab @ToolTabClass(1)" @onclick="@(() => _activeToolTab = 1)"><MudIcon Icon="@Icons.Material.Outlined.Visibility" Size="Size.Small" />Viewer</button>
+            <button type="button" role="tab" aria-selected="@AriaSelected(1)" class="studio-bpmn-tools__tab @ToolTabClass(1)" @onclick="OpenViewerAsync"><MudIcon Icon="@Icons.Material.Outlined.Visibility" Size="Size.Small" />Viewer</button>
         </div>
         <div class="studio-bpmn-tools__panels">
             <section role="tabpanel" hidden="@(_activeToolTab != 0)">
@@ -130,14 +130,27 @@
 
     private string AriaSelected(int index) => _activeToolTab == index ? "true" : "false";
 
+    private async Task OpenViewerAsync()
+    {
+        await CaptureCmmnXml();
+        _activeToolTab = 1;
+    }
+
     private async Task AddHumanTaskAsync()
     {
         if (_modeler is null || string.IsNullOrWhiteSpace(_newTaskName))
             return;
 
-        await _modeler.AddHumanTaskAsync(_newTaskName.Trim());
-        _cmmnXml = await _modeler.GetXmlAsync();
-        Snackbar.Add("Human task added to the case model.", Severity.Success);
+        try
+        {
+            await _modeler.AddHumanTaskAsync(_newTaskName.Trim());
+            _cmmnXml = await _modeler.GetXmlAsync();
+            Snackbar.Add("Human task added to the case model.", Severity.Success);
+        }
+        catch (JSException ex)
+        {
+            Snackbar.Add($"Unable to add a human task. {ex.Message}", Severity.Warning);
+        }
     }
 
     private const string FallbackCmmn = """
@@ -186,10 +199,13 @@
 
         await using var stream = StudioModelUpload.OpenReadStream(file);
         using var reader = new StreamReader(stream);
-        _cmmnXml = await reader.ReadToEndAsync();
-        if (_modeler is not null)
-            await _modeler.LoadXmlAsync(_cmmnXml);
-        Snackbar.Add($"Imported {file.Name}.", Severity.Success);
+        var xml = await reader.ReadToEndAsync();
+        var rendered = _modeler is not null && await _modeler.LoadXmlAsync(xml);
+        _cmmnXml = xml;
+        if (rendered)
+            Snackbar.Add($"Imported {file.Name}.", Severity.Success);
+        else
+            Snackbar.Add($"Could not display {file.Name}. The source is available for export.", Severity.Warning);
     }
 
     private async Task ExecuteCase()

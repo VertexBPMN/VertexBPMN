@@ -1,6 +1,5 @@
 @page "/form-builder"
 @using System.Text
-@using System.Text.Json
 @using Microsoft.AspNetCore.Components.Forms
 @inject MudBlazor.ISnackbar Snackbar
 @inject IJSRuntime JSRuntime
@@ -51,7 +50,7 @@
     <div class="studio-bpmn-tools studio-editor-tools">
         <div class="studio-bpmn-tools__tabs" role="tablist" aria-label="Form tools">
             <button type="button" role="tab" aria-selected="@AriaSelected(0)" class="studio-bpmn-tools__tab @ToolTabClass(0)" @onclick="@(() => _activeToolTab = 0)"><MudIcon Icon="@Icons.Material.Outlined.AddBox" Size="Size.Small" />Field tools</button>
-            <button type="button" role="tab" aria-selected="@AriaSelected(1)" class="studio-bpmn-tools__tab @ToolTabClass(1)" @onclick="@(() => _activeToolTab = 1)"><MudIcon Icon="@Icons.Material.Outlined.Visibility" Size="Size.Small" />Runtime Viewer</button>
+            <button type="button" role="tab" aria-selected="@AriaSelected(1)" class="studio-bpmn-tools__tab @ToolTabClass(1)" @onclick="OpenRuntimeViewerAsync"><MudIcon Icon="@Icons.Material.Outlined.Visibility" Size="Size.Small" />Runtime Viewer</button>
         </div>
         <div class="studio-bpmn-tools__panels">
             <section role="tabpanel" hidden="@(_activeToolTab != 0)">
@@ -71,7 +70,7 @@
                 <div class="studio-bpmn-tool-panel studio-bpmn-tool-panel--viewer">
                     @if (_activeToolTab == 1)
                     {
-                        <FormViewerSurface Json="@_savedFormJson" />
+                        <FormViewerSurface Json="@_previewJson" />
                     }
                 </div>
             </section>
@@ -81,7 +80,7 @@
 
 @code {
     private string _formJson = FallbackFormJson;
-    private string _savedFormJson = FallbackFormJson;
+    private string _previewJson = FallbackFormJson;
     private FormBuilderSurface? _builder;
     private string _formKey = "invoice-approval";
     private string _formName = "Invoice approval";
@@ -96,6 +95,17 @@
     private string? ToolTabClass(int index) => _activeToolTab == index ? "studio-bpmn-tools__tab--active" : null;
 
     private string AriaSelected(int index) => _activeToolTab == index ? "true" : "false";
+
+    private async Task OpenRuntimeViewerAsync()
+    {
+        if (_builder?.IsReady != true)
+        {
+            Snackbar.Add("Load a valid form before opening the Runtime Viewer.", Severity.Warning);
+            return;
+        }
+        _previewJson = await CaptureFormJson();
+        _activeToolTab = 1;
+    }
 
     private const string FallbackFormJson = """
 {
@@ -117,8 +127,13 @@
 
     private async Task SaveFormJson()
     {
+        if (_builder?.IsReady != true)
+        {
+            Snackbar.Add("Load a valid form before saving.", Severity.Warning);
+            return;
+        }
         _formJson = await CaptureFormJson();
-        _savedFormJson = _formJson;
+        _previewJson = _formJson;
         if (string.IsNullOrWhiteSpace(TenantContext.CurrentTenantId)) { Snackbar.Add("Select a tenant before saving the form.", Severity.Warning); return; }
         var request = new StudioFormWriteRequest(TenantContext.CurrentTenantId, _formKey, _formName, _formJson);
         try
@@ -136,12 +151,19 @@
 
     private async Task AddTextFieldAsync()
     {
-        if (_builder is null || string.IsNullOrWhiteSpace(_newFieldKey) || string.IsNullOrWhiteSpace(_newFieldLabel))
+        if (_builder?.IsReady != true || string.IsNullOrWhiteSpace(_newFieldKey) || string.IsNullOrWhiteSpace(_newFieldLabel))
             return;
 
-        await _builder.AddTextFieldAsync(_newFieldKey.Trim(), _newFieldLabel.Trim());
-        _formJson = await _builder.GetJsonAsync();
-        Snackbar.Add("Text field added to the form.", Severity.Success);
+        try
+        {
+            await _builder.AddTextFieldAsync(_newFieldKey.Trim(), _newFieldLabel.Trim());
+            _formJson = await _builder.GetJsonAsync();
+            Snackbar.Add("Text field added to the form.", Severity.Success);
+        }
+        catch (JSException exception)
+        {
+            Snackbar.Add($"Could not add text field: {exception.Message.Split('\n')[0]}", Severity.Error);
+        }
     }
 
     private async Task ImportFormJsonAsync(InputFileChangeEventArgs args)
@@ -156,21 +178,13 @@
         await using var stream = StudioModelUpload.OpenReadStream(file);
         using var reader = new StreamReader(stream);
         var json = await reader.ReadToEndAsync();
-        try
-        {
-            using var _ = JsonDocument.Parse(json);
-            _formJson = json;
-            _savedFormJson = json;
-            _formId = null;
-            _formTenantId = null;
-            _revisions = [];
-            _selectedVersion = 0;
-            Snackbar.Add($"Imported {file.Name}.", Severity.Success);
-        }
-        catch (JsonException exception)
-        {
-            Snackbar.Add($"Form import failed: {exception.Message}", Severity.Error);
-        }
+        if (!await TryLoadFormAsync(json))
+            return;
+        _formId = null;
+        _formTenantId = null;
+        _revisions = [];
+        _selectedVersion = 0;
+        Snackbar.Add($"Imported {file.Name}.", Severity.Success);
     }
 
     private async Task LoadSavedFormJson()
@@ -191,10 +205,10 @@
             return;
         }
 
+        if (!await TryLoadFormAsync(definition.Schema))
+            return;
         _formId = definition.Id;
         _formName = definition.Name;
-        _formJson = definition.Schema;
-        _savedFormJson = definition.Schema;
         _formTenantId = definition.TenantId;
         await RefreshRevisionsAsync();
         Snackbar.Add("Saved form loaded from the registry.", Severity.Success);
@@ -216,8 +230,8 @@
                 throw new InvalidOperationException("Reload the form after changing tenant.");
             var revision = await FormService.GetRevisionAsync(_formId, _selectedVersion, _formTenantId)
                 ?? throw new InvalidOperationException("The selected revision is unavailable.");
-            _formJson = revision.Schema;
-            _savedFormJson = revision.Schema;
+            if (!await TryLoadFormAsync(revision.Schema))
+                return;
             Snackbar.Add($"Loaded immutable revision {revision.Version}. Saving publishes a new revision.", Severity.Info);
         }
         catch (Exception ex) { Snackbar.Add($"Revision load failed: {ex.Message}", Severity.Error); }
@@ -235,18 +249,28 @@
         try
         {
             var templatePath = Path.Combine(HostEnvironment.WebRootPath, "data", "invoiceApprovalForm.json");
-            _formJson = await File.ReadAllTextAsync(templatePath);
-            _savedFormJson = _formJson;
+            if (!await TryLoadFormAsync(await File.ReadAllTextAsync(templatePath)))
+                return;
             if (showNotification)
                 Snackbar.Add("Form JSON loaded.", Severity.Info);
         }
         catch (Exception ex)
         {
-            _formJson = FallbackFormJson;
-            _savedFormJson = _formJson;
+            if (!await TryLoadFormAsync(FallbackFormJson))
+                return;
             if (showNotification)
                 Snackbar.Add($"Form template not found. Using fallback. ({ex.Message})", Severity.Warning);
         }
+    }
+
+    private async Task<bool> TryLoadFormAsync(string json)
+    {
+        // The initial template is imported when the interactive editor first renders.
+        if (_builder is not null && !await _builder.TryLoadJsonAsync(json))
+            return false;
+        _formJson = json;
+        _previewJson = json;
+        return true;
     }
 
     private async Task<string> CaptureFormJson()

@@ -1,8 +1,28 @@
+import { enableCasePlanLayout, importCmmnDiagram } from './cmmn-diagram.js';
+import { loadDiagram, rejectedSource, requireEditableDiagram, trackDiagram } from './diagram-import.js';
+
 function getElement(containerId) {
     return document.getElementById(containerId);
 }
 
 async function addHumanTask(modeler, name) {
+    await requireEditableDiagram(modeler);
+    if (!modeler.__vertexFallback) {
+        const casePlans = modeler.getDefinitions().get('cases').map(caseModel => caseModel.casePlanModel);
+        const registry = modeler.get('elementRegistry');
+        const plan = casePlans.map(casePlan => casePlan && registry.get(casePlan.id)).find(Boolean);
+        if (!plan) {
+            throw new Error('The CMMN artifact does not contain a case plan model.');
+        }
+
+        const shape = modeler.get('elementFactory').createPlanItemShape('cmmn:HumanTask');
+        shape.businessObject.definitionRef.name = name;
+        const shapes = plan.children.filter(child => Number.isFinite(child.x));
+        const right = shapes.reduce((edge, child) => Math.max(edge, child.x + child.width), plan.x);
+        modeler.get('modeling').createShape(shape, { x: right + shape.width / 2 + 30, y: plan.y + 100 }, plan);
+        return;
+    }
+
     const xml = await exportXml(modeler);
     const document = new DOMParser().parseFromString(xml, 'application/xml');
     const plan = document.getElementsByTagNameNS('*', 'casePlanModel')[0];
@@ -75,29 +95,10 @@ async function importArtifact(instance, payload, fallbackTitle) {
             instance.payload = payload;
             renderFallback(instance.containerId, fallbackTitle, payload);
         }
-        return;
+        return true;
     }
 
-    if (typeof instance.importXML === 'function') {
-        if (instance.importXML.length >= 2) {
-            await new Promise((resolve, reject) => {
-                instance.importXML(payload, (error, warnings) => {
-                    if (error) {
-                        reject(error);
-                        return;
-                    }
-                    resolve({ warnings: warnings || [] });
-                });
-            });
-        } else {
-            await instance.importXML(payload);
-        }
-    }
-
-    const canvas = typeof instance.get === 'function' ? instance.get('canvas') : null;
-    if (canvas && typeof canvas.zoom === 'function') {
-        canvas.zoom('fit-viewport');
-    }
+    return loadDiagram(instance, payload, importCmmnDiagram);
 }
 
 async function exportXml(instance) {
@@ -108,6 +109,9 @@ async function exportXml(instance) {
     if (instance.__vertexFallback) {
         return instance.payload || '';
     }
+
+    const source = await rejectedSource(instance);
+    if (source !== undefined) return source;
 
     if (typeof instance.saveXML === 'function') {
         if (instance.saveXML.length >= 2) {
@@ -137,23 +141,22 @@ function destroyInstance(instance) {
 
 export const CmmnModelerInterop = {
     createModeler: async function (containerId, cmmnXml) {
-        const ctor = getConstructor(['CmmnJS', 'CmmnModeler']);
+        const ctor = getConstructor(['CmmnModeler']);
         if (!ctor) {
-            const fallback = fallbackInstance('CMMN Modeler', containerId, cmmnXml);
-            getElement(containerId)?.setAttribute('data-modeler-ready', 'true');
-            return fallback;
+            return fallbackInstance('CMMN Modeler', containerId, cmmnXml);
         }
 
         const modeler = new ctor({ container: `#${containerId}` });
+        enableCasePlanLayout(modeler);
+        trackDiagram(modeler, containerId, 'CMMN', true);
         await importArtifact(modeler, cmmnXml, 'bpmn.io CMMN Modeler fallback');
-        getElement(containerId)?.setAttribute('data-modeler-ready', 'true');
         return modeler;
     },
     getXml: async function (modeler) {
         return await exportXml(modeler);
     },
     loadXml: async function (modeler, cmmnXml) {
-        await importArtifact(modeler, cmmnXml, 'bpmn.io CMMN Modeler fallback');
+        return await importArtifact(modeler, cmmnXml, 'bpmn.io CMMN Modeler fallback');
     },
     addHumanTask: async function (modeler, name) {
         await addHumanTask(modeler, name);

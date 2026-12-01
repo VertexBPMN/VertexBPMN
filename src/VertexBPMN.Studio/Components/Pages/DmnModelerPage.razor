@@ -31,8 +31,8 @@
     <MudPaper Class="studio-modeler-card" Elevation="0">
         <div class="studio-modeler-card__header">
             <div>
-                <MudText Typo="Typo.h6">Decision table</MudText>
-                <MudText Typo="Typo.caption" Color="Color.Secondary">Edit the active DMN decision and its rules.</MudText>
+                <MudText Typo="Typo.h6">Decision model</MudText>
+                <MudText Typo="Typo.caption" Color="Color.Secondary">Use the diagram palette to add elements. Open a decision to edit its rules.</MudText>
             </div>
             <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined" Icon="@Icons.Material.Outlined.Edit">Editing</MudChip>
         </div>
@@ -42,7 +42,7 @@
     <div class="studio-bpmn-tools studio-editor-tools">
         <div class="studio-bpmn-tools__tabs" role="tablist" aria-label="DMN tools">
             <button type="button" role="tab" aria-selected="@AriaSelected(0)" class="studio-bpmn-tools__tab @ToolTabClass(0)" @onclick="@(() => _activeToolTab = 0)"><MudIcon Icon="@Icons.Material.Outlined.Science" Size="Size.Small" />Evaluate</button>
-            <button type="button" role="tab" aria-selected="@AriaSelected(1)" class="studio-bpmn-tools__tab @ToolTabClass(1)" @onclick="@(() => _activeToolTab = 1)"><MudIcon Icon="@Icons.Material.Outlined.Visibility" Size="Size.Small" />Viewer</button>
+            <button type="button" role="tab" aria-selected="@AriaSelected(1)" class="studio-bpmn-tools__tab @ToolTabClass(1)" @onclick="OpenViewerAsync"><MudIcon Icon="@Icons.Material.Outlined.Visibility" Size="Size.Small" />Viewer</button>
         </div>
         <div class="studio-bpmn-tools__panels">
             <section role="tabpanel" hidden="@(_activeToolTab != 0)">
@@ -103,6 +103,12 @@
 
     private string AriaSelected(int index) => _activeToolTab == index ? "true" : "false";
 
+    private async Task OpenViewerAsync()
+    {
+        await CaptureDmnXml();
+        _activeToolTab = 1;
+    }
+
     private const string FallbackDmn = """
 <?xml version="1.0" encoding="UTF-8"?>
 <definitions xmlns="https://www.omg.org/spec/DMN/20191111/MODEL/" xmlns:dmndi="https://www.omg.org/spec/DMN/20191111/DMNDI/" xmlns:dc="http://www.omg.org/spec/DMN/20180521/DC/" id="Defs_Fallback" name="Fallback" namespace="http://vertexbpmn.io/dmn">
@@ -145,9 +151,16 @@
         if (_modeler is null)
             return;
 
-        await _modeler.AddDecisionRuleAsync();
-        _dmnXml = await _modeler.GetXmlAsync();
-        Snackbar.Add("Decision rule added.", Severity.Success);
+        try
+        {
+            await _modeler.AddDecisionRuleAsync();
+            _dmnXml = await _modeler.GetXmlAsync();
+            Snackbar.Add("Decision rule added.", Severity.Success);
+        }
+        catch (JSException ex)
+        {
+            Snackbar.Add($"Unable to add a decision rule. {ex.Message}", Severity.Warning);
+        }
     }
 
     private async Task ExportDmnXml()
@@ -168,8 +181,13 @@
 
         await using var stream = StudioModelUpload.OpenReadStream(file);
         using var reader = new StreamReader(stream);
-        _dmnXml = await reader.ReadToEndAsync();
-        Snackbar.Add($"Imported {file.Name}.", Severity.Success);
+        var xml = await reader.ReadToEndAsync();
+        var rendered = _modeler is not null && await _modeler.LoadXmlAsync(xml);
+        _dmnXml = xml;
+        if (rendered)
+            Snackbar.Add($"Imported {file.Name}.", Severity.Success);
+        else
+            Snackbar.Add($"Could not display {file.Name}. The source is available for export.", Severity.Warning);
     }
 
     private async Task LoadDmnXml()

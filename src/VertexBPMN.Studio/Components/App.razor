@@ -20,12 +20,18 @@
     <link rel="stylesheet" href="@Assets["VertexBPMN.Studio.styles.css"]" />
     <link rel="stylesheet" href="@Assets["lib/bpmn-js/diagram-js.css"]" />
     <link rel="stylesheet" href="@Assets["lib/bpmn-js/bpmn.css"]" />
+    <link rel="stylesheet" href="@Assets["lib/bpmn-js/bpmn-font/css/bpmn.css"]" />
+    <link rel="stylesheet" href="@Assets["lib/bpmn-js/bpmn-js-token-simulation.css"]" />
     <link rel="stylesheet" href="@Assets["lib/bpmn-js-properties-panel/properties-panel.css"]" />
     <link rel="stylesheet" href="@Assets["lib/dmn-js/diagram-js.css"]" />
     <link rel="stylesheet" href="@Assets["lib/dmn-js/dmn-js-decision-table.css"]" />
+    <link rel="stylesheet" href="@Assets["lib/dmn-js/dmn-js-decision-table-controls.css"]" />
+    <link rel="stylesheet" href="@Assets["lib/dmn-js/dmn-js-boxed-expression.css"]" />
+    <link rel="stylesheet" href="@Assets["lib/dmn-js/dmn-js-boxed-expression-controls.css"]" />
     <link rel="stylesheet" href="@Assets["lib/dmn-js/dmn-js-drd.css"]" />
     <link rel="stylesheet" href="@Assets["lib/dmn-js/dmn-js-literal-expression.css"]" />
     <link rel="stylesheet" href="@Assets["lib/dmn-js/dmn.css"]" />
+    <link rel="stylesheet" href="@Assets["lib/dmn-js/dmn-font/css/dmn.css"]" />
     <link rel="stylesheet" href="@Assets["lib/cmmn-js/diagram-js.css"]" />
     <link rel="stylesheet" href="@Assets["lib/cmmn-js/cmmn.css"]" />
     <link rel="stylesheet" href="@Assets["lib/form-js/form-js.css"]" />
@@ -48,8 +54,6 @@
     <script src="@Assets["lib/bpmn-js/bpmn-modeler.js"]"></script>
     <script src="@Assets["lib/bpmn-js/bpmn-viewer.js"]"></script>
     <script src="@Assets["lib/bpmn-js-properties-panel/properties-panel.js"]"></script>
-    <script src="_framework/blazor.web.js"></script>
-    <script src="_content/MudBlazor/MudBlazor.min.js"></script>
     <script src="@Assets["lib/dmn-js/dmn-modeler.js"]"></script>
     <script src="@Assets["lib/dmn-js/dmn-viewer.js"]"></script>
     <script src="@Assets["lib/cmmn-js/cmmn-modeler.js"]"></script>
@@ -57,6 +61,8 @@
     <script src="@Assets["lib/form-js/form-editor.js"]"></script>
     <script src="@Assets["lib/form-js/form-viewer.js"]"></script>
     <script src="@Assets["js/file-helpers.js"]"></script>
+    <script src="_framework/blazor.web.js"></script>
+    <script src="_content/MudBlazor/MudBlazor.min.js"></script>
     @if (UseOidcSessionRefresh)
     {
         <script src="@Assets["js/oidc-session-refresh.js"]"></script>

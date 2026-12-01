@@ -1,3 +1,5 @@
+import { loadDiagram, trackDiagram } from './diagram-import.js';
+
 function getElement(containerId) {
     return document.getElementById(containerId);
 }
@@ -57,13 +59,14 @@ async function importArtifact(instance, payload, fallbackTitle) {
         return;
     }
 
-    if (typeof instance.importXML === 'function') {
-        await instance.importXML(payload);
-    }
+    return loadDiagram(instance, payload, openDiagram);
+}
 
-    const canvas = typeof instance.get === 'function' ? instance.get('canvas') : null;
-    if (canvas && typeof canvas.zoom === 'function') {
-        canvas.zoom('fit-viewport');
+async function openDiagram(instance, payload) {
+    await instance.importXML(payload);
+
+    if (instance.getActiveView()?.type === 'drd') {
+        instance.getActiveViewer().get('canvas').zoom('fit-viewport');
     }
 }
 
@@ -91,14 +94,15 @@ function destroyInstance(instance) {
 }
 
 export const DmnViewerInterop = {
-    createViewer: function (containerId, dmnXml) {
-        const ctor = getConstructor(['DmnViewer', 'DmnJS', 'DmnModeler']);
+    createViewer: async function (containerId, dmnXml) {
+        const ctor = getConstructor(['DmnViewer']);
         if (!ctor) {
             return fallbackInstance('DMN Viewer', containerId, dmnXml);
         }
 
         const viewer = new ctor({ container: `#${containerId}` });
-        importArtifact(viewer, dmnXml, 'bpmn.io DMN Viewer fallback').catch(err => console.error('DMN viewer import failed', err));
+        trackDiagram(viewer, containerId, 'DMN');
+        await importArtifact(viewer, dmnXml, 'bpmn.io DMN Viewer fallback');
         return viewer;
     },
     loadXml: async function (viewer, dmnXml) {

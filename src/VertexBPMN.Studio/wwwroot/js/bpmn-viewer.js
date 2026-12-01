@@ -1,3 +1,5 @@
+import { loadDiagram, trackDiagram } from './diagram-import.js';
+
 function getElement(containerId) {
     return document.getElementById(containerId);
 }
@@ -57,15 +59,13 @@ async function importArtifact(instance, payload, fallbackTitle) {
         return;
     }
 
-    if (typeof instance.importXML === 'function') {
-        await instance.importXML(payload);
-    }
-
-    const canvas = typeof instance.get === 'function' ? instance.get('canvas') : null;
-    fitViewport(instance, canvas);
+    return loadDiagram(instance, payload, async (viewer, xml) => {
+        await viewer.importXML(xml);
+        fitViewport(viewer);
+    });
 }
 
-function fitViewport(instance, canvas = null) {
+function fitViewport(instance) {
     if (!instance || instance.__vertexFallback) {
         return;
     }
@@ -75,8 +75,8 @@ function fitViewport(instance, canvas = null) {
         return;
     }
 
-    const targetCanvas = canvas ?? (typeof instance.get === 'function' ? instance.get('canvas') : null);
-    if (!targetCanvas) {
+    const targetCanvas = instance.get('canvas');
+    if (!targetCanvas.getContainer().isConnected) {
         return;
     }
 
@@ -154,15 +154,16 @@ function setRuntimeState(viewer, state) {
 }
 
 export const BpmnViewerInterop = {
-    createViewer: function (containerId, bpmnXml) {
-        const ctor = getConstructor(['BpmnNavigatedViewer', 'BpmnViewer', 'BpmnJS']);
+    createViewer: async function (containerId, bpmnXml) {
+        const ctor = getConstructor(['BpmnNavigatedViewer', 'BpmnViewer']);
         if (!ctor) {
             return fallbackInstance('BPMN Viewer', containerId, bpmnXml);
         }
 
         const viewer = new ctor({ container: `#${containerId}` });
         viewer.__vertexContainerId = containerId;
-        importArtifact(viewer, bpmnXml, 'bpmn.io BPMN Viewer fallback').catch(err => console.error('BPMN viewer import failed', err));
+        trackDiagram(viewer, containerId, 'BPMN');
+        await importArtifact(viewer, bpmnXml, 'bpmn.io BPMN Viewer fallback');
         return viewer;
     },
     loadXml: async function (viewer, bpmnXml) {

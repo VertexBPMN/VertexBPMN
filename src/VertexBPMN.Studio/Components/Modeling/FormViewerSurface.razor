@@ -1,18 +1,22 @@
 @inject IJSRuntime JSRuntime
 @implements IAsyncDisposable
 
+@if (_previewError is not null)
+{
+    <MudAlert Severity="Severity.Error">@_previewError</MudAlert>
+}
 <div class="bpmn-io-shell bpmn-io-shell-single bpmn-io-shell-viewer" data-testid="form-viewer-shell">
     <div id="@_canvasId" class="bpmn-io-canvas"><div class="bpmn-io-canvas-placeholder">Form runtime viewer canvas</div></div>
 </div>
 
 @code {
-    [Parameter] public string Json { get; set; } = "{}";
+    [Parameter] public string Json { get; set; } = """{"type":"default","components":[]}""";
 
     private readonly string _canvasId = $"form-viewer-{Guid.NewGuid():N}";
     private IJSObjectReference? _module;
     private IJSObjectReference? _form;
     private string _loadedJson = string.Empty;
-    private bool _initialized;
+    private string? _previewError;
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
@@ -20,17 +24,39 @@
             return;
 
         _module = await JSRuntime.ImportModuleAsync("./js/form-viewer.js");
-        _form = await _module.InvokeEditorAsync<IJSObjectReference>("FormViewerInterop.createViewer", _canvasId, Json);
-        _loadedJson = Json;
-        _initialized = true;
+        await LoadPreviewAsync();
+        if (_previewError is not null)
+            StateHasChanged();
     }
 
     protected override async Task OnParametersSetAsync()
     {
-        if (_initialized && _module is not null && _form is not null && Json != _loadedJson)
+        if (_module is not null && Json != _loadedJson)
+            await LoadPreviewAsync();
+    }
+
+    private async Task LoadPreviewAsync()
+    {
+        if (_module is null)
+            return;
+        _loadedJson = Json;
+        try
         {
-            await _module.InvokeEditorAsync("FormViewerInterop.loadJson", _form, Json);
-            _loadedJson = Json;
+            if (_form is null)
+                _form = await _module.InvokeEditorAsync<IJSObjectReference>("FormViewerInterop.createViewer", _canvasId, Json);
+            else
+                await _module.InvokeEditorAsync("FormViewerInterop.loadJson", _form, Json);
+            _previewError = null;
+        }
+        catch (JSException exception)
+        {
+            if (_form is not null)
+            {
+                await _module.InvokeEditorAsync("FormViewerInterop.destroy", _form);
+                await _form.DisposeAsync();
+                _form = null;
+            }
+            _previewError = $"Cannot preview this form: {exception.Message.Split('\n')[0]}";
         }
     }
 

@@ -566,6 +566,9 @@ export const BpmnModelerInterop = {
             options.moddleExtensions = { vertex: window.VertexBpmnModdle };
         }
         const additionalModules = [];
+        if (window.BpmnCreateAppendAnythingModule) {
+            additionalModules.push(window.BpmnCreateAppendAnythingModule);
+        }
         if (propertiesPanelId && window.BpmnJSPropertiesPanelModule && window.BpmnJSPropertiesProviderModule) {
             options.propertiesPanel = { parent: `#${propertiesPanelId}` };
             additionalModules.push(window.BpmnJSPropertiesPanelModule, window.BpmnJSPropertiesProviderModule);
@@ -584,6 +587,28 @@ export const BpmnModelerInterop = {
         }
 
         const modeler = new ctor(options);
+        if (window.BpmnCreateAppendAnythingModule) {
+            // The upstream menu hides negative-ranked entries until the user types a search.
+            modeler.get('popupMenu').registerProvider('bpmn-create', 500, {
+                getPopupMenuEntries: () => entries => {
+                    for (const entry of Object.values(entries)) {
+                        if (entry.rank < 0) entry.rank = 0;
+                    }
+                    return entries;
+                }
+            });
+            modeler.on('popupMenu.opened', () => {
+                // diagram-js positions its fixed popup against the entire document on long Studio pages.
+                const menu = modeler.get('canvas').getContainer().querySelector('.djs-popup');
+                if (!menu) return;
+                const bounds = menu.getBoundingClientRect();
+                const viewport = document.documentElement;
+                const top = Math.max(0, Math.min(bounds.top, viewport.clientHeight - bounds.height));
+                const left = Math.max(0, Math.min(bounds.left, viewport.clientWidth - bounds.width));
+                // The toolkit reapplies top/left on render. Translate the native position into view.
+                menu.style.translate = `${left - bounds.left}px ${top - bounds.top}px`;
+            });
+        }
         await importArtifact(modeler, bpmnXml, 'bpmn.io BPMN Modeler fallback');
         attachLocalExport(modeler, containerId);
         getElement(containerId)?.setAttribute("data-modeler-ready", "true");

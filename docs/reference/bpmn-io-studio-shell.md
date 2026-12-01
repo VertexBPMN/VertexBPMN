@@ -1,7 +1,5 @@
 # bpmn.io Studio Shell
 
-Status: Phase 1 baseline implemented.
-
 The Studio uses a thin, stable shell around the bpmn.io family of toolkits. Razor pages own workflow actions such as load, save, export and deploy. Reusable surface components own the browser canvas and call JavaScript interop modules.
 
 ## Surfaces
@@ -13,6 +11,10 @@ The Studio uses a thin, stable shell around the bpmn.io family of toolkits. Razo
 | Forms | `FormBuilderSurface` | `FormViewerSurface` | `form-js` Editor / Viewer |
 | CMMN | `CmmnModelerSurface` | `CmmnViewerSurface` | `cmmn-js` Modeler / Viewer |
 
+In the BPMN modeler, select a shape in the left palette and click its destination on the canvas. The **…** entry opens the searchable **Create element** library. Boundary events attach to an activity, and event-subprocess start events belong inside an event subprocess.
+
+The DMN palette is available in the decision requirements diagram. From a decision table, choose **View DRD** to return to the diagram. In CMMN, place plan items inside a case plan or expanded stage and attach criteria to a valid border. In the Form Builder, click a component to append it or drag it to the desired position. The Viewer tab previews the current draft.
+
 ## Asset pipeline
 
 Runtime assets stay local under `src/VertexBPMN.Studio/wwwroot/lib/<toolkit>/` and are loaded by `Components/App.razor`. The Studio-specific wrapper modules live under `src/VertexBPMN.Studio/wwwroot/js/`.
@@ -21,11 +23,13 @@ The local browser bundles are generated from pinned npm packages in `src/VertexB
 
 | Package | Version |
 | --- | --- |
-| `bpmn-js` | `18.24.0` |
-| `bpmn-js-properties-panel` | `5.63.0` |
-| `@bpmn-io/properties-panel` | `3.48.0` |
-| `dmn-js` | `17.10.1` |
-| `@bpmn-io/form-js` | `1.24.1` |
+| `bpmn-js` | `18.33.1` |
+| `bpmn-js-create-append-anything` | `2.2.0` |
+| `bpmn-js-token-simulation` | `1.1.0` |
+| `bpmn-js-properties-panel` | `5.65.4` |
+| `@bpmn-io/properties-panel` | `3.60.2` |
+| `dmn-js` | `18.1.0` |
+| `@bpmn-io/form-js` | `2.2.0` |
 | `cmmn-js` | `0.20.0` |
 | `esbuild` | `0.28.2` |
 
@@ -36,15 +40,15 @@ npm ci
 npm run build:bpmnio
 ```
 
-The Studio project also runs the asset build through the `BuildBpmnIoAssets` MSBuild target when inputs are newer than the generated files. CI sets up Node.js 22 before the .NET build so this remains reproducible on GitHub Actions.
+The Studio project also runs the asset build through the `BuildBpmnIoAssets` MSBuild target when inputs are newer than the generated files. The fast CI build uses the checked-in assets. Regenerate and commit the bundles, stylesheets and fonts when changing toolkit dependencies.
 
 The wrapper modules intentionally check for toolkit constructors at runtime:
 
 - BPMN modeler: `window.BpmnJS` or `window.BpmnModeler`
-- BPMN viewer: `window.BpmnNavigatedViewer`, `window.BpmnViewer` or `window.BpmnJS`
-- DMN: `window.DmnJS`, `window.DmnModeler`, `window.DmnViewer`
+- BPMN viewer: `window.BpmnNavigatedViewer` or `window.BpmnViewer`
+- DMN: `window.DmnModeler`, `window.DmnViewer`
 - Forms: `window.FormEditor.FormEditor`, `window.FormViewer.Form`
-- CMMN: `window.CmmnJS`, `window.CmmnModeler`, `window.CmmnViewer`
+- CMMN: `window.CmmnModeler`, `window.CmmnViewer`
 
 If a bundle is missing or still a placeholder, the wrapper renders a non-editing fallback and preserves the XML/JSON artifact. This keeps Playwright and the Studio shell stable while real toolkit bundles are updated.
 
@@ -61,6 +65,4 @@ If a bundle is missing or still a placeholder, the wrapper renders a non-editing
 
 Phase 2 Vertex extensions: `vertex.json` is bundled into the properties-panel asset and copied to `wwwroot/lib/vertex-bpmn-moddle/vertex.json`. See [vertex-bpmn-moddle.md](vertex-bpmn-moddle.md).
 
-## Follow-up
-
-The next hardening step is adding UI-level smoke coverage that verifies the real constructors are present in the browser, not just that the Studio shell renders. The current wrappers still keep fallback rendering so the shell degrades gracefully if an asset build is missing.
+`ElementLibraryTests` and `BpmnCreateMenuTests` exercise the native libraries, placement, export and preview through the Studio pages in Chromium.

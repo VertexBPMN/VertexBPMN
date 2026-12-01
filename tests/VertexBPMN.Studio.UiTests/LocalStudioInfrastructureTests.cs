@@ -1001,7 +1001,11 @@ public sealed partial class LocalStudioInfrastructureTests(LocalStudioE2ETestHos
 
 		using var apiClient = host.CreateApiClient();
 		var (page, browserErrors) = await CreateErrorTrackingPageAsync();
-		page.Dialog += (_, dialog) => dialog.AcceptAsync();
+		page.Dialog += async (_, dialog) =>
+		{
+			try { await dialog.AcceptAsync(); }
+			catch (PlaywrightException error) { browserErrors.Enqueue(error.Message); }
+		};
 
 		// Deploy a source and a target definition of the "same" process (compatible: the mapped
 		// user task keeps the same activity id, only the task name differs). The GUI preview and

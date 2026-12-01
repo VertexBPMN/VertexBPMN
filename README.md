@@ -2,6 +2,12 @@
 
 **Cloud-native Prozessautomatisierung für .NET mit BPMN 2.0, DMN, CMMN, Low-Code Studio, REST, gRPC, MCP, SDK und CLI.**
 
+## KI-gestützte Prozessmodellierung
+
+Der Modellierungsdienst erzeugt aus einer Beschreibung einen BPMN-Entwurf mit Diagramm. Er prüft die Modellantwort, versucht standardmäßig bis zu drei Reparaturen und kennzeichnet ungebundene Service Tasks. Der lokale Betrieb mit Ollama und der getrennte Qualitätslauf sind im [Runbook zur KI-Modellierung](docs/runbooks/ai-modeling.md) beschrieben.
+
+Im Studio lassen sich Sprachänderungen als Vorschau prüfen und ausdrücklich bestätigen. Die regelbasierte Analyse steht auch mit Leseberechtigung zur Verfügung. Der [ASP.NET-Core-Beispielhost](sdk-examples/EmbeddedWorkflow/EmbeddedWorkflowHost.cs) führt die persistente Engine mit SQLite und Hintergrundverarbeitung im eigenen Prozess aus.
+
 ![Build Status](https://img.shields.io/github/actions/workflow/status/VertexBPMN/VertexBPMN/ci.yml?branch=master&style=for-the-badge)
 ![NuGet Version](https://img.shields.io/nuget/v/VertexBPMN.Sdk?style=for-the-badge)
 ![NuGet Downloads](https://img.shields.io/nuget/dt/VertexBPMN.Sdk?style=for-the-badge)

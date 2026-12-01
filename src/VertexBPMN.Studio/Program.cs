@@ -258,8 +258,15 @@ builder.Services.AddHttpClient("VertexBPMN.Api", client =>
 	client.Timeout = TimeSpan.FromSeconds(30);
 }).AddHttpMessageHandler<StudioApiAuthorizationHandler>();
 builder.Services.AddTransient<StudioApiAuthorizationHandler>();
+#pragma warning disable EXTEXP0001 // A transport retry can repeat a generation or a draft mutation.
+builder.Services.AddHttpClient<VertexBPMN.Sdk.VertexBpmnClient>(client =>
+{
+	client.BaseAddress = apiUri;
+	client.Timeout = TimeSpan.FromMinutes(2);
+}).RemoveAllResilienceHandlers().AddHttpMessageHandler<StudioApiAuthorizationHandler>();
 // Register HTTP-based services
 builder.Services.AddScoped<IBpmnEngineService, HttpBpmnEngineService>();
+#pragma warning restore EXTEXP0001
 builder.Services.AddScoped<IRepositoryService, RepositoryService>();
 builder.Services.AddScoped<IWorkflowService, WorkflowService>();
 builder.Services.AddScoped<ITaskService, TaskService>();

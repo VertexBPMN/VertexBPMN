@@ -12,6 +12,38 @@ namespace VertexBPMN.Tests.Acceptance;
 public sealed class ExternalTaskBoundaryAcceptanceTests
 {
 	private static readonly string[] MultiInstanceItems = ["one", "two", "three"];
+
+	[Theory]
+	[InlineData("Timer")]
+	[InlineData("Message")]
+	public async Task InspectorDistinguishesInterruptedExternalActivityFromSuccessfulCompletion(string kind)
+	{
+		var token = TestContext.Current.CancellationToken;
+		var trigger = kind == "Timer"
+			? "<timerEventDefinition><timeDuration>PT0S</timeDuration></timerEventDefinition>"
+			: "<messageEventDefinition messageRef='message'/>";
+		var boundary = $"<boundaryEvent id='interrupt' attachedToRef='work' cancelActivity='true'>{trigger}</boundaryEvent><sequenceFlow id='escape' sourceRef='interrupt' targetRef='e'/>";
+		await using var fixture = await Fixture.CreateAsync(boundary, 1, token);
+		var instance = await fixture.Runtime.StartAsync(fixture.Definition, new Dictionary<string, object>(StringComparer.Ordinal) { ["document"] = "test" }, null, "a", "start", token);
+		if (kind == "Timer")
+		{
+			var timer = await fixture.Db.Jobs.SingleAsync(token);
+			Assert.True(await fixture.Runtime.ExecuteJobAsync(timer.Id, "timeout", token));
+		}
+		else
+		{
+			await fixture.Runtime.CorrelateMessageAsync("trigger", instance.Id, null, "a", "interrupt", token);
+		}
+		fixture.Db.ChangeTracker.Clear();
+		var ended = await fixture.Db.ProcessInstances.SingleAsync(i => i.Id == instance.Id, token);
+		var tokens = await fixture.Db.ExecutionTokens.AsNoTracking().Where(t => t.ProcessInstanceId == instance.Id).ToArrayAsync(token);
+		var states = await InstanceNodeProgress.ReadAsync(fixture.Db, ended, fixture.Definition.BpmnXml, tokens, token);
+		Assert.Equal(ExternalTaskState.Cancelled, (await fixture.Db.ExternalTaskJobs.SingleAsync(token)).State);
+		Assert.Equal("Cancelled", states["work"]);
+		Assert.Equal("Completed", states["interrupt"]);
+		Assert.Equal("Completed", states["e"]);
+	}
+
 	[Theory]
 	[InlineData("Timer", true, 1)]
 	[InlineData("Timer", false, 1)]

@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="ModelContextProtocol.AspNetCore" Version="2.4.0" />
+    <ProjectReference Include="../../VertexBPMN.Api/VertexBPMN.Api.csproj" />
+    <InternalsVisibleTo Include="VertexBPMN.Tests" />
+  </ItemGroup>
+</Project>

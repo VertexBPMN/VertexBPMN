@@ -165,6 +165,7 @@ if (moduleOptions.Swagger || opMode is OperationalMode.Development or Operationa
 		{
 			options.IncludeXmlComments(xmlPath, includeControllerXmlComments: true);
 		}
+		options.DocumentFilter<VertexBPMN.Api.OpenApiDescriptionDocumentFilter>();
 	});
 }
 

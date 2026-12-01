@@ -29,13 +29,13 @@ public sealed class N8nImportController(IN8nWorkflowImporter importer, ICredenti
 		{
 			return Ok(importer.Import(request.WorkflowJson, await credentialService.ListAsync(tenant, cancellationToken)));
 		}
-		catch (ArgumentException exception)
+		catch (Exception exception) when (exception is ArgumentException or System.Xml.XmlException)
 		{
-			return BadRequest(new ProblemDetails { Detail = exception.Message });
+			return BadRequest(new ProblemDetails { Status = 400, Title = "Invalid n8n workflow." });
 		}
-		catch (System.Text.Json.JsonException exception)
+		catch (System.Text.Json.JsonException)
 		{
-			return BadRequest(new ProblemDetails { Detail = $"Invalid n8n JSON: {exception.Message}" });
+			return BadRequest(new ProblemDetails { Status = 400, Title = "Invalid n8n JSON." });
 		}
 	}
 

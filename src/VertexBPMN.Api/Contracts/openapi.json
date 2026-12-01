@@ -3236,6 +3236,10 @@
       "VertexBPMN.Application.Import.N8nImportReportItem": {
         "additionalProperties": false,
         "properties": {
+          "code": {
+            "nullable": true,
+            "type": "string"
+          },
           "disposition": {
             "$ref": "#/components/schemas/VertexBPMN.Application.Import.N8nImportDisposition"
           },

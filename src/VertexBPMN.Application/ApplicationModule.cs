@@ -74,6 +74,10 @@ public static class ApplicationModule
 		services.AddScoped<IDecisionService, DecisionService>();
 		services.AddScoped<IIncidentService, IncidentService>();
 		services.AddScoped<IProcessMigrationService, ProcessMigrationService>();
+		services.AddOptions<N8nImportLimits>()
+			.Bind(configuration.GetSection("N8nImport"))
+			.Validate(o => o.MaxBytes > 0 && o.MaxNodes > 0 && o.MaxDepth > 0 && o.MaxConnections > 0 && o.MaxLabelLength > 0, "Import limits must be positive.")
+			.ValidateOnStart();
 		services.AddSingleton<IN8nWorkflowImporter, N8nWorkflowImporter>();
 		services.AddSingleton<IOpenApiConnectorTemplateImporter, OpenApiConnectorTemplateImporter>();
 		services.AddScoped<IPollingTriggerService, PollingTriggerService>();

@@ -9,7 +9,7 @@ public sealed partial class ModelingStudioTests
 	[Fact]
 	public Task UnknownDraftShowsGermanError() => WithPageAsync(async page =>
 	{
-		await page.GotoAsync(new Uri(Host.StudioBaseAddress, $"ki-entwurf/{Guid.NewGuid():D}").AbsoluteUri);
+		await page.GotoAsync(new Uri(Host.StudioBaseAddress, $"ai-modeler/{Guid.NewGuid():D}").AbsoluteUri);
 		await Assertions.Expect(page.GetByRole(AriaRole.Alert).Filter(new() { HasText = "Der Entwurf wurde nicht gefunden." })).ToBeVisibleAsync();
 	});
 
@@ -44,11 +44,11 @@ public sealed partial class ModelingStudioTests
 		await Host.SetModelingFlagAsync(false);
 		try
 		{
-			var response = await page.APIRequest.GetAsync(new Uri(Host.StudioBaseAddress, "ki-entwurf").AbsoluteUri);
+			var response = await page.APIRequest.GetAsync(new Uri(Host.StudioBaseAddress, "ai-modeler").AbsoluteUri);
 			Assert.Equal(404, response.Status);
 			await page.GotoAsync(Host.StudioBaseAddress.AbsoluteUri);
 			await Assertions.Expect(page.GetByLabel("Prozessbeschreibung")).ToHaveCountAsync(0);
-			await Assertions.Expect(page.GetByRole(AriaRole.Link, new() { Name = "KI-Entwurf" })).ToHaveCountAsync(0);
+			await Assertions.Expect(page.GetByRole(AriaRole.Link, new() { Name = "AI Modeler" })).ToHaveCountAsync(0);
 		}
 		finally { await Host.SetModelingFlagAsync(true); }
 	});

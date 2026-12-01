@@ -1,3 +1,5 @@
+@page "/ai-modeler"
+@page "/ai-modeler/{Id:guid}"
 @page "/ki-entwurf"
 @page "/ki-entwurf/{Id:guid}"
 @attribute [Microsoft.AspNetCore.Authorization.Authorize]
@@ -8,15 +10,15 @@
 @inject IFeatureFlagService Flags
 @inject NavigationManager Navigation
 
-<PageTitle>KI-Entwurf</PageTitle>
+<PageTitle>Text to BPMN</PageTitle>
 @if (_enabled)
 {
-    <h1>KI-Entwurf</h1>
+    <h1>Text to BPMN</h1>
     @if (_canManage)
     {
         <label for="ai-description">Prozessbeschreibung</label>
         <textarea id="ai-description" disabled="@(!RendererInfo.IsInteractive)" @bind="_description" @bind:event="oninput" rows="4" maxlength="8000"></textarea>
-        <MudButton Color="Color.Primary" Variant="Variant.Filled" Disabled="@(_busy || string.IsNullOrWhiteSpace(_description))" OnClick="GenerateAsync">Entwurf erzeugen</MudButton>
+        <MudButton Color="Color.Primary" Variant="Variant.Filled" Disabled="@(_busy || string.IsNullOrWhiteSpace(_description))" OnClick="GenerateAsync">Generate</MudButton>
     }
     @if (_busy) { <p role="status">Die Anfrage wird bearbeitet …</p> }
     @if (_error is not null) { <p role="alert">@_error</p> }
@@ -97,7 +99,7 @@ else if (_error is not null) { <p role="alert">@_error</p> }
     {
         await ExecuteAsync(token => Client.CreateModelingDraftAsync(_description, token));
         if (_error is null && _draft is { } draft)
-            Navigation.NavigateTo($"/ki-entwurf/{draft.Id:D}", replace: true);
+            Navigation.NavigateTo($"/ai-modeler/{draft.Id:D}", replace: true);
     }
 
     private Task SubmitAsync() => ExecuteAsync(token => Client.RequestModelingApprovalAsync(_draft!.Id, _draft.Revision, token));

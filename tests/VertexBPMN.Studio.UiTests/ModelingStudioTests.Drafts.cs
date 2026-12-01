@@ -12,9 +12,12 @@ public sealed partial class ModelingStudioTests
 	[Fact]
 	public Task ConfiguredDescriptionLimitShowsActionableMessage() => WithPageAsync(async page =>
 	{
-		await page.GotoAsync(new Uri(Host.StudioBaseAddress, "ki-entwurf").AbsoluteUri);
+		await page.GotoAsync(new Uri(Host.StudioBaseAddress, "ai-modeler").AbsoluteUri);
+		await Assertions.Expect(page.GetByRole(AriaRole.Link, new() { Name = "AI Modeler", Exact = true })).ToBeVisibleAsync();
+		await Assertions.Expect(page).ToHaveTitleAsync("Text to BPMN");
+		await Assertions.Expect(page.GetByRole(AriaRole.Heading, new() { Name = "Text to BPMN", Exact = true })).ToBeVisibleAsync();
 		await page.GetByLabel("Prozessbeschreibung").FillAsync(new string('a', 201));
-		await Button(page, "Entwurf erzeugen").ClickAsync();
+		await Button(page, "Generate").ClickAsync();
 		await Assertions.Expect(page.GetByText("Bitte die Prozessbeschreibung oder die angegebene Revision prüfen.", new() { Exact = true })).ToBeVisibleAsync();
 	});
 
@@ -25,7 +28,10 @@ public sealed partial class ModelingStudioTests
 		var second = await page.Context.NewPageAsync();
 		try
 		{
-			await second.GotoAsync(page.Url);
+			var draftPath = new Uri(page.Url).AbsolutePath;
+			Assert.StartsWith("/ai-modeler/", draftPath, StringComparison.Ordinal);
+			var id = Guid.Parse(draftPath.Split('/')[^1]);
+			await second.GotoAsync(new Uri(Host.StudioBaseAddress, $"ki-entwurf/{id:D}").AbsoluteUri);
 			await second.GetByLabel("Prozessbeschreibung").FillAsync("Bearbeitung");
 			await Button(page, "Zur Freigabe einreichen").ClickAsync();
 			await Assertions.Expect(Button(page, "Freigeben")).ToBeEnabledAsync();
@@ -80,10 +86,10 @@ public sealed partial class ModelingStudioTests
 	[Fact]
 	public Task ModelFailureShowsGermanMessageWithinDeadline() => WithPageAsync(async page =>
 	{
-		await page.GotoAsync(new Uri(Host.StudioBaseAddress, "ki-entwurf").AbsoluteUri);
+		await page.GotoAsync(new Uri(Host.StudioBaseAddress, "ai-modeler").AbsoluteUri);
 		await page.GetByLabel("Prozessbeschreibung").FillAsync("Modellfehler");
 		var watch = Stopwatch.StartNew();
-		await Button(page, "Entwurf erzeugen").ClickAsync();
+		await Button(page, "Generate").ClickAsync();
 		await page.GetByText("Das lokale Sprachmodell ist nicht verfügbar.", new() { Exact = true })
 			.WaitForAsync(new() { Timeout = 3000 });
 		Assert.True(watch.Elapsed < TimeSpan.FromSeconds(3));

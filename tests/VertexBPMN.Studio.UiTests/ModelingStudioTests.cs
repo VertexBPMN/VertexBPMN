@@ -26,9 +26,9 @@ public sealed partial class ModelingStudioTests(ModelingStudioFixture fixture) :
 
 	private async Task GenerateAsync(IPage page, string description)
 	{
-		await page.GotoAsync(new Uri(Host.StudioBaseAddress, "ki-entwurf").AbsoluteUri);
+		await page.GotoAsync(new Uri(Host.StudioBaseAddress, "ai-modeler").AbsoluteUri);
 		await page.GetByLabel("Prozessbeschreibung").FillAsync(description);
-		await page.GetByRole(AriaRole.Button, new() { Name = "Entwurf erzeugen" }).ClickAsync();
+		await page.GetByRole(AriaRole.Button, new() { Name = "Generate" }).ClickAsync();
 		await page.GetByRole(AriaRole.Heading, new() { Name = "Entwurf", Exact = true }).WaitForAsync();
 	}
 

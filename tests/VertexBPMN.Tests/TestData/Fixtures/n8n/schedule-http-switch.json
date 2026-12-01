@@ -1,0 +1,184 @@
+{
+  "name": "schedule-http-switch",
+  "nodes": [
+    {
+      "name": "start",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "hours",
+              "hoursInterval": 3
+            }
+          ]
+        }
+      },
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "name": "audit",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "parameters": {
+        "url": "http://example.test/audit",
+        "method": "POST"
+      },
+      "position": [
+        240,
+        80
+      ]
+    },
+    {
+      "name": "route",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "combinator": "and",
+                "options": {
+                  "caseSensitive": true,
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.amount }}",
+                    "rightValue": 20,
+                    "operator": {
+                      "type": "number",
+                      "operation": "gte"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "conditions": {
+                "combinator": "and",
+                "options": {
+                  "caseSensitive": true,
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.amount }}",
+                    "rightValue": 10,
+                    "operator": {
+                      "type": "number",
+                      "operation": "gte"
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        "options": {
+          "ignoreCase": false,
+          "fallbackOutput": "extra"
+        }
+      },
+      "position": [
+        480,
+        0
+      ]
+    },
+    {
+      "name": "high",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "parameters": {
+        "url": "http://example.test/high",
+        "method": "POST"
+      },
+      "position": [
+        720,
+        80
+      ]
+    },
+    {
+      "name": "medium",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "parameters": {
+        "url": "http://example.test/medium",
+        "method": "POST"
+      },
+      "position": [
+        960,
+        0
+      ]
+    },
+    {
+      "name": "low",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "parameters": {
+        "url": "http://example.test/low",
+        "method": "POST"
+      },
+      "position": [
+        1200,
+        80
+      ]
+    }
+  ],
+  "connections": {
+    "start": {
+      "main": [
+        [
+          {
+            "node": "audit",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "audit": {
+      "main": [
+        [
+          {
+            "node": "route",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "route": {
+      "main": [
+        [
+          {
+            "node": "high",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "medium",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "low",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  }
+}

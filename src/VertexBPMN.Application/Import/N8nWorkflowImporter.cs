@@ -7,7 +7,7 @@ using VertexBPMN.Domain.Interfaces;
 
 namespace VertexBPMN.Application.Import;
 
-public sealed class N8nWorkflowImporter : IN8nWorkflowImporter
+public sealed partial class N8nWorkflowImporter : IN8nWorkflowImporter
 {
 	private static readonly XNamespace Bpmn = "http://www.omg.org/spec/BPMN/20100524/MODEL";
 	private static readonly XNamespace BpmnDi = "http://www.omg.org/spec/BPMN/20100524/DI";
@@ -15,6 +15,7 @@ public sealed class N8nWorkflowImporter : IN8nWorkflowImporter
 	private static readonly XNamespace Di = "http://www.omg.org/spec/DD/20100524/DI";
 	private static readonly XNamespace Vertex = "https://vertexbpmn.dev/schema/1.0";
 
+	private static readonly JsonElement EmptyParameters = JsonSerializer.SerializeToElement(new Dictionary<string, object>(StringComparer.Ordinal));
 	private readonly N8nImportLimits _limits;
 
 	public N8nWorkflowImporter() : this(Options.Create(new N8nImportLimits())) { }
@@ -25,13 +26,40 @@ public sealed class N8nWorkflowImporter : IN8nWorkflowImporter
 
 	public N8nImportResult Import(string workflowJson, IReadOnlyList<CredentialMetadata> credentials)
 	{
+		using var document = ReadWorkflow(workflowJson);
+		var graph = ParseWorkflow(document.RootElement);
+		return ConvertWorkflow(graph, credentials, new HashSet<string>(StringComparer.Ordinal));
+	}
+
+	public async ValueTask<N8nImportResult> ImportAsync(string workflowJson, IReadOnlyList<CredentialMetadata> credentials,
+		string tenantId, IRepositoryService repository, CancellationToken cancellationToken = default)
+	{
+		ArgumentException.ThrowIfNullOrWhiteSpace(tenantId);
+		cancellationToken.ThrowIfCancellationRequested();
+		using var document = ReadWorkflow(workflowJson);
+		var graph = ParseWorkflow(document.RootElement);
+		var keys = new HashSet<string>(StringComparer.Ordinal);
+		foreach (var key in graph.Nodes.Select(TargetKey).OfType<string>().Distinct(StringComparer.Ordinal))
+		{
+			var definition = await repository.GetLatestByKeyAsync(key, tenantId, cancellationToken);
+			if (definition?.Key == key && definition.TenantId == tenantId) { keys.Add(key); }
+		}
+		cancellationToken.ThrowIfCancellationRequested();
+		return ConvertWorkflow(graph, credentials, keys);
+	}
+
+	private JsonDocument ReadWorkflow(string workflowJson)
+	{
 		ArgumentNullException.ThrowIfNull(workflowJson);
 		if (workflowJson.Length > _limits.MaxBytes || Encoding.UTF8.GetByteCount(workflowJson) > _limits.MaxBytes)
 		{
 			throw new ArgumentException("The n8n workflow exceeds the configured byte limit.");
 		}
-		using var document = ReadDocument(workflowJson) ?? throw new JsonException("Invalid n8n JSON or configured depth exceeded.");
-		var root = document.RootElement;
+		return ReadDocument(workflowJson) ?? throw new JsonException("Invalid n8n JSON or configured depth exceeded.");
+	}
+
+	private Workflow ParseWorkflow(JsonElement root)
+	{
 		if (root.ValueKind != JsonValueKind.Object || !root.TryGetProperty("nodes", out var nodeArray) ||
 			nodeArray.ValueKind != JsonValueKind.Array || nodeArray.GetArrayLength() == 0)
 		{
@@ -52,8 +80,13 @@ public sealed class N8nWorkflowImporter : IN8nWorkflowImporter
 			reports.Add(new(workflowName ?? "workflow", "workflow", N8nImportDisposition.NeedsReview,
 				"Workflow settings require manual review.") { Code = "N8N_WORKFLOW_SETTINGS" });
 		}
-		var process = BuildProcess(processId, workflowName, nodes, outgoing, ids, reports, credentials);
+		return new(processId, workflowName, nodes, outgoing, ids, reports);
+	}
 
+	private static N8nImportResult ConvertWorkflow(Workflow workflow, IReadOnlyList<CredentialMetadata> credentials, IReadOnlySet<string> calledKeys)
+	{
+		var (processId, workflowName, nodes, outgoing, ids, reports) = workflow;
+		var process = BuildProcess(processId, workflowName, nodes, outgoing, ids, reports, credentials, calledKeys);
 		var definitions = new XDocument(new XElement(
 			Bpmn + "definitions",
 			new XAttribute(XNamespace.Xmlns + "bpmndi", BpmnDi),
@@ -61,6 +94,8 @@ public sealed class N8nWorkflowImporter : IN8nWorkflowImporter
 			new XAttribute(XNamespace.Xmlns + "di", Di),
 			new XAttribute(XNamespace.Xmlns + "vertex", Vertex),
 			new XAttribute("targetNamespace", "https://vertexbpmn.dev/import/n8n"),
+			process.Descendants(Bpmn + "messageEventDefinition").Select(e => (string)e.Attribute("messageRef")!).Distinct(StringComparer.Ordinal)
+				.Select(m => new XElement(Bpmn + "message", new XAttribute("id", m), new XAttribute("name", processId + "_" + m))),
 			process,
 			CreateDiagram(process, processId)));
 		return new N8nImportResult(definitions.ToString(SaveOptions.DisableFormatting), reports);
@@ -79,81 +114,50 @@ public sealed class N8nWorkflowImporter : IN8nWorkflowImporter
 		}
 	}
 
-	private static XElement BuildProcess(string processId, string? workflowName, N8nNode[] nodes, List<N8nFlow> outgoing, Dictionary<string, string> ids, List<N8nImportReportItem> reports, IReadOnlyList<CredentialMetadata> credentials)
+	private static XElement BuildProcess(string processId, string? workflowName, N8nNode[] nodes, List<N8nFlow> outgoing, Dictionary<string, string> ids,
+		List<N8nImportReportItem> reports, IReadOnlyList<CredentialMetadata> credentials, IReadOnlySet<string> calledKeys)
 	{
 		var process = new XElement(Bpmn + "process", new XAttribute("id", processId), new XAttribute("name", workflowName ?? "Imported n8n workflow"), new XAttribute("isExecutable", "true"));
-
+		var incoming = outgoing.Select(f => f.Target).ToHashSet(StringComparer.Ordinal);
+		var bySource = outgoing.ToLookup(f => f.Source, StringComparer.Ordinal);
+		var elements = new Dictionary<string, XElement>(StringComparer.Ordinal);
 		foreach (var node in nodes)
 		{
-			var element = CreateElement(node, ids[node.Name], outgoing.Any(flow => flow.Target == node.Name), reports, credentials);
-			foreach (var flow in outgoing.Where(flow => flow.Source == node.Name))
+			var element = CreateElement(node, ids[node.Name], incoming.Contains(node.Name), reports, credentials, calledKeys);
+			foreach (var flow in bySource[node.Name])
 			{
 				element.Add(new XElement(Bpmn + "outgoing", flow.Id));
 			}
-
-			if (!outgoing.Any(flow => flow.Source == node.Name))
-			{
-				element.Add(new XElement(Bpmn + "outgoing", $"end_flow_{ids[node.Name][4..]}"));
-			}
-
 			process.Add(element);
+			elements.Add(node.Name, element);
 		}
 
+		var flows = new Dictionary<string, XElement>(StringComparer.Ordinal);
 		foreach (var flow in outgoing)
 		{
-			var sequenceFlow = new XElement(Bpmn + "sequenceFlow", new XAttribute("id", flow.Id), new XAttribute("sourceRef", ids[flow.Source]), new XAttribute("targetRef", ids[flow.Target]));
-			var source = nodes.Single(node => node.Name == flow.Source);
-			if (IsIfNode(source) && !source.ReviewSettings && flow.Branch == 0 && source.Condition is { } condition && ValidIfBranches(outgoing.Where(f => f.Source == source.Name)))
-			{
-				sequenceFlow.Add(new XElement(Bpmn + "conditionExpression", new XCData(condition)));
-			}
-
-			process.Add(sequenceFlow);
+			var sequence = new XElement(Bpmn + "sequenceFlow", new XAttribute("id", flow.Id),
+				new XAttribute("sourceRef", ids[flow.Source]), new XAttribute("targetRef", ids[flow.Target]));
+			process.Add(sequence);
+			flows.Add(flow.Id, sequence);
 		}
-
-		AddGatewayConditions(process, nodes, outgoing, ids, reports);
-
-		foreach (var terminalName in nodes.Where(node => !outgoing.Any(flow => flow.Source == node.Name)).Select(node => node.Name))
+		foreach (var node in nodes)
 		{
-			var endId = $"end_{ids[terminalName][4..]}";
-			process.Add(new XElement(Bpmn + "endEvent", new XAttribute("id", endId), new XAttribute("name", $"End {terminalName}"), new XElement(Bpmn + "incoming", $"end_flow_{ids[terminalName][4..]}")));
-			process.Add(new XElement(Bpmn + "sequenceFlow", new XAttribute("id", $"end_flow_{ids[terminalName][4..]}"), new XAttribute("sourceRef", ids[terminalName]), new XAttribute("targetRef", endId)));
+			var element = elements[node.Name];
+			if (element.Name == Bpmn + "exclusiveGateway")
+			{
+				ConfigureDecision(process, node, element, bySource[node.Name].OrderBy(f => f.Branch).ToArray(), flows, reports);
+			}
+			else if (!bySource.Contains(node.Name))
+			{
+				var stem = ids[node.Name][4..];
+				var endId = $"end_{stem}";
+				var flowId = $"end_flow_{stem}";
+				element.Add(new XElement(Bpmn + "outgoing", flowId));
+				process.Add(new XElement(Bpmn + "endEvent", new XAttribute("id", endId), new XAttribute("name", $"End {node.Name}"), new XElement(Bpmn + "incoming", flowId)));
+				process.Add(new XElement(Bpmn + "sequenceFlow", new XAttribute("id", flowId), new XAttribute("sourceRef", ids[node.Name]), new XAttribute("targetRef", endId)));
+			}
 		}
-
 		return process;
-	}
-
-	private static bool ValidIfBranches(IEnumerable<N8nFlow> branches)
-	{
-		var outputs = branches.Select(f => f.Branch).Order().ToArray();
-		return outputs is [0, 1];
-	}
-
-	private static void AddGatewayConditions(XElement process, N8nNode[] nodes, List<N8nFlow> outgoing, Dictionary<string, string> ids, List<N8nImportReportItem> reports)
-	{
-		foreach (var ifNode in nodes.Where(IsIfNode))
-		{
-			var branches = outgoing.Where(flow => flow.Source == ifNode.Name).OrderBy(flow => flow.Branch).ToArray();
-			var gateway = process.Elements(Bpmn + "exclusiveGateway").SingleOrDefault(element => (string?)element.Attribute("id") == ids[ifNode.Name]);
-			if (gateway is null)
-			{
-				continue;
-			}
-
-			if (ifNode.Condition is not null && ValidIfBranches(branches))
-			{
-				if (branches.FirstOrDefault(flow => flow.Branch > 0) is { } fallback)
-				{
-					gateway.SetAttributeValue("default", fallback.Id);
-				}
-
-				reports.Add(new(ifNode.Name, ifNode.Type, N8nImportDisposition.Migrated, "Mapped to an exclusive gateway with a translated condition and default branch.") { Code = "N8N_IF_TRANSLATED" });
-			}
-			else
-			{
-				reports.Add(new(ifNode.Name, ifNode.Type, N8nImportDisposition.NeedsReview, "Mapped to an exclusive gateway, but its condition could not be translated. Configure outgoing BPMN conditions manually.") { Code = "N8N_IF_UNTRANSLATABLE" });
-			}
-		}
 	}
 
 	private static XElement CreateDiagram(XElement process, string processId)
@@ -267,14 +271,14 @@ public sealed class N8nWorkflowImporter : IN8nWorkflowImporter
 	{
 		if (node.ValueKind != JsonValueKind.Object) { throw new ArgumentException("Invalid n8n node."); }
 		var type = SafeLabel(node, "type", "unknown");
-		var parameters = node.TryGetProperty("parameters", out var settings) ? settings : default;
+		var parameters = node.TryGetProperty("parameters", out var settings) ? settings : EmptyParameters;
 		decimal? version = null;
 		if (node.TryGetProperty("typeVersion", out var rawVersion))
 		{
 			version = rawVersion.ValueKind == JsonValueKind.Number && rawVersion.TryGetDecimal(out var number) ? number : -1;
 		}
 		return new N8nNode(SafeLabel(node, "name", "unnamed"), type,
-			node.TryGetProperty("credentials", out var credentials) ? credentials : default, parameters,
+			node.TryGetProperty("credentials", out var credentials) ? credentials : default, parameters, version,
 			type == "n8n-nodes-base.if" ? N8nConditionTranslator.ForIf(parameters, version) : null,
 			node.EnumerateObject().Any(p => p.Name switch
 			{
@@ -360,17 +364,19 @@ public sealed class N8nWorkflowImporter : IN8nWorkflowImporter
 		}
 	}
 
-	private static XElement CreateElement(N8nNode node, string id, bool hasIncoming, List<N8nImportReportItem> reports, IReadOnlyList<CredentialMetadata> credentials)
+	private static XElement CreateElement(N8nNode node, string id, bool hasIncoming, List<N8nImportReportItem> reports, IReadOnlyList<CredentialMetadata> credentials, IReadOnlySet<string> calledKeys)
 	{
 		var type = node.Type;
-		if (node.ReviewSettings && (IsIfNode(node) || type is "n8n-nodes-base.webhook" or "n8n-nodes-base.httpRequest"))
+		if (((IsIfNode(node) || type == "n8n-nodes-base.switch") && HasCredentials(node.Credentials)) ||
+			(node.ReviewSettings && (IsIfNode(node) || type is "n8n-nodes-base.webhook" or "n8n-nodes-base.httpRequest" or
+			"n8n-nodes-base.manualTrigger" or "n8n-nodes-base.noOp" or "n8n-nodes-base.wait" or "n8n-nodes-base.switch")))
 		{
 			reports.Add(new(node.Name, type, N8nImportDisposition.NeedsReview, "Node execution settings require manual mapping.")
 				{ Code = "N8N_NODE_SETTINGS" });
 			return new XElement(Bpmn + "serviceTask", new XAttribute("id", id), new XAttribute("name", node.Name),
 				new XAttribute(Vertex + "n8nType", type), new XAttribute(Vertex + "importStatus", "needsReview"));
 		}
-		if (type == "n8n-nodes-base.respondToWebhook" || (type == "n8n-nodes-base.webhook" && hasIncoming))
+		if (type == "n8n-nodes-base.respondToWebhook" || (hasIncoming && type is "n8n-nodes-base.webhook" or "n8n-nodes-base.manualTrigger" or "n8n-nodes-base.interval" or "n8n-nodes-base.cron" or "n8n-nodes-base.scheduleTrigger"))
 		{
 			reports.Add(new(node.Name, type, N8nImportDisposition.NeedsReview, type == "n8n-nodes-base.respondToWebhook"
 				? "The synchronous webhook response requires manual mapping." : "A trigger with incoming flow requires manual mapping.")
@@ -395,13 +401,12 @@ public sealed class N8nWorkflowImporter : IN8nWorkflowImporter
 		{
 			return CreateHttpTask(node, id, reports, credentials);
 		}
-		if (IsIfNode(node))
+		if (IsIfNode(node) || type == "n8n-nodes-base.switch")
 		{
 			return new XElement(Bpmn + "exclusiveGateway", new XAttribute("id", id), new XAttribute("name", node.Name));
 		}
 
-		reports.Add(new(node.Name, node.Type, N8nImportDisposition.Unsupported, "Unsupported n8n node retained as a marked service task.") { Code = "N8N_NODE_UNSUPPORTED" });
-		return new XElement(Bpmn + "serviceTask", new XAttribute("id", id), new XAttribute("name", node.Name), new XAttribute(Vertex + "n8nType", node.Type), new XAttribute(Vertex + "importStatus", "unsupported"));
+		return MapNode(node, id, reports, calledKeys);
 	}
 
 	private static XElement CreateHttpTask(N8nNode node, string id, List<N8nImportReportItem> reports, IReadOnlyList<CredentialMetadata> credentials)
@@ -499,6 +504,7 @@ public sealed class N8nWorkflowImporter : IN8nWorkflowImporter
 	}
 
 	private static string Sanitize(string value) => new(value.Select(character => char.IsLetterOrDigit(character) && XmlConvert.IsNCNameChar(character) ? character : '_').ToArray());
-	private sealed record N8nNode(string Name, string Type, JsonElement Credentials, JsonElement Parameters, string? Condition, bool ReviewSettings);
+	private sealed record N8nNode(string Name, string Type, JsonElement Credentials, JsonElement Parameters, decimal? Version, string? Condition, bool ReviewSettings);
+	private sealed record Workflow(string Id, string? Name, N8nNode[] Nodes, List<N8nFlow> Flows, Dictionary<string, string> NodeIds, List<N8nImportReportItem> Reports);
 	private sealed record N8nFlow(string Source, string Target, string Id, int Branch);
 }

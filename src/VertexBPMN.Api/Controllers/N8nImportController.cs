@@ -27,7 +27,8 @@ public sealed class N8nImportController(IN8nWorkflowImporter importer, ICredenti
 
 		try
 		{
-			return Ok(importer.Import(request.WorkflowJson, await credentialService.ListAsync(tenant, cancellationToken)));
+			return Ok(await importer.ImportAsync(request.WorkflowJson, await credentialService.ListAsync(tenant, cancellationToken),
+				tenant, HttpContext.RequestServices.GetRequiredService<IRepositoryService>(), cancellationToken));
 		}
 		catch (Exception exception) when (exception is ArgumentException or System.Xml.XmlException)
 		{

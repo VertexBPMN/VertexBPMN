@@ -1,0 +1,125 @@
+{
+  "name": "webhook-http-if",
+  "nodes": [
+    {
+      "name": "start",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 1,
+      "parameters": {},
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "name": "audit",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "parameters": {
+        "url": "http://example.test/audit",
+        "method": "POST"
+      },
+      "position": [
+        240,
+        80
+      ]
+    },
+    {
+      "name": "route",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "parameters": {
+        "conditions": {
+          "combinator": "and",
+          "options": {
+            "caseSensitive": true,
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.amount }}",
+              "rightValue": 10,
+              "operator": {
+                "type": "number",
+                "operation": "gte"
+              }
+            }
+          ]
+        }
+      },
+      "position": [
+        480,
+        0
+      ]
+    },
+    {
+      "name": "pass",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "parameters": {
+        "url": "http://example.test/pass",
+        "method": "POST"
+      },
+      "position": [
+        720,
+        80
+      ]
+    },
+    {
+      "name": "fail",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "parameters": {
+        "url": "http://example.test/fail",
+        "method": "POST"
+      },
+      "position": [
+        960,
+        0
+      ]
+    }
+  ],
+  "connections": {
+    "start": {
+      "main": [
+        [
+          {
+            "node": "audit",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "audit": {
+      "main": [
+        [
+          {
+            "node": "route",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "route": {
+      "main": [
+        [
+          {
+            "node": "pass",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "fail",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  }
+}

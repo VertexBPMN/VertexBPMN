@@ -53,9 +53,9 @@ Der eigenständige Host `src/VertexBPMN.Integration/McpModeling` bietet Streamab
 
 Der MCP-Client kann Definitionen auflisten und lesen, Entwürfe erzeugen, validieren, Änderungen als Vorschau ausgeben und eine Revision zur menschlichen Freigabe einreichen. Ein erfolgreicher Werkzeugaufruf zum Einreichen liefert den Status `Validated`.
 
-## KI-Entwurf im Studio
+## AI Modeler im Studio
 
-Bei aktivem Flag erscheint **KI-Entwurf** im Modellierungsmenü. Die Prozessbeschreibung erzeugt einen Entwurf mit eigener Adresse. Der Viewer zeigt das Diagramm. Über die Element-ID einer Diagnose lässt sich die betroffene Stelle markieren. **Im Modeler öffnen** übernimmt das XML in den vorhandenen BPMN-Modeler. Freigabe und Bereitstellung beziehen sich auf die gespeicherte Entwurfsrevision. Wer den Entwurf prüft, kann seine Adresse direkt öffnen.
+Bei aktivem Flag erscheint **AI Modeler** (`/ai-modeler`) im Modellierungsmenü. Auf der Seite **Text to BPMN** erzeugt **Generate** aus der Prozessbeschreibung einen Entwurf mit eigener Adresse. Der Viewer zeigt das Diagramm. Über die Element-ID einer Diagnose lässt sich die betroffene Stelle markieren. **Im Modeler öffnen** übernimmt das XML in den vorhandenen BPMN-Modeler. Freigabe und Bereitstellung beziehen sich auf die gespeicherte Entwurfsrevision. Wer den Entwurf prüft, kann seine Adresse direkt öffnen.
 
 Der Browser-Test startet einen lokalen HTTP-Dummy für Ollama, die API und das Studio. Die SQLite-Dateien gehören zum temporären Testverzeichnis. Nach dem Release-Build startet der gesonderte Lauf mit diesen Befehlen:
 

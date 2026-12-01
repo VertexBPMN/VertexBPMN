@@ -12,10 +12,12 @@ namespace VertexBPMN.Infrastructure.Persistence.Migrations.Bpmn
     [DbContext(typeof(BpmnDbContext))]
     partial class BpmnDbContextModelSnapshot : ModelSnapshot
     {
+        public override string LastMigrationId => "20261130190235_ProcessModelDrafts";
+
         protected override void BuildModel(ModelBuilder modelBuilder)
         {
 #pragma warning disable 612, 618
-            modelBuilder.HasAnnotation("ProductVersion", "10.0.12");
+            modelBuilder.HasAnnotation("ProductVersion", "11.0.0");
 
             modelBuilder.Entity("VertexBPMN.Domain.Entities.ApplicationDefinitionRecord", b =>
                 {
@@ -1373,6 +1375,69 @@ namespace VertexBPMN.Infrastructure.Persistence.Migrations.Bpmn
                     b.ToTable("MigrationPlans");
                 });
 
+            modelBuilder.Entity("VertexBPMN.Domain.Entities.ModelingAuditRecord", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Action")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("DetailsJson")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid>("DraftId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("Revision")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("TenantId")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("TEXT");
+
+                    b.Property<long>("TimestampUtcTicks")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("UserId")
+                        .IsRequired()
+                        .HasMaxLength(512)
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TimestampUtcTicks");
+
+                    b.HasIndex("DraftId", "Revision")
+                        .IsUnique();
+
+                    b.ToTable("ModelingAuditRecords");
+                });
+
+            modelBuilder.Entity("VertexBPMN.Domain.Entities.ModelingGenerationQuota", b =>
+                {
+                    b.Property<string>("TenantId")
+                        .HasMaxLength(64)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("RequestTicksJson")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<long>("Revision")
+                        .IsConcurrencyToken()
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("TenantId");
+
+                    b.ToTable("ModelingGenerationQuotas");
+                });
+
             modelBuilder.Entity("VertexBPMN.Domain.Entities.MultiInstanceExecution", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1701,6 +1766,73 @@ namespace VertexBPMN.Infrastructure.Persistence.Migrations.Bpmn
                     b.HasIndex("TenantId");
 
                     b.ToTable("ProcessInstances");
+                });
+
+            modelBuilder.Entity("VertexBPMN.Domain.Entities.ProcessModelDraft", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("ApprovedBy")
+                        .HasMaxLength(512)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("CreatedBy")
+                        .IsRequired()
+                        .HasMaxLength(512)
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid?>("DeployedDefinitionId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("DiagnosticsJson")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("ModelVersion")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("PromptHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("PromptLength")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("PromptVersion")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("RepairAttempts")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("Revision")
+                        .IsConcurrencyToken()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("State")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("TenantId")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Xml")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TenantId", "State");
+
+                    b.ToTable("ProcessModelDrafts");
                 });
 
             modelBuilder.Entity("VertexBPMN.Domain.Entities.RuntimeInboxMessage", b =>
@@ -2422,6 +2554,11 @@ namespace VertexBPMN.Infrastructure.Persistence.Migrations.Bpmn
                     b.ToTable("FeatureFlags");
 
                     b.HasData(
+                        new
+                        {
+                            Name = "ai-modeling",
+                            Enabled = false
+                        },
                         new
                         {
                             Name = "liveinspector",

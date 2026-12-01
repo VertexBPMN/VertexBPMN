@@ -3,6 +3,7 @@
   <ItemGroup>
     <Compile Remove="Parsing\BpmnParser1.cs" />
     <InternalsVisibleTo Include="VertexBPMN.Tests" />
+    <EmbeddedResource Include="Modeling/Prompts/*.txt" />
   </ItemGroup>
 
   <ItemGroup>

@@ -1,0 +1,38 @@
+# ADR 002 · KI-gestützte Prozessmodellierung
+
+Entschieden am 30. November 2026 für den lokalen Entwicklungsbranch. Ein Nutzer soll aus Alltagssprache einen prüfbaren BPMN-Entwurf erhalten. Die Verantwortung für Freigabe und Bereitstellung liegt bei einem angemeldeten Menschen. Die Ergebnisse der Implementierungs- und Abnahmetests werden phasenweise im Laufprotokoll ergänzt.
+
+| Entscheidung | Wahl und Begründung | Betrachtete Alternative und Folge |
+| --- | --- | --- |
+| D1 · MCP | Ein eigener Streamable-HTTP-Host in `src/VertexBPMN.Integration/McpModeling` verwendet das offizielle .NET-SDK. Für ASP.NET Core ist `ModelContextProtocol.AspNetCore` 2.4.0 vorgesehen. Der NuGet-Versionsindex führte diese stabile Version am Prüftag. Die Protokollverhandlung, Werkzeugschemas und der Testclient gehören in Phase 4 zur Abnahme. Der Host ruft die Modeling-API mit Benutzeridentität auf und bietet sechs Werkzeuge. | Eine Erweiterung des bestehenden JSON-RPC-Adapters würde dessen Transport- und Sicherheitsverträge berühren. Ein selbst gebauter MCP-Dispatcher müsste Protokollverhandlung und Fehlerbehandlung nachbilden. [Paket](https://www.nuget.org/packages/ModelContextProtocol.AspNetCore/2.4.0) |
+| D2 · Sprachmodell | Ein schmaler Port in Application trennt Generieren und Reparieren von der konkreten Inferenz. Der erste Adapter kommuniziert mit einem betreiberkonfigurierten lokalen Ollama. Er begrenzt Laufzeit und Antwortgröße und gibt den Abbruch weiter. Laufzeitdaten enthalten Versionen, Ergebnis, Hash und Länge. | Die Vertragsprüfung im AgentWorker hat eigene Werkzeuge und Dokumentzugriff. Ihre Wiederverwendung als Modellierungs-Agent würde zusätzliche Befugnisse eröffnen. Cloud-Anbieter benötigen eine gesonderte Mandantenfreigabe. Der MVP nutzt lokale Inferenz. |
+| D3 · Diagrammlayout | Ein deterministischer .NET-Layoutdienst ergänzt DI für die vorgegebenen BPMN-Typen. Stabile Sortierung, feste Größen und getrennte Positionen machen Ergebnisse im API-, MCP- und Browserpfad vergleichbar. XML mit vorhandenem DI wird bytegleich zurückgegeben. | Layout nur im Browser ließe API und MCP ohne Diagramm. Ein zusätzlicher Node-Prozess würde eine weitere Laufzeit für Offline- und Serverbetrieb erfordern. |
+| D4 · Lebenszyklus | Eine mandantenbezogene Entität `ProcessModelDraft` speichert XML, Diagnose, Versionsstand sowie Ersteller und Freigebenden. Änderungen entwerten die Freigabe. Konkurrenzkontrolle schützt Freigabe und Deployment vor veralteten Revisionen. Deployment verwendet die fachliche Repository-Grenze. Die EF-Migration wird als Datei geliefert. | Application-Releases beziehen sich auf ganze Anwendungen, Git-Operationen auf Commits und Branches. Beide hätten für Einzelentwürfe zusätzliche Zustände und Zuordnungen nötig. Eine reine Speicherlösung verlöre Entwürfe und Freigaben beim Neustart. |
+| D5 · Einbettung | Ein minimaler ASP.NET-Core-Beispielhost unter `sdk-examples` verwendet bestehende Projektverweise und öffentliche DI-Einstiege mit SQLite. Phase 7 misst Projektgraph, transitiven Paketgraph, tatsächliche Ausführung und lokales Pack-Ergebnis. | Eine öffentliche Paketaufteilung oder eine Referenz des Hosts auf die komplette HTTP-API würde die Fragestellung verändern. Aussagen zur Nutzbarkeit im KiFZ-Host benötigen dessen eigenes Repository. |
+
+Der Modellaufruf besitzt keine Runtime-, Netzwerkwerkzeug- oder Deploymentbefugnis. Die Modeling-API prüft Mandant, Rolle, Revision und Freigabezustand unabhängig davon, ob Studio, SDK oder MCP den Aufruf ausgelöst hat. Neue Provider und öffentliche Pakete brauchen eine eigene Entscheidung.
+
+## Service Tasks im Entwurf
+
+Ein generierter Service Task ohne Implementierung darf im Entwurf gespeichert und angezeigt werden. Der Probelauf meldet die fehlende Implementierung mit Bezug auf die Task-ID. Solange die Diagnose besteht, verweigert der Lebenszyklus sowohl die menschliche Freigabe als auch die Bereitstellung. Das gilt auch bei direkten API-Aufrufen. Diese Entscheidung hat der Auftraggeber am 30. November 2026 bestätigt. Die persistente Engine würde bei der Ausführung eines solchen Schritts einen Incident anlegen. Der vorhandene Simulator kann einen Service Task dagegen abstrakt durchlaufen. [Runtime](../../src/VertexBPMN.Engine/Execution/PersistentProcessExecutionRuntime.cs) · [Simulator](../../src/VertexBPMN.Engine/Execution/DeterministicSimulationService.cs)
+## D5 · Einbettung und Paketschnitt
+
+Der [Beispielhost](../../sdk-examples/EmbeddedWorkflow/EmbeddedWorkflowHost.cs) bindet das Engine-Projekt direkt ein. Der von MSBuild erzeugte Restore-Graph enthält sechs Projekte einschließlich des Hosts. Unterhalb des Hosts liegen Engine, Infrastructure, Application, Domain und SourceControl.Abstractions. `dotnet list sdk-examples/EmbeddedWorkflow/EmbeddedWorkflow.csproj package --include-transitive --no-restore --format json` meldete 100 Pakete. Weder Projektgraph noch Paketliste enthalten VertexBPMN.Api, VertexBPMN.Studio oder Grpc.AspNetCore. Ein ASP.NET-Core-Host erfüllt die Frameworkreferenz von Infrastructure.
+
+| Provider | Getrenntes Workflow-Schema im aktuellen Host | Umsetzung und geschätzter Aufwand |
+| --- | --- | --- |
+| SQLite | Die Workflow-Daten liegen in einer eigenen Datei. Der EF-Provider unterstützt keine benannten Schemas. | Gering für Dateitrennung. Der Beispielhost nutzt pro Kontext eine temporäre Datei. [EF-Core-Dokumentation](https://learn.microsoft.com/en-us/ef/core/providers/sqlite/limitations) |
+| PostgreSQL | Die Registrierung bietet unterschiedliche Verbindungen je Kontext. Ein eigenes festgelegtes Workflow-Schema fehlt in Mapping und Migrationshistorie. | Mittlerer Aufwand für einen neuen Datenbestand. Schema, Rechte und Suchpfad müssten für alle Verbindungen festgelegt und die gemeinsame Migrationskette geprüft werden. Bei bestehenden Daten kommen Objekttransfer und Rückfalltest hinzu. [PostgreSQL-Dokumentation](https://www.postgresql.org/docs/current/ddl-schemas.html) |
+| SQL Server | Separate Datenbanken sind konfigurierbar. Die Registrierung und der BPMN-Snapshot legen kein eigenes Workflow-Schema fest. | Mittlerer bis hoher Aufwand für eine bestehende Datenbank. Mapping, Migrationstabelle, Schemazuordnung der Bestandsobjekte, Berechtigungen und Upgrade-Pfad müssten gemeinsam getestet werden. [SQL-Server-Dokumentation](https://learn.microsoft.com/en-us/sql/relational-databases/security/authentication-access/create-a-database-schema) |
+| EF InMemory | Keine relationale Schemastruktur. Die Registrierung verwendet einen benannten Store je Kontext. | Für flüchtige Tests bereits eingerichtet. Für dauerhaft getrennte Daten ist ein relationaler Provider erforderlich. |
+
+Die Aufwandseinstufung ist eine technische Schätzung auf Basis von `InfrastructureModule.AddAllEngineDbContexts`, `VertexRelationalProviderExtensions` und dem BPMN-Modellsnapshot. PostgreSQL und SQL Server wurden in diesem Auftrag nicht migriert.
+
+| Projekt | `dotnet pack -c Release --no-build --no-restore` | Im Paket deklarierte VertexBPMN-Abhängigkeiten |
+| --- | --- | --- |
+| Domain | Erfolgreich, DLL für net11.0 | keine |
+| Application | Erfolgreich, DLL für net11.0 | Domain, SourceControl.Abstractions |
+| Engine | Erfolgreich, DLL für net11.0 | Application, Domain, Infrastructure |
+| Infrastructure | Erfolgreich, DLL für net11.0 | Application, Domain |
+
+MSBuild wertete `IsPackable` für alle vier Projekte als `true` aus. Die vier lokal erzeugten NuGet-Archive tragen Version 2.0.0. Für ein öffentlich unterstütztes Engine-SDK wäre auch die Abhängigkeit SourceControl.Abstractions zu berücksichtigen. Der Auftrag ändert weder Paketfreigabe noch Veröffentlichungsworkflow.

@@ -2,11 +2,12 @@
 @implements IAsyncDisposable
 
 <div class="bpmn-io-shell bpmn-io-shell-viewer" data-testid="bpmn-viewer-shell">
-    <div id="@_canvasId" class="bpmn-io-canvas"><div class="bpmn-io-canvas-placeholder">BPMN viewer canvas</div></div>
+    <div id="@_canvasId" class="bpmn-io-canvas"><div class="bpmn-io-canvas-placeholder">@Placeholder</div></div>
 </div>
 
 @code {
     [Parameter] public string Xml { get; set; } = string.Empty;
+    [Parameter] public string Placeholder { get; set; } = "BPMN viewer canvas";
 
     private readonly string _canvasId = $"bpmn-viewer-{Guid.NewGuid():N}";
     private IJSObjectReference? _module;
@@ -38,6 +39,12 @@
     {
         if (_module is not null && _viewer is not null)
             await _module.InvokeEditorAsync("BpmnViewerInterop.resize", _viewer);
+    }
+
+    public async Task HighlightAsync(string elementId)
+    {
+        if (_module is not null && _viewer is not null)
+            await _module.InvokeEditorAsync("BpmnViewerInterop.highlightElement", _viewer, elementId);
     }
 
     public async ValueTask DisposeAsync()

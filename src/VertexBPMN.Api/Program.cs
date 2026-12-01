@@ -58,6 +58,7 @@ if (moduleOptions.Persistence)
 	builder.Services.AddAllEngineDbContexts(builder.Configuration);
 }
 
+#pragma warning disable EXTEXP0001 // A transport retry can repeat a generation or a draft mutation.
 if (moduleOptions.Engine)
 {
 	builder.Services.AddRuntimePersistenceServices(builder.Configuration);
@@ -65,8 +66,11 @@ if (moduleOptions.Engine)
 	builder.Services.AddScoped<IProcessMiningEventSink>(sp => new VertexBPMN.Application.Messaging.WebhookEventSink(sp.GetRequiredService<PersistentProcessMiningEventSink>(), sp.GetRequiredService<IHttpClientFactory>(), builder.Configuration, sp.GetRequiredService<ILogger<VertexBPMN.Application.Messaging.WebhookEventSink>>()));
 	builder.Services.AddScoped<VertexBPMN.Domain.Interfaces.IIdentityService, VertexBPMN.Infrastructure.Persistence.Services.PersistentIdentityService>();
 	builder.Services.AddEngineServices(builder.Configuration);
+	builder.Services.AddHttpClient(nameof(VertexBPMN.Application.Modeling.IModelingLlmClient)).RemoveAllResilienceHandlers();
+	builder.Services.AddHostedService<VertexBPMN.Engine.Modeling.ModelingAuditWorker>();
 }
 
+#pragma warning restore EXTEXP0001
 builder.Services.AddApiServices(builder.Configuration);
 builder.Services.AddRateLimiter(options =>
 {

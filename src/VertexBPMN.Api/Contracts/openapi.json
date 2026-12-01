@@ -1,6 +1,261 @@
 {
   "components": {
     "schemas": {
+      "VertexBPMN.Sdk.Modeling.ModelingChangeConfirmation": {
+        "additionalProperties": false,
+        "properties": {
+          "confirmation": {
+            "nullable": true,
+            "type": "string"
+          },
+          "revision": {
+            "format": "int32",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "VertexBPMN.Sdk.Modeling.ModelingChangeProposal": {
+        "additionalProperties": false,
+        "properties": {
+          "confirmation": {
+            "nullable": true,
+            "type": "string"
+          },
+          "operations": {
+            "items": {
+              "$ref": "#/components/schemas/VertexBPMN.Sdk.Modeling.ModelingOperation"
+            },
+            "nullable": true,
+            "type": "array"
+          },
+          "preview": {
+            "$ref": "#/components/schemas/VertexBPMN.Sdk.Modeling.ModelingPreview"
+          },
+          "revision": {
+            "format": "int32",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "VertexBPMN.Sdk.Modeling.ModelingChangeRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "instruction": {
+            "nullable": true,
+            "type": "string"
+          },
+          "revision": {
+            "format": "int32",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "VertexBPMN.Sdk.Modeling.ModelingCreateRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "description": {
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "VertexBPMN.Sdk.Modeling.ModelingDefinition": {
+        "additionalProperties": false,
+        "properties": {
+          "bpmnXml": {
+            "nullable": true,
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "key": {
+            "nullable": true,
+            "type": "string"
+          },
+          "name": {
+            "nullable": true,
+            "type": "string"
+          },
+          "version": {
+            "format": "int32",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "VertexBPMN.Sdk.Modeling.ModelingDiagnostic": {
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "nullable": true,
+            "type": "string"
+          },
+          "elementId": {
+            "nullable": true,
+            "type": "string"
+          },
+          "message": {
+            "nullable": true,
+            "type": "string"
+          },
+          "severity": {
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "VertexBPMN.Sdk.Modeling.ModelingDraft": {
+        "additionalProperties": false,
+        "properties": {
+          "approvedBy": {
+            "nullable": true,
+            "type": "string"
+          },
+          "bpmnXml": {
+            "nullable": true,
+            "type": "string"
+          },
+          "createdBy": {
+            "nullable": true,
+            "type": "string"
+          },
+          "deployedDefinitionId": {
+            "format": "uuid",
+            "nullable": true,
+            "type": "string"
+          },
+          "diagnostics": {
+            "items": {
+              "$ref": "#/components/schemas/VertexBPMN.Sdk.Modeling.ModelingDiagnostic"
+            },
+            "nullable": true,
+            "type": "array"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "revision": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "state": {
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "VertexBPMN.Sdk.Modeling.ModelingOperation": {
+        "additionalProperties": false,
+        "properties": {
+          "elementId": {
+            "nullable": true,
+            "type": "string"
+          },
+          "expression": {
+            "nullable": true,
+            "type": "string"
+          },
+          "gatewayType": {
+            "nullable": true,
+            "type": "string"
+          },
+          "kind": {
+            "nullable": true,
+            "type": "string"
+          },
+          "name": {
+            "nullable": true,
+            "type": "string"
+          },
+          "processId": {
+            "nullable": true,
+            "type": "string"
+          },
+          "sourceId": {
+            "nullable": true,
+            "type": "string"
+          },
+          "targetId": {
+            "nullable": true,
+            "type": "string"
+          },
+          "taskType": {
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "VertexBPMN.Sdk.Modeling.ModelingPreview": {
+        "additionalProperties": false,
+        "properties": {
+          "added": {
+            "items": {
+              "type": "string"
+            },
+            "nullable": true,
+            "type": "array"
+          },
+          "bpmnXml": {
+            "nullable": true,
+            "type": "string"
+          },
+          "changed": {
+            "items": {
+              "type": "string"
+            },
+            "nullable": true,
+            "type": "array"
+          },
+          "diagnostics": {
+            "items": {
+              "$ref": "#/components/schemas/VertexBPMN.Sdk.Modeling.ModelingDiagnostic"
+            },
+            "nullable": true,
+            "type": "array"
+          },
+          "removed": {
+            "items": {
+              "type": "string"
+            },
+            "nullable": true,
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "VertexBPMN.Sdk.Modeling.ModelingPreviewRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "operations": {
+            "items": {
+              "$ref": "#/components/schemas/VertexBPMN.Sdk.Modeling.ModelingOperation"
+            },
+            "nullable": true,
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "VertexBPMN.Sdk.Modeling.ModelingRevisionRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "revision": {
+            "format": "int32",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
       "Microsoft.AspNetCore.Mvc.ProblemDetails": {
         "additionalProperties": {},
         "properties": {
@@ -6150,6 +6405,703 @@
   },
   "openapi": "3.0.4",
   "paths": {
+    "/api/modeling/drafts/{id}/analysis": {
+      "get": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/VertexBPMN.Sdk.Modeling.ModelingDiagnostic"
+                  },
+                  "type": "array"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/VertexBPMN.Sdk.Modeling.ModelingDiagnostic"
+                  },
+                  "type": "array"
+                }
+              },
+              "text/plain": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/VertexBPMN.Sdk.Modeling.ModelingDiagnostic"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "ModelingQueries"
+        ]
+      }
+    },
+    "/api/modeling/drafts/{id}/changes/confirm": {
+      "post": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/VertexBPMN.Sdk.Modeling.ModelingChangeConfirmation"
+              }
+            },
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VertexBPMN.Sdk.Modeling.ModelingChangeConfirmation"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VertexBPMN.Sdk.Modeling.ModelingChangeConfirmation"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VertexBPMN.Sdk.Modeling.ModelingDraft"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VertexBPMN.Sdk.Modeling.ModelingDraft"
+                }
+              },
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/VertexBPMN.Sdk.Modeling.ModelingDraft"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "ModelingChanges"
+        ]
+      }
+    },
+    "/api/modeling/drafts/{id}/changes/preview": {
+      "post": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/VertexBPMN.Sdk.Modeling.ModelingChangeRequest"
+              }
+            },
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VertexBPMN.Sdk.Modeling.ModelingChangeRequest"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VertexBPMN.Sdk.Modeling.ModelingChangeRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VertexBPMN.Sdk.Modeling.ModelingChangeProposal"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VertexBPMN.Sdk.Modeling.ModelingChangeProposal"
+                }
+              },
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/VertexBPMN.Sdk.Modeling.ModelingChangeProposal"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "ModelingChanges"
+        ]
+      }
+    },
+    "/api/modeling/definitions": {
+      "get": {
+        "parameters": [
+          {
+            "in": "query",
+            "name": "offset",
+            "schema": {
+              "default": 0,
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "default": 50,
+              "format": "int32",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/VertexBPMN.Sdk.Modeling.ModelingDefinition"
+                  },
+                  "type": "array"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/VertexBPMN.Sdk.Modeling.ModelingDefinition"
+                  },
+                  "type": "array"
+                }
+              },
+              "text/plain": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/VertexBPMN.Sdk.Modeling.ModelingDefinition"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "ModelingQueries"
+        ]
+      }
+    },
+    "/api/modeling/definitions/{id}": {
+      "get": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VertexBPMN.Sdk.Modeling.ModelingDefinition"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VertexBPMN.Sdk.Modeling.ModelingDefinition"
+                }
+              },
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/VertexBPMN.Sdk.Modeling.ModelingDefinition"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "ModelingQueries"
+        ]
+      }
+    },
+    "/api/modeling/drafts": {
+      "post": {
+        "requestBody": {
+          "content": {
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/VertexBPMN.Sdk.Modeling.ModelingCreateRequest"
+              }
+            },
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VertexBPMN.Sdk.Modeling.ModelingCreateRequest"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VertexBPMN.Sdk.Modeling.ModelingCreateRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VertexBPMN.Sdk.Modeling.ModelingDraft"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VertexBPMN.Sdk.Modeling.ModelingDraft"
+                }
+              },
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/VertexBPMN.Sdk.Modeling.ModelingDraft"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "Modeling"
+        ]
+      }
+    },
+    "/api/modeling/drafts/{id}": {
+      "get": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VertexBPMN.Sdk.Modeling.ModelingDraft"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VertexBPMN.Sdk.Modeling.ModelingDraft"
+                }
+              },
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/VertexBPMN.Sdk.Modeling.ModelingDraft"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "Modeling"
+        ]
+      }
+    },
+    "/api/modeling/drafts/{id}/approve": {
+      "post": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/VertexBPMN.Sdk.Modeling.ModelingRevisionRequest"
+              }
+            },
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VertexBPMN.Sdk.Modeling.ModelingRevisionRequest"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VertexBPMN.Sdk.Modeling.ModelingRevisionRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VertexBPMN.Sdk.Modeling.ModelingDraft"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VertexBPMN.Sdk.Modeling.ModelingDraft"
+                }
+              },
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/VertexBPMN.Sdk.Modeling.ModelingDraft"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "Modeling"
+        ]
+      }
+    },
+    "/api/modeling/drafts/{id}/deploy": {
+      "post": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/VertexBPMN.Sdk.Modeling.ModelingRevisionRequest"
+              }
+            },
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VertexBPMN.Sdk.Modeling.ModelingRevisionRequest"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VertexBPMN.Sdk.Modeling.ModelingRevisionRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VertexBPMN.Sdk.Modeling.ModelingDraft"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VertexBPMN.Sdk.Modeling.ModelingDraft"
+                }
+              },
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/VertexBPMN.Sdk.Modeling.ModelingDraft"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "Modeling"
+        ]
+      }
+    },
+    "/api/modeling/drafts/{id}/preview": {
+      "post": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/VertexBPMN.Sdk.Modeling.ModelingPreviewRequest"
+              }
+            },
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VertexBPMN.Sdk.Modeling.ModelingPreviewRequest"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VertexBPMN.Sdk.Modeling.ModelingPreviewRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VertexBPMN.Sdk.Modeling.ModelingPreview"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VertexBPMN.Sdk.Modeling.ModelingPreview"
+                }
+              },
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/VertexBPMN.Sdk.Modeling.ModelingPreview"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "ModelingQueries"
+        ]
+      }
+    },
+    "/api/modeling/drafts/{id}/reject": {
+      "post": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/VertexBPMN.Sdk.Modeling.ModelingRevisionRequest"
+              }
+            },
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VertexBPMN.Sdk.Modeling.ModelingRevisionRequest"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VertexBPMN.Sdk.Modeling.ModelingRevisionRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VertexBPMN.Sdk.Modeling.ModelingDraft"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VertexBPMN.Sdk.Modeling.ModelingDraft"
+                }
+              },
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/VertexBPMN.Sdk.Modeling.ModelingDraft"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "Modeling"
+        ]
+      }
+    },
+    "/api/modeling/drafts/{id}/request-approval": {
+      "post": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/VertexBPMN.Sdk.Modeling.ModelingRevisionRequest"
+              }
+            },
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VertexBPMN.Sdk.Modeling.ModelingRevisionRequest"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VertexBPMN.Sdk.Modeling.ModelingRevisionRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VertexBPMN.Sdk.Modeling.ModelingDraft"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VertexBPMN.Sdk.Modeling.ModelingDraft"
+                }
+              },
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/VertexBPMN.Sdk.Modeling.ModelingDraft"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "Modeling"
+        ]
+      }
+    },
+    "/api/modeling/drafts/{id}/validate": {
+      "post": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/VertexBPMN.Sdk.Modeling.ModelingDiagnostic"
+                  },
+                  "type": "array"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/VertexBPMN.Sdk.Modeling.ModelingDiagnostic"
+                  },
+                  "type": "array"
+                }
+              },
+              "text/plain": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/VertexBPMN.Sdk.Modeling.ModelingDiagnostic"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "Modeling"
+        ]
+      }
+    },
     "/": {
       "get": {
         "responses": {
@@ -17707,6 +18659,12 @@
     }
   ],
   "tags": [
+    {
+      "name": "Modeling"
+    },
+    {
+      "name": "ModelingQueries"
+    },
     {
       "name": "Analytics"
     },

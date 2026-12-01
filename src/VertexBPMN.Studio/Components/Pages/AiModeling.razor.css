@@ -1,0 +1,14 @@
+#ai-description {
+    display: block;
+    width: min(100%, 55rem);
+    margin: .4rem 0 1rem;
+    padding: .65rem;
+    border: 1px solid currentColor;
+    border-radius: .25rem;
+    font: inherit;
+}
+
+::deep .vertex-diagnostic .djs-visual > :first-child {
+    stroke: #b74900 !important;
+    stroke-width: 4px !important;
+}

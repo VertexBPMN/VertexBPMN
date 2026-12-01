@@ -1,0 +1,151 @@
+@page "/ki-entwurf"
+@page "/ki-entwurf/{Id:guid}"
+@attribute [Microsoft.AspNetCore.Authorization.Authorize]
+@using VertexBPMN.Sdk
+@using VertexBPMN.Sdk.Modeling
+@implements IDisposable
+@inject VertexBpmnClient Client
+@inject IFeatureFlagService Flags
+@inject NavigationManager Navigation
+
+<PageTitle>KI-Entwurf</PageTitle>
+@if (_enabled)
+{
+    <h1>KI-Entwurf</h1>
+    @if (_canManage)
+    {
+        <label for="ai-description">Prozessbeschreibung</label>
+        <textarea id="ai-description" disabled="@(!RendererInfo.IsInteractive)" @bind="_description" @bind:event="oninput" rows="4" maxlength="8000"></textarea>
+        <MudButton Color="Color.Primary" Variant="Variant.Filled" Disabled="@(_busy || string.IsNullOrWhiteSpace(_description))" OnClick="GenerateAsync">Entwurf erzeugen</MudButton>
+    }
+    @if (_busy) { <p role="status">Die Anfrage wird bearbeitet …</p> }
+    @if (_error is not null) { <p role="alert">@_error</p> }
+    @if (_draft is { } draft)
+    {
+        <h2>@StateLabel(draft.State)</h2>
+        <p>Revision @draft.Revision</p>
+        @if (draft.BpmnXml is { } xml)
+        {
+            <div class="ai-diagram"><BpmnViewerSurface Xml="@xml" Placeholder="Prozessdiagramm wird geladen" @ref="_viewer" /></div>
+            <a href="@($"/bpmn-modeler?kiEntwurf={draft.Id:D}")">Im Modeler öffnen</a>
+            <ModelingChangesPanel @key="(draft.Id, draft.Revision)" Draft="draft" CanManage="_canManage" Changed="OnDraftChanged" />
+        }
+        @if (draft.Diagnostics.Count > 0)
+        {
+            <h3>Diagnosen</h3>
+            <ul>
+                @foreach (var diagnostic in draft.Diagnostics)
+                {
+                    <li>@diagnostic.Message
+                        @if (diagnostic.ElementId is { } elementId)
+                        {
+                            <button type="button" @onclick="() => HighlightAsync(elementId)">Element @elementId markieren</button>
+                        }
+                    </li>
+                }
+            </ul>
+        }
+        @if (_canManage)
+        {
+            <MudButton Disabled="@(_busy || draft.State != "Draft" || draft.BpmnXml is null || draft.Diagnostics.Any(d => d.Severity == "Error"))" OnClick="SubmitAsync">Zur Freigabe einreichen</MudButton>
+            <MudButton Disabled="@(_busy || draft.State != "Validated")" OnClick="ApproveAsync">Freigeben</MudButton>
+            <MudButton Disabled="@(_busy || draft.State != "Approved")" OnClick="DeployAsync">Bereitstellen</MudButton>
+        }
+    }
+}
+else if (_error is not null) { <p role="alert">@_error</p> }
+
+@code {
+    [Parameter] public Guid? Id { get; set; }
+    [CascadingParameter] private Task<AuthenticationState> Authentication { get; set; } = null!;
+    private readonly CancellationTokenSource _lifetime = new();
+    private ModelingDraft? _draft;
+    private BpmnViewerSurface? _viewer;
+    private string _description = string.Empty;
+    private string? _error;
+    private bool _canManage;
+    private bool _busy;
+    private bool _enabled;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        try
+        {
+            var flags = await Flags.GetAllAsync(_lifetime.Token);
+            _enabled = flags.TryGetProperty("ai-modeling", out var flag) && flag.ValueKind == System.Text.Json.JsonValueKind.True;
+            if (!_enabled)
+            {
+                Navigation.NotFound();
+                return;
+            }
+            var user = (await Authentication).User;
+            _canManage = user.IsInRole("Admin") || user.IsInRole("ProcessManager");
+            if (Id is { } id && _draft?.Id != id)
+            {
+                _draft = null;
+                await ExecuteAsync(token => Client.GetModelingDraftAsync(id, token));
+            }
+        }
+        catch (HttpRequestException) { _error = "Die Modellierungs-API ist nicht erreichbar."; }
+        catch (OperationCanceledException) when (!_lifetime.IsCancellationRequested)
+        {
+            _error = "Die Modellierungs-API hat das Zeitlimit überschritten.";
+        }
+    }
+
+    private async Task GenerateAsync()
+    {
+        await ExecuteAsync(token => Client.CreateModelingDraftAsync(_description, token));
+        if (_error is null && _draft is { } draft)
+            Navigation.NavigateTo($"/ki-entwurf/{draft.Id:D}", replace: true);
+    }
+
+    private Task SubmitAsync() => ExecuteAsync(token => Client.RequestModelingApprovalAsync(_draft!.Id, _draft.Revision, token));
+    private Task ApproveAsync() => ExecuteAsync(token => Client.ApproveModelingDraftAsync(_draft!.Id, _draft.Revision, token));
+    private Task DeployAsync() => ExecuteAsync(token => Client.DeployModelingDraftAsync(_draft!.Id, _draft.Revision, token));
+    private Task HighlightAsync(string id) => _viewer?.HighlightAsync(id) ?? Task.CompletedTask;
+
+    private void OnDraftChanged(ModelingDraft changed)
+    {
+        if (_draft?.Id == changed.Id) _draft = changed;
+    }
+
+    private async Task ExecuteAsync(Func<CancellationToken, Task<ModelingDraft>> action)
+    {
+        if (_busy) return;
+        _busy = true;
+        _error = null;
+        try { _draft = await action(_lifetime.Token); }
+        catch (HttpRequestException ex)
+        {
+            _error = ex.StatusCode switch
+            {
+                System.Net.HttpStatusCode.BadRequest => "Bitte die Prozessbeschreibung oder die angegebene Revision prüfen.",
+                System.Net.HttpStatusCode.Unauthorized => "Bitte erneut anmelden.",
+                System.Net.HttpStatusCode.Forbidden => "Für diese Aktion fehlt die Berechtigung.",
+                System.Net.HttpStatusCode.Conflict => "Die Revision oder der Zustand hat sich geändert. Bitte den Entwurf erneut laden.",
+                System.Net.HttpStatusCode.TooManyRequests => "Das Stundenkontingent ist ausgeschöpft.",
+                System.Net.HttpStatusCode.NotFound => "Der Entwurf wurde nicht gefunden.",
+                _ => "Die Modellierungs-API ist nicht verfügbar."
+            };
+        }
+        catch (OperationCanceledException) when (_lifetime.IsCancellationRequested)
+        {
+            // Navigation can dispose the circuit component during an API request.
+        }
+        catch (OperationCanceledException) { _error = "Die Modellierungs-API hat das Zeitlimit überschritten."; }
+        finally { _busy = false; }
+    }
+
+    private static string StateLabel(string state) => state switch
+    {
+        "Draft" => "Entwurf", "Validated" => "Zur Freigabe eingereicht", "Approved" => "Freigegeben",
+        "Deployed" => "Bereitgestellt", "Rejected" => "Abgelehnt", _ => "Unbekannter Zustand"
+    };
+
+    public void Dispose()
+    {
+        _lifetime.Cancel();
+        _lifetime.Dispose();
+    }
+}

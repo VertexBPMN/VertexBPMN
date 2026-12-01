@@ -1,0 +1,152 @@
+[
+  {
+    "id": "invoice",
+    "language": "de",
+    "description": "Eine Rechnung erfassen. Über 1.000 Euro muss die Leitung freigeben, sonst direkt zur Auszahlung. Nach der Freigabe ebenfalls auszahlen.",
+    "expectedTasks": 3,
+    "expectedExclusive": 1,
+    "expectedParallel": 0,
+    "expectedThreshold": "1000",
+    "response": "<definitions xmlns=\"http://www.omg.org/spec/BPMN/20100524/MODEL\" targetNamespace=\"urn:vertex:modeling:test\"><process id=\"invoice\" isExecutable=\"true\"><startEvent id=\"start\" /><endEvent id=\"end\" /><userTask id=\"task1\" name=\"Rechnung erfassen\" /><userTask id=\"task2\" name=\"Leitung gibt frei\" /><userTask id=\"task3\" name=\"Auszahlung veranlassen\" /><exclusiveGateway id=\"decision\" default=\"flow3\" /><sequenceFlow id=\"flow0\" sourceRef=\"start\" targetRef=\"task1\" /><sequenceFlow id=\"flow1\" sourceRef=\"task1\" targetRef=\"decision\" /><sequenceFlow id=\"flow2\" sourceRef=\"decision\" targetRef=\"task2\"><conditionExpression>amount &gt; 1000</conditionExpression></sequenceFlow><sequenceFlow id=\"flow3\" sourceRef=\"decision\" targetRef=\"task3\" /><sequenceFlow id=\"flow4\" sourceRef=\"task2\" targetRef=\"task3\" /><sequenceFlow id=\"flow5\" sourceRef=\"task3\" targetRef=\"end\" /></process></definitions>"
+  },
+  {
+    "id": "onboarding",
+    "language": "de",
+    "description": "Nach dem Einstellen parallel den Arbeitsplatz einrichten und den Zugang beantragen. Danach den ersten Arbeitstag bestätigen.",
+    "expectedTasks": 3,
+    "expectedExclusive": 0,
+    "expectedParallel": 2,
+    "expectedThreshold": null,
+    "response": "<definitions xmlns=\"http://www.omg.org/spec/BPMN/20100524/MODEL\" targetNamespace=\"urn:vertex:modeling:test\"><process id=\"onboarding\" isExecutable=\"true\"><startEvent id=\"start\" /><endEvent id=\"end\" /><userTask id=\"task1\" name=\"Arbeitsplatz einrichten\" /><userTask id=\"task2\" name=\"Zugang beantragen\" /><userTask id=\"task3\" name=\"Arbeitstag bestätigen\" /><parallelGateway id=\"split\" /><parallelGateway id=\"join\" /><sequenceFlow id=\"flow0\" sourceRef=\"start\" targetRef=\"split\" /><sequenceFlow id=\"flow1\" sourceRef=\"split\" targetRef=\"task1\" /><sequenceFlow id=\"flow2\" sourceRef=\"split\" targetRef=\"task2\" /><sequenceFlow id=\"flow3\" sourceRef=\"task1\" targetRef=\"join\" /><sequenceFlow id=\"flow4\" sourceRef=\"task2\" targetRef=\"join\" /><sequenceFlow id=\"flow5\" sourceRef=\"join\" targetRef=\"task3\" /><sequenceFlow id=\"flow6\" sourceRef=\"task3\" targetRef=\"end\" /></process></definitions>"
+  },
+  {
+    "id": "vacation",
+    "language": "de",
+    "description": "Den Urlaubsantrag erfassen und anschließend von der Teamleitung prüfen lassen.",
+    "expectedTasks": 2,
+    "expectedExclusive": 0,
+    "expectedParallel": 0,
+    "expectedThreshold": null,
+    "response": "<definitions xmlns=\"http://www.omg.org/spec/BPMN/20100524/MODEL\" targetNamespace=\"urn:vertex:modeling:test\"><process id=\"vacation\" isExecutable=\"true\"><startEvent id=\"start\" /><endEvent id=\"end\" /><userTask id=\"task1\" name=\"Urlaubsantrag erfassen\" /><userTask id=\"task2\" name=\"Urlaub prüfen\" /><sequenceFlow id=\"flow0\" sourceRef=\"start\" targetRef=\"task1\" /><sequenceFlow id=\"flow1\" sourceRef=\"task1\" targetRef=\"task2\" /><sequenceFlow id=\"flow2\" sourceRef=\"task2\" targetRef=\"end\" /></process></definitions>"
+  },
+  {
+    "id": "return",
+    "language": "de",
+    "description": "Die Retoure aufnehmen. Bei einem Warenwert über 200 Euro eine zusätzliche Prüfung vornehmen. Danach die Gutschrift freigeben.",
+    "expectedTasks": 3,
+    "expectedExclusive": 1,
+    "expectedParallel": 0,
+    "expectedThreshold": "200",
+    "response": "<definitions xmlns=\"http://www.omg.org/spec/BPMN/20100524/MODEL\" targetNamespace=\"urn:vertex:modeling:test\"><process id=\"return\" isExecutable=\"true\"><startEvent id=\"start\" /><endEvent id=\"end\" /><userTask id=\"task1\" name=\"Retoure aufnehmen\" /><userTask id=\"task2\" name=\"Zusätzlich prüfen\" /><userTask id=\"task3\" name=\"Gutschrift freigeben\" /><exclusiveGateway id=\"decision\" default=\"flow3\" /><sequenceFlow id=\"flow0\" sourceRef=\"start\" targetRef=\"task1\" /><sequenceFlow id=\"flow1\" sourceRef=\"task1\" targetRef=\"decision\" /><sequenceFlow id=\"flow2\" sourceRef=\"decision\" targetRef=\"task2\"><conditionExpression>value &gt; 200</conditionExpression></sequenceFlow><sequenceFlow id=\"flow3\" sourceRef=\"decision\" targetRef=\"task3\" /><sequenceFlow id=\"flow4\" sourceRef=\"task2\" targetRef=\"task3\" /><sequenceFlow id=\"flow5\" sourceRef=\"task3\" targetRef=\"end\" /></process></definitions>"
+  },
+  {
+    "id": "training",
+    "language": "de",
+    "description": "Die Schulung planen, einen Termin vereinbaren und die Teilnahme bestätigen.",
+    "expectedTasks": 3,
+    "expectedExclusive": 0,
+    "expectedParallel": 0,
+    "expectedThreshold": null,
+    "response": "<definitions xmlns=\"http://www.omg.org/spec/BPMN/20100524/MODEL\" targetNamespace=\"urn:vertex:modeling:test\"><process id=\"training\" isExecutable=\"true\"><startEvent id=\"start\" /><endEvent id=\"end\" /><userTask id=\"task1\" name=\"Schulung planen\" /><userTask id=\"task2\" name=\"Termin vereinbaren\" /><userTask id=\"task3\" name=\"Teilnahme bestätigen\" /><sequenceFlow id=\"flow0\" sourceRef=\"start\" targetRef=\"task1\" /><sequenceFlow id=\"flow1\" sourceRef=\"task1\" targetRef=\"task2\" /><sequenceFlow id=\"flow2\" sourceRef=\"task2\" targetRef=\"task3\" /><sequenceFlow id=\"flow3\" sourceRef=\"task3\" targetRef=\"end\" /></process></definitions>"
+  },
+  {
+    "id": "supplier",
+    "language": "de",
+    "description": "Bonität und Lieferfähigkeit gleichzeitig prüfen. Sind beide Prüfungen erledigt, den Lieferanten bewerten.",
+    "expectedTasks": 3,
+    "expectedExclusive": 0,
+    "expectedParallel": 2,
+    "expectedThreshold": null,
+    "response": "<definitions xmlns=\"http://www.omg.org/spec/BPMN/20100524/MODEL\" targetNamespace=\"urn:vertex:modeling:test\"><process id=\"supplier\" isExecutable=\"true\"><startEvent id=\"start\" /><endEvent id=\"end\" /><userTask id=\"task1\" name=\"Bonität prüfen\" /><userTask id=\"task2\" name=\"Lieferfähigkeit prüfen\" /><userTask id=\"task3\" name=\"Lieferant bewerten\" /><parallelGateway id=\"split\" /><parallelGateway id=\"join\" /><sequenceFlow id=\"flow0\" sourceRef=\"start\" targetRef=\"split\" /><sequenceFlow id=\"flow1\" sourceRef=\"split\" targetRef=\"task1\" /><sequenceFlow id=\"flow2\" sourceRef=\"split\" targetRef=\"task2\" /><sequenceFlow id=\"flow3\" sourceRef=\"task1\" targetRef=\"join\" /><sequenceFlow id=\"flow4\" sourceRef=\"task2\" targetRef=\"join\" /><sequenceFlow id=\"flow5\" sourceRef=\"join\" targetRef=\"task3\" /><sequenceFlow id=\"flow6\" sourceRef=\"task3\" targetRef=\"end\" /></process></definitions>"
+  },
+  {
+    "id": "complaint",
+    "language": "de",
+    "description": "Die Beschwerde erfassen und eine Antwort formulieren.",
+    "expectedTasks": 2,
+    "expectedExclusive": 0,
+    "expectedParallel": 0,
+    "expectedThreshold": null,
+    "response": "<definitions xmlns=\"http://www.omg.org/spec/BPMN/20100524/MODEL\" targetNamespace=\"urn:vertex:modeling:test\"><process id=\"complaint\" isExecutable=\"true\"><startEvent id=\"start\" /><endEvent id=\"end\" /><userTask id=\"task1\" name=\"Beschwerde erfassen\" /><userTask id=\"task2\" name=\"Antwort formulieren\" /><sequenceFlow id=\"flow0\" sourceRef=\"start\" targetRef=\"task1\" /><sequenceFlow id=\"flow1\" sourceRef=\"task1\" targetRef=\"task2\" /><sequenceFlow id=\"flow2\" sourceRef=\"task2\" targetRef=\"end\" /></process></definitions>"
+  },
+  {
+    "id": "release",
+    "language": "de",
+    "description": "Technische und fachliche Abnahme parallel durchführen. Danach den Veröffentlichungstermin festlegen.",
+    "expectedTasks": 3,
+    "expectedExclusive": 0,
+    "expectedParallel": 2,
+    "expectedThreshold": null,
+    "response": "<definitions xmlns=\"http://www.omg.org/spec/BPMN/20100524/MODEL\" targetNamespace=\"urn:vertex:modeling:test\"><process id=\"release\" isExecutable=\"true\"><startEvent id=\"start\" /><endEvent id=\"end\" /><userTask id=\"task1\" name=\"Technisch abnehmen\" /><userTask id=\"task2\" name=\"Fachlich abnehmen\" /><userTask id=\"task3\" name=\"Termin festlegen\" /><parallelGateway id=\"split\" /><parallelGateway id=\"join\" /><sequenceFlow id=\"flow0\" sourceRef=\"start\" targetRef=\"split\" /><sequenceFlow id=\"flow1\" sourceRef=\"split\" targetRef=\"task1\" /><sequenceFlow id=\"flow2\" sourceRef=\"split\" targetRef=\"task2\" /><sequenceFlow id=\"flow3\" sourceRef=\"task1\" targetRef=\"join\" /><sequenceFlow id=\"flow4\" sourceRef=\"task2\" targetRef=\"join\" /><sequenceFlow id=\"flow5\" sourceRef=\"join\" targetRef=\"task3\" /><sequenceFlow id=\"flow6\" sourceRef=\"task3\" targetRef=\"end\" /></process></definitions>"
+  },
+  {
+    "id": "travel",
+    "language": "de",
+    "description": "Die Reise beantragen. Bei Kosten über 500 Euro die Geschäftsleitung fragen. In beiden Fällen die Reise buchen.",
+    "expectedTasks": 3,
+    "expectedExclusive": 1,
+    "expectedParallel": 0,
+    "expectedThreshold": "500",
+    "response": "<definitions xmlns=\"http://www.omg.org/spec/BPMN/20100524/MODEL\" targetNamespace=\"urn:vertex:modeling:test\"><process id=\"travel\" isExecutable=\"true\"><startEvent id=\"start\" /><endEvent id=\"end\" /><userTask id=\"task1\" name=\"Reise beantragen\" /><userTask id=\"task2\" name=\"Geschäftsleitung fragen\" /><userTask id=\"task3\" name=\"Reise buchen\" /><exclusiveGateway id=\"decision\" default=\"flow3\" /><sequenceFlow id=\"flow0\" sourceRef=\"start\" targetRef=\"task1\" /><sequenceFlow id=\"flow1\" sourceRef=\"task1\" targetRef=\"decision\" /><sequenceFlow id=\"flow2\" sourceRef=\"decision\" targetRef=\"task2\"><conditionExpression>cost &gt; 500</conditionExpression></sequenceFlow><sequenceFlow id=\"flow3\" sourceRef=\"decision\" targetRef=\"task3\" /><sequenceFlow id=\"flow4\" sourceRef=\"task2\" targetRef=\"task3\" /><sequenceFlow id=\"flow5\" sourceRef=\"task3\" targetRef=\"end\" /></process></definitions>"
+  },
+  {
+    "id": "archive",
+    "language": "de",
+    "description": "Das Dokument sichten, klassifizieren und archivieren.",
+    "expectedTasks": 3,
+    "expectedExclusive": 0,
+    "expectedParallel": 0,
+    "expectedThreshold": null,
+    "response": "<definitions xmlns=\"http://www.omg.org/spec/BPMN/20100524/MODEL\" targetNamespace=\"urn:vertex:modeling:test\"><process id=\"archive\" isExecutable=\"true\"><startEvent id=\"start\" /><endEvent id=\"end\" /><userTask id=\"task1\" name=\"Dokument sichten\" /><userTask id=\"task2\" name=\"Klassifizieren\" /><userTask id=\"task3\" name=\"Archivieren\" /><sequenceFlow id=\"flow0\" sourceRef=\"start\" targetRef=\"task1\" /><sequenceFlow id=\"flow1\" sourceRef=\"task1\" targetRef=\"task2\" /><sequenceFlow id=\"flow2\" sourceRef=\"task2\" targetRef=\"task3\" /><sequenceFlow id=\"flow3\" sourceRef=\"task3\" targetRef=\"end\" /></process></definitions>"
+  },
+  {
+    "id": "order",
+    "language": "en",
+    "description": "Record the order. For quantities over 50 obtain warehouse approval. Then confirm the order.",
+    "expectedTasks": 3,
+    "expectedExclusive": 1,
+    "expectedParallel": 0,
+    "expectedThreshold": "50",
+    "response": "<definitions xmlns=\"http://www.omg.org/spec/BPMN/20100524/MODEL\" targetNamespace=\"urn:vertex:modeling:test\"><process id=\"order\" isExecutable=\"true\"><startEvent id=\"start\" /><endEvent id=\"end\" /><userTask id=\"task1\" name=\"Record order\" /><userTask id=\"task2\" name=\"Obtain warehouse approval\" /><userTask id=\"task3\" name=\"Confirm order\" /><exclusiveGateway id=\"decision\" default=\"flow3\" /><sequenceFlow id=\"flow0\" sourceRef=\"start\" targetRef=\"task1\" /><sequenceFlow id=\"flow1\" sourceRef=\"task1\" targetRef=\"decision\" /><sequenceFlow id=\"flow2\" sourceRef=\"decision\" targetRef=\"task2\"><conditionExpression>quantity &gt; 50</conditionExpression></sequenceFlow><sequenceFlow id=\"flow3\" sourceRef=\"decision\" targetRef=\"task3\" /><sequenceFlow id=\"flow4\" sourceRef=\"task2\" targetRef=\"task3\" /><sequenceFlow id=\"flow5\" sourceRef=\"task3\" targetRef=\"end\" /></process></definitions>"
+  },
+  {
+    "id": "repair",
+    "language": "en",
+    "description": "Inspect the equipment, replace the part, then record the repair.",
+    "expectedTasks": 3,
+    "expectedExclusive": 0,
+    "expectedParallel": 0,
+    "expectedThreshold": null,
+    "response": "<definitions xmlns=\"http://www.omg.org/spec/BPMN/20100524/MODEL\" targetNamespace=\"urn:vertex:modeling:test\"><process id=\"repair\" isExecutable=\"true\"><startEvent id=\"start\" /><endEvent id=\"end\" /><userTask id=\"task1\" name=\"Inspect equipment\" /><userTask id=\"task2\" name=\"Replace part\" /><userTask id=\"task3\" name=\"Record repair\" /><sequenceFlow id=\"flow0\" sourceRef=\"start\" targetRef=\"task1\" /><sequenceFlow id=\"flow1\" sourceRef=\"task1\" targetRef=\"task2\" /><sequenceFlow id=\"flow2\" sourceRef=\"task2\" targetRef=\"task3\" /><sequenceFlow id=\"flow3\" sourceRef=\"task3\" targetRef=\"end\" /></process></definitions>"
+  },
+  {
+    "id": "event",
+    "language": "en",
+    "description": "Book the room and arrange catering in parallel. Once both are done, send invitations.",
+    "expectedTasks": 3,
+    "expectedExclusive": 0,
+    "expectedParallel": 2,
+    "expectedThreshold": null,
+    "response": "<definitions xmlns=\"http://www.omg.org/spec/BPMN/20100524/MODEL\" targetNamespace=\"urn:vertex:modeling:test\"><process id=\"event\" isExecutable=\"true\"><startEvent id=\"start\" /><endEvent id=\"end\" /><userTask id=\"task1\" name=\"Book room\" /><userTask id=\"task2\" name=\"Arrange catering\" /><userTask id=\"task3\" name=\"Send invitations\" /><parallelGateway id=\"split\" /><parallelGateway id=\"join\" /><sequenceFlow id=\"flow0\" sourceRef=\"start\" targetRef=\"split\" /><sequenceFlow id=\"flow1\" sourceRef=\"split\" targetRef=\"task1\" /><sequenceFlow id=\"flow2\" sourceRef=\"split\" targetRef=\"task2\" /><sequenceFlow id=\"flow3\" sourceRef=\"task1\" targetRef=\"join\" /><sequenceFlow id=\"flow4\" sourceRef=\"task2\" targetRef=\"join\" /><sequenceFlow id=\"flow5\" sourceRef=\"join\" targetRef=\"task3\" /><sequenceFlow id=\"flow6\" sourceRef=\"task3\" targetRef=\"end\" /></process></definitions>"
+  },
+  {
+    "id": "access",
+    "language": "en",
+    "description": "Receive an access request and have the owner review it.",
+    "expectedTasks": 2,
+    "expectedExclusive": 0,
+    "expectedParallel": 0,
+    "expectedThreshold": null,
+    "response": "<definitions xmlns=\"http://www.omg.org/spec/BPMN/20100524/MODEL\" targetNamespace=\"urn:vertex:modeling:test\"><process id=\"access\" isExecutable=\"true\"><startEvent id=\"start\" /><endEvent id=\"end\" /><userTask id=\"task1\" name=\"Receive request\" /><userTask id=\"task2\" name=\"Review access\" /><sequenceFlow id=\"flow0\" sourceRef=\"start\" targetRef=\"task1\" /><sequenceFlow id=\"flow1\" sourceRef=\"task1\" targetRef=\"task2\" /><sequenceFlow id=\"flow2\" sourceRef=\"task2\" targetRef=\"end\" /></process></definitions>"
+  },
+  {
+    "id": "expense",
+    "language": "en",
+    "description": "Record the expense. Above 250 require a manager review before reimbursement, otherwise reimburse directly.",
+    "expectedTasks": 3,
+    "expectedExclusive": 1,
+    "expectedParallel": 0,
+    "expectedThreshold": "250",
+    "response": "<definitions xmlns=\"http://www.omg.org/spec/BPMN/20100524/MODEL\" targetNamespace=\"urn:vertex:modeling:test\"><process id=\"expense\" isExecutable=\"true\"><startEvent id=\"start\" /><endEvent id=\"end\" /><userTask id=\"task1\" name=\"Record expense\" /><userTask id=\"task2\" name=\"Manager review\" /><userTask id=\"task3\" name=\"Reimburse\" /><exclusiveGateway id=\"decision\" default=\"flow3\" /><sequenceFlow id=\"flow0\" sourceRef=\"start\" targetRef=\"task1\" /><sequenceFlow id=\"flow1\" sourceRef=\"task1\" targetRef=\"decision\" /><sequenceFlow id=\"flow2\" sourceRef=\"decision\" targetRef=\"task2\"><conditionExpression>expense &gt; 250</conditionExpression></sequenceFlow><sequenceFlow id=\"flow3\" sourceRef=\"decision\" targetRef=\"task3\" /><sequenceFlow id=\"flow4\" sourceRef=\"task2\" targetRef=\"task3\" /><sequenceFlow id=\"flow5\" sourceRef=\"task3\" targetRef=\"end\" /></process></definitions>"
+  }
+]

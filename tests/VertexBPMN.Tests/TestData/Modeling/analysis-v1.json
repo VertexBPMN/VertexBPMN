@@ -1,0 +1,72 @@
+[
+  {
+    "name": "manual",
+    "xml": "<definitions xmlns=\"http://www.omg.org/spec/BPMN/20100524/MODEL\" targetNamespace=\"urn:analysis\"><process id=\"p\"><startEvent id=\"s\"/><userTask id=\"task\"/><endEvent id=\"e\"/><sequenceFlow id=\"f1\" sourceRef=\"s\" targetRef=\"task\"></sequenceFlow><sequenceFlow id=\"f2\" sourceRef=\"task\" targetRef=\"e\"></sequenceFlow></process></definitions>",
+    "expected": []
+  },
+  {
+    "name": "unhandled",
+    "xml": "<definitions xmlns=\"http://www.omg.org/spec/BPMN/20100524/MODEL\" targetNamespace=\"urn:analysis\"><process id=\"p\"><startEvent id=\"s\"/><serviceTask id=\"task\"/><endEvent id=\"e\"/><sequenceFlow id=\"f1\" sourceRef=\"s\" targetRef=\"task\"></sequenceFlow><sequenceFlow id=\"f2\" sourceRef=\"task\" targetRef=\"e\"></sequenceFlow></process></definitions>",
+    "expected": [
+      "ANALYSIS-SERVICE-ERROR:task"
+    ]
+  },
+  {
+    "name": "caught",
+    "xml": "<definitions xmlns=\"http://www.omg.org/spec/BPMN/20100524/MODEL\" targetNamespace=\"urn:analysis\"><process id=\"p\"><startEvent id=\"s\"/><serviceTask id=\"task\"/><endEvent id=\"e\"/><sequenceFlow id=\"f1\" sourceRef=\"s\" targetRef=\"task\"></sequenceFlow><sequenceFlow id=\"f2\" sourceRef=\"task\" targetRef=\"e\"></sequenceFlow><boundaryEvent id=\"handler\" attachedToRef=\"task\"><errorEventDefinition/></boundaryEvent><sequenceFlow id=\"handled\" sourceRef=\"handler\" targetRef=\"e\"></sequenceFlow></process></definitions>",
+    "expected": []
+  },
+  {
+    "name": "timer",
+    "xml": "<definitions xmlns=\"http://www.omg.org/spec/BPMN/20100524/MODEL\" targetNamespace=\"urn:analysis\"><process id=\"p\"><startEvent id=\"s\"/><serviceTask id=\"task\"/><endEvent id=\"e\"/><sequenceFlow id=\"f1\" sourceRef=\"s\" targetRef=\"task\"></sequenceFlow><sequenceFlow id=\"f2\" sourceRef=\"task\" targetRef=\"e\"></sequenceFlow><boundaryEvent id=\"handler\" attachedToRef=\"task\"><timerEventDefinition/></boundaryEvent><sequenceFlow id=\"handled\" sourceRef=\"handler\" targetRef=\"e\"></sequenceFlow></process></definitions>",
+    "expected": [
+      "ANALYSIS-SERVICE-ERROR:task"
+    ]
+  },
+  {
+    "name": "leaf",
+    "xml": "<definitions xmlns=\"http://www.omg.org/spec/BPMN/20100524/MODEL\" targetNamespace=\"urn:analysis\"><process id=\"p\"><startEvent id=\"s\"/><userTask id=\"task\"/><endEvent id=\"e\"/><sequenceFlow id=\"f1\" sourceRef=\"s\" targetRef=\"task\"></sequenceFlow><sequenceFlow id=\"f2\" sourceRef=\"task\" targetRef=\"e\"></sequenceFlow><userTask id=\"leaf\"/></process></definitions>",
+    "expected": [
+      "ANALYSIS-DEAD-END:leaf"
+    ]
+  },
+  {
+    "name": "cycle",
+    "xml": "<definitions xmlns=\"http://www.omg.org/spec/BPMN/20100524/MODEL\" targetNamespace=\"urn:analysis\"><process id=\"p\"><startEvent id=\"s\"/><userTask id=\"task\"/><endEvent id=\"e\"/><sequenceFlow id=\"f1\" sourceRef=\"s\" targetRef=\"task\"></sequenceFlow><sequenceFlow id=\"f2\" sourceRef=\"task\" targetRef=\"e\"></sequenceFlow><userTask id=\"loop\"/><sequenceFlow id=\"again\" sourceRef=\"loop\" targetRef=\"loop\"></sequenceFlow></process></definitions>",
+    "expected": [
+      "ANALYSIS-DEAD-END:loop"
+    ]
+  },
+  {
+    "name": "default",
+    "xml": "<definitions xmlns=\"http://www.omg.org/spec/BPMN/20100524/MODEL\" targetNamespace=\"urn:analysis\"><process id=\"p\"><startEvent id=\"s\"/><exclusiveGateway id=\"g\" default=\"b\"/><endEvent id=\"e\"/><endEvent id=\"end2\"/><sequenceFlow id=\"entry\" sourceRef=\"s\" targetRef=\"g\"></sequenceFlow><sequenceFlow id=\"a\" sourceRef=\"g\" targetRef=\"e\"><conditionExpression>amount > 1000</conditionExpression></sequenceFlow><sequenceFlow id=\"b\" sourceRef=\"g\" targetRef=\"end2\"></sequenceFlow></process></definitions>",
+    "expected": []
+  },
+  {
+    "name": "conditions",
+    "xml": "<definitions xmlns=\"http://www.omg.org/spec/BPMN/20100524/MODEL\" targetNamespace=\"urn:analysis\"><process id=\"p\"><startEvent id=\"s\"/><exclusiveGateway id=\"g\"/><endEvent id=\"e\"/><endEvent id=\"end2\"/><sequenceFlow id=\"entry\" sourceRef=\"s\" targetRef=\"g\"></sequenceFlow><sequenceFlow id=\"a\" sourceRef=\"g\" targetRef=\"e\"><conditionExpression>premium == true</conditionExpression></sequenceFlow><sequenceFlow id=\"b\" sourceRef=\"g\" targetRef=\"end2\"><conditionExpression>premium == false</conditionExpression></sequenceFlow></process></definitions>",
+    "expected": []
+  },
+  {
+    "name": "missing",
+    "xml": "<definitions xmlns=\"http://www.omg.org/spec/BPMN/20100524/MODEL\" targetNamespace=\"urn:analysis\"><process id=\"p\"><startEvent id=\"s\"/><exclusiveGateway id=\"g\"/><endEvent id=\"e\"/><endEvent id=\"end2\"/><sequenceFlow id=\"entry\" sourceRef=\"s\" targetRef=\"g\"></sequenceFlow><sequenceFlow id=\"a\" sourceRef=\"g\" targetRef=\"e\"><conditionExpression>amount > 1000</conditionExpression></sequenceFlow><sequenceFlow id=\"b\" sourceRef=\"g\" targetRef=\"end2\"></sequenceFlow></process></definitions>",
+    "expected": [
+      "ANALYSIS-GATEWAY-CONDITION:g"
+    ]
+  },
+  {
+    "name": "duplicate",
+    "xml": "<definitions xmlns=\"http://www.omg.org/spec/BPMN/20100524/MODEL\" targetNamespace=\"urn:analysis\"><process id=\"p\"><startEvent id=\"s\"/><exclusiveGateway id=\"g\"/><endEvent id=\"e\"/><endEvent id=\"end2\"/><sequenceFlow id=\"entry\" sourceRef=\"s\" targetRef=\"g\"></sequenceFlow><sequenceFlow id=\"a\" sourceRef=\"g\" targetRef=\"e\"><conditionExpression>amount > 1000</conditionExpression></sequenceFlow><sequenceFlow id=\"b\" sourceRef=\"g\" targetRef=\"end2\"><conditionExpression>amount > 1000</conditionExpression></sequenceFlow></process></definitions>",
+    "expected": [
+      "ANALYSIS-AMBIGUOUS:g"
+    ]
+  },
+  {
+    "name": "mixed",
+    "xml": "<definitions xmlns=\"http://www.omg.org/spec/BPMN/20100524/MODEL\" targetNamespace=\"urn:analysis\"><process id=\"p\"><startEvent id=\"s\"/><serviceTask id=\"task\"/><endEvent id=\"e\"/><sequenceFlow id=\"f1\" sourceRef=\"s\" targetRef=\"task\"></sequenceFlow><sequenceFlow id=\"f2\" sourceRef=\"task\" targetRef=\"e\"></sequenceFlow><userTask id=\"leaf\"/></process></definitions>",
+    "expected": [
+      "ANALYSIS-DEAD-END:leaf",
+      "ANALYSIS-SERVICE-ERROR:task"
+    ]
+  }
+]

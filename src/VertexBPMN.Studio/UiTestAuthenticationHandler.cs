@@ -21,8 +21,8 @@ internal sealed class UiTestAuthenticationHandler(
         [
             new Claim(ClaimTypes.NameIdentifier, "ui-test-user"),
             new Claim(ClaimTypes.Name, "UI Test User"),
-            new Claim(ClaimTypes.Role, "Admin")
-        ], Scheme);
+			new Claim(ClaimTypes.Role, environment.IsEnvironment("UiTest") && configuration["StudioAuthentication:UiTestRole"] == "ReadOnly" ? "ReadOnly" : "Admin")
+		], Scheme);
 
         var principal = new ClaimsPrincipal(identity);
         var properties = new AuthenticationProperties();

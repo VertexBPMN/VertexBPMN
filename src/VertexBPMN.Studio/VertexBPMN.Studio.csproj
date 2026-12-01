@@ -33,6 +33,7 @@
   <ItemGroup>
     <ProjectReference Include="..\VertexBPMN.Authentication\VertexBPMN.Authentication.csproj" />
     <ProjectReference Include="..\VertexBPMN.Domain\VertexBPMN.Domain.csproj" />
+    <ProjectReference Include="..\VertexBPMN.Sdk\VertexBPMN.Sdk.csproj" />
     <ProjectReference Include="..\VertexBPMN.ServiceDefaults\VertexBPMN.ServiceDefaults.csproj" />
     <ProjectReference Include="..\VertexBPMN.SourceControl.Abstractions\VertexBPMN.SourceControl.Abstractions.csproj" />
   </ItemGroup>

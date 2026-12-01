@@ -1,0 +1,115 @@
+[
+  {
+    "instruction": "Freigabegrenze von 1.000 € auf 5.000 € ändern",
+    "operations": [
+      {
+        "kind": "UpdateCondition",
+        "elementId": "high",
+        "expression": "amount > 5000"
+      }
+    ]
+  },
+  {
+    "instruction": "Die Prüfung soll bereits ab 200 Euro nötig sein",
+    "operations": [
+      {
+        "kind": "UpdateCondition",
+        "elementId": "high",
+        "expression": "amount >= 200"
+      }
+    ]
+  },
+  {
+    "instruction": "Für kleine Beträge unter 20 Euro verzweigen",
+    "operations": [
+      {
+        "kind": "UpdateCondition",
+        "elementId": "high",
+        "expression": "amount < 20"
+      }
+    ]
+  },
+  {
+    "instruction": "Eine Aufgabe zur Sichtprüfung ergänzen",
+    "operations": [
+      {
+        "kind": "AddTask",
+        "elementId": "visual",
+        "processId": "invoice",
+        "name": "Sichtprüfung"
+      }
+    ]
+  },
+  {
+    "instruction": "Eine maschinelle Buchungsaufgabe ergänzen",
+    "operations": [
+      {
+        "kind": "AddTask",
+        "elementId": "book",
+        "processId": "invoice",
+        "name": "Buchen",
+        "taskType": "serviceTask"
+      }
+    ]
+  },
+  {
+    "instruction": "Eine parallele Verzweigung ergänzen",
+    "operations": [
+      {
+        "kind": "CreateGateway",
+        "elementId": "both",
+        "processId": "invoice",
+        "gatewayType": "parallelGateway"
+      }
+    ]
+  },
+  {
+    "instruction": "Eine exklusive Verzweigung ergänzen",
+    "operations": [
+      {
+        "kind": "CreateGateway",
+        "elementId": "choice2",
+        "processId": "invoice",
+        "gatewayType": "exclusiveGateway"
+      }
+    ]
+  },
+  {
+    "instruction": "Die Prüfung zusätzlich direkt mit dem Ende verbinden",
+    "operations": [
+      {
+        "kind": "ConnectElements",
+        "elementId": "shortcut",
+        "sourceId": "review",
+        "targetId": "e"
+      }
+    ]
+  },
+  {
+    "instruction": "Einen Archivierungsschritt mit dem Ende verbinden",
+    "operations": [
+      {
+        "kind": "AddTask",
+        "elementId": "archive",
+        "processId": "invoice",
+        "name": "Archivieren"
+      },
+      {
+        "kind": "ConnectElements",
+        "elementId": "archived",
+        "sourceId": "archive",
+        "targetId": "e"
+      }
+    ]
+  },
+  {
+    "instruction": "Bei einer internationalen Rechnung die Freigabe verlangen",
+    "operations": [
+      {
+        "kind": "UpdateCondition",
+        "elementId": "high",
+        "expression": "international == true"
+      }
+    ]
+  }
+]

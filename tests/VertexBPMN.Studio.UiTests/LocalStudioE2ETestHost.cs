@@ -66,7 +66,10 @@ public sealed partial class LocalStudioE2ETestHost : IAsyncLifetime
 	/// </summary>
 	public async Task<IPage> CreatePageAsync([CallerMemberName] string scenarioName = "")
 	{
-		await WriteStudioAccessTokenAsync();
+		if (!_modelingStudioRunning)
+		{
+			await WriteStudioAccessTokenAsync();
+		}
 		var context = await Browser.NewContextAsync();
 		await context.Tracing.StartAsync(new()
 		{
@@ -384,7 +387,7 @@ public sealed partial class LocalStudioE2ETestHost : IAsyncLifetime
 	private async Task WriteStudioAccessTokenAsync()
 	{
 		var temporaryFile = Path.Combine(_workingDirectory!, Path.GetRandomFileName());
-		var token = IssueToken(_fixtureSigningKey, "ui-test-user", TenantId, "Admin");
+		var token = IssueToken(_fixtureSigningKey, "ui-test-user", TenantId, _modelingRole);
 		await File.WriteAllTextAsync(temporaryFile, token, TestContext.Current.CancellationToken);
 		File.Move(temporaryFile, StudioTokenFile, overwrite: true);
 	}

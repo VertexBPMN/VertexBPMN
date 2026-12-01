@@ -98,7 +98,7 @@ public sealed partial class PersistentProcessExecutionRuntime(
 		var instance = CreateStartedInstance(definition, variables, businessKey, tenantId);
 
 		_db.ProcessInstances.Add(instance);
-		AddHistory(instance, "PROCESS_STARTED", "", new { definition.Key, definition.Version });
+		AddHistory(instance, "PROCESS_STARTED", "", new { definition.Key, definition.Version, nodeProgressVersion = 1 });
 		AddOutbox(instance, "ProcessStarted", new { definition.Key, definition.Version, businessKey });
 
 		var model = ExecutionModel.Parse(definition.BpmnXml, definition.Key);
@@ -535,7 +535,7 @@ public sealed partial class PersistentProcessExecutionRuntime(
 		if (payload.Interrupting && !string.IsNullOrWhiteSpace(payload.AttachedActivityId))
 		{
 			await CancelExternalActivityAsync(instance.Id, payload.AttachedActivityId, model, cancellationToken);
-			await CompleteWaitingTokenAsync(instance.Id, payload.AttachedActivityId, cancellationToken);
+			await CancelActivityTokensAsync(instance.Id, payload.AttachedActivityId, cancellationToken);
 		}
 
 	}
@@ -749,7 +749,7 @@ public sealed partial class PersistentProcessExecutionRuntime(
 		{
 			// Interrupting boundary: cancel the attached activity's waiting token(s) and any open user task.
 			await CancelExternalActivityAsync(instance.Id, boundaryNode.AttachedToRef, model, cancellationToken);
-			await CompleteWaitingTokenAsync(instance.Id, boundaryNode.AttachedToRef, cancellationToken);
+			await CancelActivityTokensAsync(instance.Id, boundaryNode.AttachedToRef, cancellationToken);
 			await CancelAttachedUserTaskAsync(instance.Id, boundaryNode.AttachedToRef, cancellationToken);
 		}
 		AddHistory(instance, $"{subscription.EventType.ToUpperInvariant()}_CORRELATED", subscription.ActivityId,
@@ -781,6 +781,7 @@ public sealed partial class PersistentProcessExecutionRuntime(
 		}
 
 		var steps = 0;
+		var visited = new HashSet<string>(StringComparer.Ordinal);
 		while (queue.Count > 0)
 		{
 			cancellationToken.ThrowIfCancellationRequested();
@@ -794,6 +795,7 @@ public sealed partial class PersistentProcessExecutionRuntime(
 			{
 				throw new InvalidOperationException($"Flow node '{pending.NodeId}' is not defined.");
 			}
+			visited.Add(node.Id);
 
 			if (pending.MultiInstanceExecutionId is null
 				&& node.IsMultiInstance
@@ -807,6 +809,7 @@ public sealed partial class PersistentProcessExecutionRuntime(
 
 			await ReleaseReadyInclusiveJoinsAsync(instance, model, queue, cancellationToken);
 		}
+		await RecordVisitedNodesAsync(instance, visited, cancellationToken);
 	}
 
 	private async Task ExecuteServiceTaskAsync(
@@ -922,7 +925,7 @@ public sealed partial class PersistentProcessExecutionRuntime(
 			new { calledElement, childProcessInstanceId = child.Id });
 		AddOutbox(parent, "CallActivityStarted",
 			new { callActivity.Id, calledElement, childProcessInstanceId = child.Id });
-		AddHistory(child, "PROCESS_STARTED", "", new { targetDefinition.Key, targetDefinition.Version, parent.Id });
+		AddHistory(child, "PROCESS_STARTED", "", new { targetDefinition.Key, targetDefinition.Version, parent.Id, nodeProgressVersion = 1 });
 		AddOutbox(child, "ProcessStarted",
 			new { targetDefinition.Key, targetDefinition.Version, parentProcessInstanceId = parent.Id });
 
@@ -1328,12 +1331,9 @@ public sealed partial class PersistentProcessExecutionRuntime(
 			.Concat(persistedTokens)
 			.DistinctBy(token => token.Id)
 			.ToArray();
-		foreach (var token in tokens.Where(token => token.Variables.TryGetValue(MultiInstanceIdVariable, out var value)
-													&& string.Equals(value?.ToString(), executionIdText, StringComparison.Ordinal)))
-		{
-			token.State = ExecutionToken.CompletedState;
-			token.Revision++;
-		}
+		var remaining = tokens.Where(token => token.Variables.TryGetValue(MultiInstanceIdVariable, out var value)
+			&& string.Equals(value?.ToString(), executionIdText, StringComparison.Ordinal));
+		await CancelTokensAsync(processInstanceId, remaining, cancellationToken);
 
 		var tasks = await _db.Tasks
 			.Where(task => task.ProcessInstanceId == processInstanceId
@@ -1979,11 +1979,7 @@ public sealed partial class PersistentProcessExecutionRuntime(
 		}
 
 		var competitorTokenIds = competitors.Select(token => token.Id).ToHashSet();
-		foreach (var token in competitors)
-		{
-			token.State = ExecutionToken.CompletedState;
-			token.Revision++;
-		}
+		await CancelTokensAsync(processInstanceId, competitors, cancellationToken);
 
 		var subscriptions = await _db.EventSubscriptions
 			.Where(subscription => competitorTokenIds.Contains(subscription.ExecutionTokenId)
@@ -2699,11 +2695,7 @@ public sealed partial class PersistentProcessExecutionRuntime(
 			.Concat(persistedTokens)
 			.DistinctBy(token => token.Id)
 			.ToArray();
-		foreach (var token in tokens.Where(token => belongsToScope(token.CurrentNodeId)))
-		{
-			token.State = ExecutionToken.CompletedState;
-			token.Revision++;
-		}
+		await CancelTokensAsync(processInstanceId, tokens.Where(token => belongsToScope(token.CurrentNodeId)), cancellationToken);
 	}
 
 	private async Task CancelScopeUserTasksAsync(
@@ -2782,11 +2774,7 @@ public sealed partial class PersistentProcessExecutionRuntime(
 		string activityId,
 		CancellationToken cancellationToken)
 	{
-		var tokens = await _db.ExecutionTokens
-			.Where(token => token.ProcessInstanceId == processInstanceId
-							&& token.CurrentNodeId == activityId
-							&& token.State == ExecutionToken.WaitingState)
-			.ToListAsync(cancellationToken);
+		var tokens = await WaitingActivityTokensAsync(processInstanceId, activityId, cancellationToken);
 		foreach (var token in tokens)
 		{
 			token.State = ExecutionToken.CompletedState;
@@ -2893,7 +2881,7 @@ public sealed partial class PersistentProcessExecutionRuntime(
 			subscription.ConsumedAt = DateTime.UtcNow;
 			subscription.Revision++;
 			// The boundary's own waiting token must leave the active set too.
-			await CompleteWaitingTokenAsync(processInstanceId, subscription.ActivityId, cancellationToken);
+			await CancelActivityTokensAsync(processInstanceId, subscription.ActivityId, cancellationToken);
 		}
 	}
 
@@ -2955,7 +2943,7 @@ public sealed partial class PersistentProcessExecutionRuntime(
 		};
 
 		_db.ProcessInstances.Add(instance);
-		AddHistory(instance, "PROCESS_STARTED", startNodeId, new { definition.Key, definition.Version, startNodeId });
+		AddHistory(instance, "PROCESS_STARTED", startNodeId, new { definition.Key, definition.Version, startNodeId, nodeProgressVersion = 1 });
 		AddOutbox(instance, "ProcessStarted", new { definition.Key, definition.Version, startNodeId });
 
 		var model = ExecutionModel.Parse(definition.BpmnXml, definition.Key);
@@ -3159,7 +3147,7 @@ public sealed partial class PersistentProcessExecutionRuntime(
 		instance.Variables = merged;
 	}
 
-	private void AddHistory(ProcessInstance instance, string eventType, string elementId, object? data)
+	private void AddHistory(ProcessInstance instance, string eventType, string elementId, object? data, string? details = null)
 	{
 		_db.HistoryEvents.Add(new HistoryEvent
 		{
@@ -3167,6 +3155,7 @@ public sealed partial class PersistentProcessExecutionRuntime(
 			ProcessInstanceId = instance.Id,
 			EventType = eventType,
 			ElementId = elementId,
+			Details = details,
 			Timestamp = DateTime.UtcNow,
 			TenantId = instance.TenantId,
 			Data = data is null ? null : JsonSerializer.Serialize(data)
@@ -4030,11 +4019,6 @@ public sealed partial class PersistentProcessExecutionRuntime(
 			?.Attributes().FirstOrDefault(attribute => attribute.Name.LocalName == "value")?.Value;
 
 		private static bool IsFlowNode(XElement element)
-			=> element.Name.LocalName is "startEvent" or "endEvent" or "intermediateCatchEvent"
-				or "intermediateThrowEvent" or "boundaryEvent" or "serviceTask" or "userTask"
-				or "scriptTask" or "task" or "manualTask" or "businessRuleTask" or "sendTask"
-				or "receiveTask" or "exclusiveGateway" or "inclusiveGateway" or "parallelGateway"
-				or "eventBasedGateway" or "complexGateway" or "callActivity"
-				or "subProcess" or "transaction";
+			=> InstanceNodeProgress.IsFlowNode(element.Name.LocalName);
 	}
 }

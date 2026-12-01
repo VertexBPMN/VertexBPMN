@@ -5,7 +5,7 @@ using System.Text.Json.Serialization;
 
 namespace VertexBPMN.Sdk;
 
-public sealed class VertexBpmnClient
+public sealed partial class VertexBpmnClient
 {
     private static readonly JsonSerializerOptions JsonOptions = CreateJsonOptions();
 

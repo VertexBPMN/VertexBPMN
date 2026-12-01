@@ -14,6 +14,7 @@
 @inject VertexBPMN.Studio.Services.StudioTenantContext TenantContext
 @inject MudBlazor.ISnackbar Snackbar
 @inject NavigationManager Navigation
+@inject VertexBPMN.Sdk.VertexBpmnClient ModelingClient
 @inject VertexBPMN.Studio.Services.ActiveEngineService ActiveEngineService
 @inject IJSRuntime JSRuntime
 @inject IWebHostEnvironment HostEnvironment
@@ -28,7 +29,7 @@
                       Description="Design, validate, test and deploy executable BPMN processes." />
 
     <StudioToolbar AriaLabel="BPMN model actions" Class="studio-bpmn-toolbar">
-            <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="DeployBpmnXml" StartIcon="@Icons.Material.Filled.CloudUpload">Deploy BPMN</MudButton>
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" Disabled="@(ModelingDraftId.HasValue)" OnClick="DeployBpmnXml" StartIcon="@Icons.Material.Filled.CloudUpload">Deploy BPMN</MudButton>
             <MudButton Variant="Variant.Filled" Color="Color.Tertiary" OnClick="@(() => _showNodeCatalog = true)" StartIcon="@Icons.Material.Filled.AddCircle">Add node</MudButton>
             <MudButton Variant="Variant.Outlined" OnClick="ValidateAsync" StartIcon="@Icons.Material.Filled.FactCheck">Validate</MudButton>
             <label class="mud-button-root mud-button mud-button-outlined mud-button-outlined-primary mud-button-outlined-size-medium mud-ripple" for="bpmn-import-file">
@@ -120,7 +121,10 @@
             </div>
             <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined" Icon="@Icons.Material.Outlined.Edit">Editing</MudChip>
         </div>
-        <BpmnModelerSurface @ref="_modeler" Xml="@_bpmnXml" ConnectorTemplates="_templates" DecisionOptions="_decisions" AgentProfiles="_agentProfiles" />
+        @if (ModelingDraftId == _loadedModelingDraft)
+        {
+            <BpmnModelerSurface @ref="_modeler" Xml="@_bpmnXml" ConnectorTemplates="_templates" DecisionOptions="_decisions" AgentProfiles="_agentProfiles" />
+        }
     </MudPaper>
 
     <div class="studio-bpmn-tools">
@@ -244,6 +248,8 @@
     private void OnEngineStatusChanged(object? sender, EventArgs args) => _ = InvokeAsync(StateHasChanged);
 
     private string _bpmnXml = FallbackBpmn;
+    [SupplyParameterFromQuery(Name = "kiEntwurf")] public Guid? ModelingDraftId { get; set; }
+    private Guid? _loadedModelingDraft;
     private BpmnModelerSurface? _modeler;
     private BpmnViewerSurface? _viewer;
     private IReadOnlyList<StudioConnectorTemplate> _templates = [];
@@ -389,7 +395,8 @@
     {
         ActiveEngineService.OnChange += OnEngineStatusChanged;
         TenantContext.Changed += OnTenantChanged;
-        await LoadBpmnXml(showNotification: false);
+        if (!ModelingDraftId.HasValue)
+            await LoadBpmnXml(showNotification: false);
         await LoadConnectorTemplatesAsync();
         await LoadDecisionOptionsAsync();
         await LoadAgentProfilesAsync();
@@ -400,6 +407,26 @@
     {
         ActiveEngineService.OnChange -= OnEngineStatusChanged;
         TenantContext.Changed -= OnTenantChanged;
+    }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (ModelingDraftId is { } id && _loadedModelingDraft != id)
+        {
+            try
+            {
+                var draft = await ModelingClient.GetModelingDraftAsync(id);
+                if (draft.BpmnXml is null) { Navigation.NotFound(); return; }
+                _bpmnXml = _xmlPreview = draft.BpmnXml;
+                _loadedModelingDraft = id;
+            }
+            catch (HttpRequestException) { Navigation.NotFound(); }
+        }
+        else if (!ModelingDraftId.HasValue && _loadedModelingDraft.HasValue)
+        {
+            _loadedModelingDraft = null;
+            await LoadBpmnXml(showNotification: false);
+        }
     }
 
     private async void OnTenantChanged(object? sender, EventArgs args)
@@ -624,6 +651,11 @@
 
     private async Task<bool> ValidateForDeploymentAsync()
     {
+        if (ModelingDraftId.HasValue)
+        {
+            Snackbar.Add("KI-Entwürfe werden über die Entwurfsfreigabe bereitgestellt.", Severity.Warning);
+            return false;
+        }
         if (_modeler is null)
         {
             Snackbar.Add("The modeler is still loading.", Severity.Warning);

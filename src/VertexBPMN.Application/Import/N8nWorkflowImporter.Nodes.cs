@@ -48,20 +48,7 @@ public sealed partial class N8nWorkflowImporter
 			case "n8n-nodes-base.set":
 				return Map("serviceTask", review, "N8N_SET_FIELDS", "Configure the assignments manually. Fields: " + DescribeFields(node.Parameters));
 			case "n8n-nodes-base.executeWorkflow":
-				var key = TargetKey(node);
-				var found = key is not null && calledKeys.Contains(key);
-				var call = found
-					? Map("callActivity", migrated, "N8N_CALL_RESOLVED", "Mapped to a verified process key in the selected tenant.")
-					: Map("callActivity", review, "N8N_CALL_UNRESOLVED", "Select an existing process in the same tenant and verify its input mapping.");
-				if (found)
-				{
-					call.SetAttributeValue("calledElement", key);
-				}
-				else
-				{
-					call.SetAttributeValue(Vertex + "requiredCalledElement", "select-tenant-process");
-				}
-				return call;
+				return MapCall(node, id, reports, calledKeys);
 			case "n8n-nodes-base.code":
 				return Map("serviceTask", unsupported, "N8N_CODE_UNSUPPORTED", "Custom executable code was omitted.");
 			case "n8n-nodes-base.splitInBatches":
@@ -71,6 +58,24 @@ public sealed partial class N8nWorkflowImporter
 			default:
 				return Map("serviceTask", unsupported, "N8N_NODE_UNSUPPORTED", "Unsupported n8n node retained as a marked service task.");
 		}
+	}
+
+	private static XElement MapCall(N8nNode node, string id, List<N8nImportReportItem> reports, IReadOnlySet<string> calledKeys)
+	{
+		var key = TargetKey(node);
+		var found = key is not null && calledKeys.Contains(key);
+		var call = found
+			? Mapped(node, id, reports, "callActivity", N8nImportDisposition.Migrated, "N8N_CALL_RESOLVED", "Mapped to a verified process key in the selected tenant.")
+			: Mapped(node, id, reports, "callActivity", N8nImportDisposition.NeedsReview, "N8N_CALL_UNRESOLVED", "Select an existing process in the same tenant and verify its input mapping.");
+		if (found)
+		{
+			call.SetAttributeValue("calledElement", key);
+		}
+		else
+		{
+			call.SetAttributeValue(Vertex + "requiredCalledElement", "select-tenant-process");
+		}
+		return call;
 	}
 
 	private static XElement Mapped(N8nNode node, string id, List<N8nImportReportItem> reports, string element, N8nImportDisposition disposition, string code, string message)

@@ -97,7 +97,7 @@ public sealed partial class N8nWorkflowImporter : IN8nWorkflowImporter
 			process.Descendants(Bpmn + "messageEventDefinition").Select(e => (string)e.Attribute("messageRef")!).Distinct(StringComparer.Ordinal)
 				.Select(m => new XElement(Bpmn + "message", new XAttribute("id", m), new XAttribute("name", processId + "_" + m))),
 			process,
-			CreateDiagram(process, processId)));
+			CreateDiagram(process, processId, nodes.ToDictionary(n => ids[n.Name], n => n.Location, StringComparer.Ordinal))));
 		return new N8nImportResult(definitions.ToString(SaveOptions.DisableFormatting), reports);
 	}
 
@@ -160,71 +160,6 @@ public sealed partial class N8nWorkflowImporter : IN8nWorkflowImporter
 		return process;
 	}
 
-	private static XElement CreateDiagram(XElement process, string processId)
-	{
-		var flowNodes = process.Elements()
-			.Where(element => element.Name.Namespace == Bpmn && element.Name.LocalName != "sequenceFlow")
-			.ToArray();
-		var bounds = new Dictionary<string, (double X, double Y, double Width, double Height)>(StringComparer.Ordinal);
-		var plane = new XElement(
-			BpmnDi + "BPMNPlane",
-			new XAttribute("id", $"{processId}_plane"),
-			new XAttribute("bpmnElement", processId));
-
-		for (var index = 0; index < flowNodes.Length; index++)
-		{
-			var node = flowNodes[index];
-			var id = RequiredElementId(node);
-			var isEvent = node.Name.LocalName.EndsWith("Event", StringComparison.Ordinal);
-			var isGateway = node.Name.LocalName.EndsWith("Gateway", StringComparison.Ordinal);
-			var width = (isEvent, isGateway) switch { (true, _) => 36d, (_, true) => 50d, _ => 100d };
-			var height = (isEvent, isGateway) switch { (true, _) => 36d, (_, true) => 50d, _ => 80d };
-			var x = 120d + (index * 180d);
-			var y = 120d + (index % 2 * 100d);
-			bounds[id] = (x, y, width, height);
-			plane.Add(new XElement(
-				BpmnDi + "BPMNShape",
-				new XAttribute("id", $"{id}_di"),
-				new XAttribute("bpmnElement", id),
-				new XElement(
-					Dc + "Bounds",
-					new XAttribute("x", x),
-					new XAttribute("y", y),
-					new XAttribute("width", width),
-					new XAttribute("height", height))));
-		}
-
-		AddEdges(plane, process, bounds);
-
-		return new XElement(
-			BpmnDi + "BPMNDiagram",
-			new XAttribute("id", $"{processId}_diagram"),
-			plane);
-	}
-
-	private static void AddEdges(XElement plane, XElement process, Dictionary<string, (double X, double Y, double Width, double Height)> bounds)
-	{
-		foreach (var flow in process.Elements(Bpmn + "sequenceFlow"))
-		{
-			var id = RequiredElementId(flow);
-			var sourceId = (string?)flow.Attribute("sourceRef");
-			var targetId = (string?)flow.Attribute("targetRef");
-			if (sourceId is null || targetId is null
-								 || !bounds.TryGetValue(sourceId, out var source)
-								 || !bounds.TryGetValue(targetId, out var target))
-			{
-				continue;
-			}
-
-			plane.Add(new XElement(
-				BpmnDi + "BPMNEdge",
-				new XAttribute("id", $"{id}_di"),
-				new XAttribute("bpmnElement", id),
-				new XElement(Di + "waypoint", new XAttribute("x", source.X + source.Width), new XAttribute("y", source.Y + (source.Height / 2))),
-				new XElement(Di + "waypoint", new XAttribute("x", target.X), new XAttribute("y", target.Y + (target.Height / 2)))));
-		}
-	}
-
 	private static string RequiredElementId(XElement element) =>
 		(string?)element.Attribute("id")
 		?? throw new InvalidOperationException($"Imported BPMN element '{element.Name.LocalName}' has no id.");
@@ -278,7 +213,7 @@ public sealed partial class N8nWorkflowImporter : IN8nWorkflowImporter
 			version = rawVersion.ValueKind == JsonValueKind.Number && rawVersion.TryGetDecimal(out var number) ? number : -1;
 		}
 		return new N8nNode(SafeLabel(node, "name", "unnamed"), type,
-			node.TryGetProperty("credentials", out var credentials) ? credentials : default, parameters, version,
+			node.TryGetProperty("credentials", out var credentials) ? credentials : default, parameters, version, Position(node),
 			type == "n8n-nodes-base.if" ? N8nConditionTranslator.ForIf(parameters, version) : null,
 			node.EnumerateObject().Any(p => p.Name switch
 			{
@@ -504,7 +439,7 @@ public sealed partial class N8nWorkflowImporter : IN8nWorkflowImporter
 	}
 
 	private static string Sanitize(string value) => new(value.Select(character => char.IsLetterOrDigit(character) && XmlConvert.IsNCNameChar(character) ? character : '_').ToArray());
-	private sealed record N8nNode(string Name, string Type, JsonElement Credentials, JsonElement Parameters, decimal? Version, string? Condition, bool ReviewSettings);
+	private sealed record N8nNode(string Name, string Type, JsonElement Credentials, JsonElement Parameters, decimal? Version, Point? Location, string? Condition, bool ReviewSettings);
 	private sealed record Workflow(string Id, string? Name, N8nNode[] Nodes, List<N8nFlow> Flows, Dictionary<string, string> NodeIds, List<N8nImportReportItem> Reports);
 	private sealed record N8nFlow(string Source, string Target, string Id, int Branch);
 }

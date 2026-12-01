@@ -74,6 +74,7 @@ public class InspectorController : ControllerBase
 		{
 			Instance = instance,
 			BpmnXml = bpmnXml,
+			NodeStates = await VertexBPMN.Engine.Execution.InstanceNodeProgress.ReadAsync(_db, instance, bpmnXml, tokens, cancellationToken),
 			CurrentActivityId = tokens.FirstOrDefault()?.CurrentNodeId ?? string.Empty,
 			Tokens = tokens,
 			Variables = variables,

@@ -171,6 +171,18 @@ export const BpmnViewerInterop = {
     setRuntimeState: function (viewer, state) {
         setRuntimeState(viewer, state);
     },
+    highlightElement: function (viewer, id) {
+        if (!viewer || viewer.__vertexFallback) return;
+        const canvas = viewer.get('canvas');
+        const registry = viewer.get('elementRegistry');
+        if (viewer.__vertexDiagnostic) canvas.removeMarker(viewer.__vertexDiagnostic, 'vertex-diagnostic');
+        const element = registry.get(id);
+        if (element) {
+            canvas.addMarker(id, 'vertex-diagnostic');
+            canvas.scrollToElement(element);
+            viewer.__vertexDiagnostic = id;
+        }
+    },
     resize: function (viewer) {
         fitViewport(viewer);
     },

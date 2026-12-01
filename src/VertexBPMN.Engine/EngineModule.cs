@@ -1,9 +1,13 @@
 #nullable enable
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Logging.Abstractions;
+using VertexBPMN.Application.Modeling;
 using VertexBPMN.Domain.Interfaces;
 using VertexBPMN.Engine.Configuration;
 using VertexBPMN.Engine.Execution;
+using VertexBPMN.Engine.Modeling;
 using VertexBPMN.Engine.Parsing;
 
 namespace VertexBPMN.Engine;
@@ -36,6 +40,28 @@ public static class EngineModule
 		services.AddScoped<ICaseExecutionRuntime, PersistentCaseExecutionRuntime>();
 		services.AddScoped<IProcessExecutionRuntime, PersistentProcessExecutionRuntime>();
 		services.AddScoped<ISimulationService, DeterministicSimulationService>();
+		services.AddOptions<ModelingOptions>().Bind(configuration.GetSection("AiModeling"))
+			.Validate(o => o.MaxRepairAttempts is >= 0 and <= 10 && o.GenerationTimeout > TimeSpan.Zero &&
+				o.MaxDescriptionLength > 0 && o.MaxResponseBytes > 0 && o.GenerationsPerHour > 0, "Ungültige Modellierungsgrenzen.");
+		services.AddHttpClient<IModelingLlmClient, OllamaModelingClient>()
+			.ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false, UseProxy = false, CheckCertificateRevocationList = true });
+		services.TryAddSingleton(configuration.GetSection("AiModeling:XmlLimits").Get<ModelingXmlLimits>() ?? new ModelingXmlLimits());
+		services.AddScoped(provider =>
+		{
+			// Generated IDs and task names are untrusted. Keep them out of runtime simulation telemetry.
+			var parser = new BpmnParser();
+			var rehearsal = new DeterministicSimulationService(parser, NullLogger<DeterministicSimulationService>.Instance);
+			return new ProcessModelValidator(parser, rehearsal, provider.GetRequiredService<ModelingXmlLimits>());
+		});
+		services.AddScoped<ProcessDiagramLayout>();
+		services.AddScoped<ProcessModelEditor>();
+		services.AddScoped<ProcessDraftGenerator>();
+		services.TryAddSingleton(TimeProvider.System);
+		services.TryAddSingleton<DraftAuditDelivery>();
+		services.AddScoped<ProcessModelDraftService>();
+		services.AddScoped<ProcessModelingQueries>();
+		services.AddScoped<ProcessModelChanges>();
+		services.AddScoped<ProcessModelAnalysis>();
 		services.AddScoped<IProcessEngine>(provider =>
 			ProcessEngineFactory.CreateFromConfiguration(provider));
 		return services;

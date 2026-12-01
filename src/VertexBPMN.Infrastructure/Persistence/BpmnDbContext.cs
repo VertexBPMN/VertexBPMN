@@ -69,6 +69,9 @@ public class BpmnDbContext : DbContext
     public DbSet<MigrationExecutionRecord> MigrationExecutions => Set<MigrationExecutionRecord>();
     public DbSet<CmmnHistoryRecord> CmmnHistory => Set<CmmnHistoryRecord>();
     public DbSet<FeatureFlagRecord> FeatureFlags => Set<FeatureFlagRecord>();
+	public DbSet<ProcessModelDraft> ProcessModelDrafts => Set<ProcessModelDraft>();
+	public DbSet<ModelingGenerationQuota> ModelingGenerationQuotas => Set<ModelingGenerationQuota>();
+	public DbSet<ModelingAuditRecord> ModelingAuditRecords => Set<ModelingAuditRecord>();
     public DbSet<IdentityGroupRecord> IdentityGroups => Set<IdentityGroupRecord>();
     public DbSet<IdentityGroupMembershipRecord> IdentityGroupMemberships => Set<IdentityGroupMembershipRecord>();
     public DbSet<IdentityAuthorizationRecord> IdentityAuthorizations => Set<IdentityAuthorizationRecord>();
@@ -115,6 +118,7 @@ public class BpmnDbContext : DbContext
         ConfigureMigrationRecords(modelBuilder);
         ConfigureCmmnHistory(modelBuilder);
         ConfigureFeatureFlags(modelBuilder);
+		ProcessModelDraftMapping.Configure(modelBuilder, Database.IsSqlServer() ? "Latin1_General_100_BIN2" : null);
         ConfigureIdentity(modelBuilder);
         ConfigureCredentials(modelBuilder);
         ConfigureConnectors(modelBuilder);
@@ -251,6 +255,7 @@ public class BpmnDbContext : DbContext
         });
 
         modelBuilder.Entity<FeatureFlagRecord>().HasData(
+			new FeatureFlagRecord { Name = "ai-modeling", Enabled = false },
             new FeatureFlagRecord { Name = "liveinspector", Enabled = true },
             new FeatureFlagRecord { Name = "predictiveanalytics", Enabled = false },
             new FeatureFlagRecord { Name = "processminingapi", Enabled = false },

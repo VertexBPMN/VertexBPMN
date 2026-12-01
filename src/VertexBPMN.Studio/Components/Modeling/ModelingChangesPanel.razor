@@ -1,0 +1,93 @@
+@using VertexBPMN.Sdk
+@using VertexBPMN.Sdk.Modeling
+@implements IDisposable
+@inject VertexBpmnClient Client
+
+<section>
+    <h3>Prozessanalyse</h3>
+    <button type="button" disabled="@_busy" @onclick="AnalyzeAsync">Modell analysieren</button>
+    @if (_findings is { Count: 0 }) { <p>Keine Befunde.</p> }
+    @if (_findings is { Count: > 0 })
+    {
+        <ul>@foreach (var finding in _findings) { <li>@finding.ElementId · @finding.Message</li> }</ul>
+    }
+    @if (CanManage && Draft.State == "Draft")
+    {
+        <h3>Entwurf ändern</h3>
+        <label for="ai-change">Änderungswunsch</label>
+        <textarea id="ai-change" disabled="@(_busy || !RendererInfo.IsInteractive)" @bind="_instruction" @bind:event="oninput" @bind:after="DiscardPreview" maxlength="8000"></textarea>
+        <button type="button" disabled="@(_busy || string.IsNullOrWhiteSpace(_instruction))" @onclick="ProposeAsync">Änderung vorschlagen</button>
+        @if (_proposal is { } proposal)
+        {
+            <h4>Änderungsvorschau für Revision @proposal.Revision</h4>
+            <ul>@foreach (var operation in proposal.Operations) { <li>@Describe(operation)</li> }</ul>
+            @if (proposal.Preview.Added.Count > 0) { <p>Hinzugefügt: @string.Join(", ", proposal.Preview.Added)</p> }
+            @if (proposal.Preview.Changed.Count > 0) { <p>Geändert: @string.Join(", ", proposal.Preview.Changed)</p> }
+            @if (proposal.Preview.Removed.Count > 0) { <p>Entfernt: @string.Join(", ", proposal.Preview.Removed)</p> }
+            @foreach (var issue in proposal.Preview.Diagnostics) { <p>@issue.ElementId · @issue.Message</p> }
+            <button type="button" disabled="@_busy" @onclick="ConfirmAsync">Änderung bestätigen</button>
+            <button type="button" disabled="@_busy" @onclick="DiscardPreview">Vorschlag verwerfen</button>
+        }
+    }
+    @if (_error is not null) { <p role="alert">@_error</p> }
+</section>
+
+@code {
+    [Parameter, EditorRequired] public ModelingDraft Draft { get; set; } = null!;
+    [Parameter] public bool CanManage { get; set; }
+    [Parameter] public EventCallback<ModelingDraft> Changed { get; set; }
+    private readonly CancellationTokenSource _lifetime = new();
+    private string _instruction = string.Empty;
+    private ModelingChangeProposal? _proposal;
+    private IReadOnlyList<ModelingDiagnostic>? _findings;
+    private string? _error;
+    private bool _busy;
+
+    private void DiscardPreview() => _proposal = null;
+    private Task AnalyzeAsync() => RunAsync(async token => _findings = await Client.AnalyzeModelingDraftAsync(Draft.Id, token));
+    private Task ProposeAsync() => RunAsync(async token =>
+    {
+        DiscardPreview();
+        _proposal = await Client.ProposeModelingChangeAsync(Draft.Id, Draft.Revision, _instruction, token);
+    });
+    private Task ConfirmAsync() => RunAsync(async token =>
+        await Changed.InvokeAsync(await Client.ConfirmModelingChangeAsync(Draft.Id, Draft.Revision, _proposal!.Confirmation, token)));
+
+    private async Task RunAsync(Func<CancellationToken, Task> action)
+    {
+        if (_busy) return;
+        _busy = true;
+        _error = null;
+        try { await action(_lifetime.Token); }
+        catch (HttpRequestException ex)
+        {
+            _error = ex.StatusCode switch
+            {
+                System.Net.HttpStatusCode.Conflict => "Die Revision hat sich geändert. Bitte den Entwurf erneut laden.",
+                System.Net.HttpStatusCode.UnprocessableEntity => "Für diesen Änderungswunsch liegen keine gültigen Modelloperationen vor.",
+                System.Net.HttpStatusCode.TooManyRequests => "Das Stundenkontingent ist ausgeschöpft.",
+                _ => "Die Anfrage ist fehlgeschlagen. Bitte die Vorschau erneut anfordern."
+            };
+        }
+        catch (OperationCanceledException) when (_lifetime.IsCancellationRequested)
+        {
+            // Navigation disposed the panel while the request was in flight.
+        }
+        catch (OperationCanceledException) { _error = "Die Anfrage hat das Zeitlimit überschritten."; }
+        finally { _busy = false; }
+    }
+
+    private static string Describe(ModelingOperation op) => op.Kind switch
+    {
+        "AddTask" => $"Aufgabe {op.Name} ({op.ElementId}) in {op.ProcessId} ergänzen",
+        "ConnectElements" => $"Fluss {op.ElementId} von {op.SourceId} nach {op.TargetId} ergänzen",
+        "CreateGateway" => $"Verzweigung {op.ElementId} in {op.ProcessId} ergänzen",
+        _ => $"Bedingung für {op.ElementId} setzen: {op.Expression}"
+    };
+
+    public void Dispose()
+    {
+        _lifetime.Cancel();
+        _lifetime.Dispose();
+    }
+}

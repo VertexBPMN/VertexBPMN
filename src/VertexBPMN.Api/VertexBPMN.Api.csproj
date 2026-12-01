@@ -41,6 +41,7 @@
 
   <ItemGroup>
   <ProjectReference Include="..\VertexBPMN.Domain\VertexBPMN.Domain.csproj" />
+  <ProjectReference Include="..\VertexBPMN.Sdk\VertexBPMN.Sdk.csproj" />
   <ProjectReference Include="..\VertexBPMN.Application\VertexBPMN.Application.csproj" />
   <ProjectReference Include="..\VertexBPMN.Infrastructure\VertexBPMN.Infrastructure.csproj" />
   <ProjectReference Include="..\VertexBPMN.Engine\VertexBPMN.Engine.csproj" />

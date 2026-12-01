@@ -1,3 +1,4 @@
+@scope (.cjs-container) {
 /**
  * outline styles
  */
@@ -710,4 +711,6 @@ marker.djs-dragger tspan {
 .djs-element-hidden .djs-outline,
 .djs-label-hidden .djs-label {
   display: none !important;
+}
+
 }

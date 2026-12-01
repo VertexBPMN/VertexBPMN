@@ -3,12 +3,11 @@ function getElement(containerId) {
 }
 
 function parseSchema(formJson) {
-    try {
-        return JSON.parse(formJson || '{}');
-    } catch (err) {
-        console.error('Form schema parse failed', err);
-        return { type: 'default', components: [] };
+    const schema = JSON.parse(formJson);
+    if (schema?.type !== 'default' || (schema.components !== undefined && !Array.isArray(schema.components))) {
+        throw new Error('Expected a form with type "default" and an array of components.');
     }
+    return schema;
 }
 
 function renderFormFallback(containerId, title, schema) {
@@ -36,27 +35,55 @@ function renderFormFallback(containerId, title, schema) {
     container.appendChild(wrapper);
 }
 
-function destroyForm(form) {
-    if (form && !form.__vertexFallback && typeof form.destroy === 'function') {
-        form.destroy();
+function enablePaletteClicks(container, form) {
+    const listeners = new AbortController();
+    const options = { signal: listeners.signal };
+    const paletteButton = target => target.closest('button.fjs-palette-field[data-field-type]');
+
+    container.addEventListener('keydown', event => {
+        // form-js inserts on Enter itself. Suppress the button's subsequent click.
+        if (event.code === 'Enter' && paletteButton(event.target)) {
+            event.preventDefault();
+        }
+    }, options);
+
+    container.addEventListener('click', event => {
+        const button = paletteButton(event.target);
+        if (button) {
+            const root = form.get('formFieldRegistry').getForm();
+            form.get('modeling').addFormField({ type: button.dataset.fieldType }, root, root.components.length);
+        }
+    }, options);
+    form.on('form.destroy', () => listeners.abort());
+}
+
+async function replaceEditor(form, schema) {
+    // Import off-canvas so a rejected document leaves the open draft and its undo history intact.
+    const next = new window.FormEditor.FormEditor();
+    try {
+        await next.importSchema(schema);
+        next.attachTo(form.container);
+    } catch (error) {
+        next.destroy();
+        throw error;
     }
+    form.editor?.destroy();
+    form.editor = next;
+    enablePaletteClicks(form.container, next);
+    form.container.setAttribute('data-modeler-ready', 'true');
 }
 
 export const FormBuilderInterop = {
-    createForm: function (containerId, formJson) {
+    createForm: async function (containerId, formJson) {
         const schema = parseSchema(formJson);
         const ctor = window.FormEditor && window.FormEditor.FormEditor;
         if (typeof ctor !== 'function') {
             renderFormFallback(containerId, 'bpmn.io form-js Builder fallback', schema);
-            getElement(containerId)?.setAttribute('data-modeler-ready', 'true');
             return { __vertexFallback: true, containerId, schema };
         }
 
-        const form = new ctor({
-            container: getElement(containerId),
-            schema
-        });
-        getElement(containerId)?.setAttribute('data-modeler-ready', 'true');
+        const form = { container: getElement(containerId), editor: null };
+        await replaceEditor(form, schema);
         return form;
     },
     getJson: async function (form) {
@@ -68,11 +95,7 @@ export const FormBuilderInterop = {
             return JSON.stringify(form.schema || {}, null, 2);
         }
 
-        if (typeof form.getSchema === 'function') {
-            return JSON.stringify(form.getSchema(), null, 2);
-        }
-
-        return '{}';
+        return JSON.stringify(form.editor.getSchema(), null, 2);
     },
     loadJson: async function (form, formJson) {
         const schema = parseSchema(formJson);
@@ -86,9 +109,7 @@ export const FormBuilderInterop = {
             return;
         }
 
-        if (typeof form.importSchema === 'function') {
-            await form.importSchema(schema);
-        }
+        await replaceEditor(form, schema);
     },
     addTextField: async function (form, key, label) {
         const schema = parseSchema(await FormBuilderInterop.getJson(form));
@@ -105,7 +126,7 @@ export const FormBuilderInterop = {
         await FormBuilderInterop.loadJson(form, JSON.stringify(schema));
     },
     destroy: function (form) {
-        destroyForm(form);
+        form?.editor?.destroy();
     }
 };
 

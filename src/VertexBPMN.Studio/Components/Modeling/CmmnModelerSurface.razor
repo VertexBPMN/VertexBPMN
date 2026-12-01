@@ -44,13 +44,14 @@
         return xml;
     }
 
-    public async Task LoadXmlAsync(string xml)
+    public async Task<bool> LoadXmlAsync(string xml)
     {
         if (_module is null || _modeler is null)
-            return;
+            return false;
 
-        await _module.InvokeEditorAsync("CmmnModelerInterop.loadXml", _modeler, xml);
+        var rendered = await _module.InvokeEditorAsync<bool>("CmmnModelerInterop.loadXml", _modeler, xml);
         _loadedXml = xml;
+        return rendered;
     }
 
     /// <summary>

@@ -1,3 +1,6 @@
+import { enableCasePlanLayout, importCmmnDiagram } from './cmmn-diagram.js';
+import { loadDiagram, trackDiagram } from './diagram-import.js';
+
 function getElement(containerId) {
     return document.getElementById(containerId);
 }
@@ -57,14 +60,7 @@ async function importArtifact(instance, payload, fallbackTitle) {
         return;
     }
 
-    if (typeof instance.importXML === 'function') {
-        await instance.importXML(payload);
-    }
-
-    const canvas = typeof instance.get === 'function' ? instance.get('canvas') : null;
-    if (canvas && typeof canvas.zoom === 'function') {
-        canvas.zoom('fit-viewport');
-    }
+    await loadDiagram(instance, payload, importCmmnDiagram);
 }
 
 async function exportXml(instance) {
@@ -91,14 +87,16 @@ function destroyInstance(instance) {
 }
 
 export const CmmnViewerInterop = {
-    createViewer: function (containerId, cmmnXml) {
-        const ctor = getConstructor(['CmmnViewer', 'CmmnJS', 'CmmnModeler']);
+    createViewer: async function (containerId, cmmnXml) {
+        const ctor = getConstructor(['CmmnViewer']);
         if (!ctor) {
             return fallbackInstance('CMMN Viewer', containerId, cmmnXml);
         }
 
         const viewer = new ctor({ container: `#${containerId}` });
-        importArtifact(viewer, cmmnXml, 'bpmn.io CMMN Viewer fallback').catch(err => console.error('CMMN viewer import failed', err));
+        enableCasePlanLayout(viewer);
+        trackDiagram(viewer, containerId, 'CMMN');
+        await importArtifact(viewer, cmmnXml, 'bpmn.io CMMN Viewer fallback');
         return viewer;
     },
     loadXml: async function (viewer, cmmnXml) {

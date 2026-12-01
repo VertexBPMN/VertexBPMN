@@ -1,8 +1,36 @@
+import { loadDiagram, rejectedSource, requireEditableDiagram, trackDiagram } from './diagram-import.js';
+
 function getElement(containerId) {
     return document.getElementById(containerId);
 }
 
 async function addDecisionRule(modeler) {
+    await requireEditableDiagram(modeler);
+    if (!modeler.__vertexFallback) {
+        const activeView = modeler.getActiveView();
+        const selected = activeView?.type === 'drd'
+            ? modeler.getActiveViewer().get('selection').get()[0]?.businessObject
+            : activeView?.element;
+        const tables = modeler.getViews().filter(view => view.type === 'decisionTable');
+        const table = tables.find(view => view.element === selected) || tables[0];
+        if (!table) {
+            throw new Error('The DMN artifact does not contain a decision table.');
+        }
+
+        if (table !== activeView) {
+            await modeler.open(table);
+        }
+        const editor = modeler.getActiveViewer();
+        const row = editor.get('editorActions').trigger('addRule');
+        const modeling = editor.get('modeling');
+        // Keep the Studio shortcut's existing starter values; the native row supplies every clause.
+        const firstInput = row.businessObject.inputEntry[0];
+        const firstOutput = row.businessObject.outputEntry[0];
+        if (firstInput) modeling.editCell(firstInput, '< -1000000');
+        if (firstOutput) modeling.editCell(firstOutput, '"never"');
+        return;
+    }
+
     const xml = await exportXml(modeler);
     const document = new DOMParser().parseFromString(xml, 'application/xml');
     const table = document.getElementsByTagNameNS('*', 'decisionTable')[0];
@@ -78,16 +106,20 @@ async function importArtifact(instance, payload, fallbackTitle) {
             instance.payload = payload;
             renderFallback(instance.containerId, fallbackTitle, payload);
         }
-        return;
+        return true;
     }
 
-    if (typeof instance.importXML === 'function') {
-        await instance.importXML(payload);
-    }
+    return loadDiagram(instance, payload, openDiagram);
+}
 
-    const canvas = typeof instance.get === 'function' ? instance.get('canvas') : null;
-    if (canvas && typeof canvas.zoom === 'function') {
-        canvas.zoom('fit-viewport');
+async function openDiagram(instance, payload) {
+    await instance.importXML(payload);
+    const diagram = instance.getViews().find(view => view.type === 'drd');
+    if (diagram) {
+        if (instance.getActiveView() !== diagram) {
+            await instance.open(diagram);
+        }
+        instance.getActiveViewer().get('canvas').zoom('fit-viewport');
     }
 }
 
@@ -99,6 +131,9 @@ async function exportXml(instance) {
     if (instance.__vertexFallback) {
         return instance.payload || '';
     }
+
+    const source = await rejectedSource(instance);
+    if (source !== undefined) return source;
 
     if (typeof instance.saveXML === 'function') {
         const result = await instance.saveXML({ format: true });
@@ -115,25 +150,22 @@ function destroyInstance(instance) {
 }
 
 export const DmnModelerInterop = {
-    createModeler: function (containerId, dmnXml) {
-        const ctor = getConstructor(['DmnJS', 'DmnModeler']);
+    createModeler: async function (containerId, dmnXml) {
+        const ctor = getConstructor(['DmnModeler']);
         if (!ctor) {
-            const fallback = fallbackInstance('DMN Modeler', containerId, dmnXml);
-            getElement(containerId)?.setAttribute('data-modeler-ready', 'true');
-            return fallback;
+            return fallbackInstance('DMN Modeler', containerId, dmnXml);
         }
 
         const modeler = new ctor({ container: `#${containerId}` });
-        getElement(containerId)?.setAttribute('data-modeler-ready', 'true');
-        importArtifact(modeler, dmnXml, 'bpmn.io DMN Modeler fallback')
-            .catch(err => console.error('DMN modeler import failed', err));
+        trackDiagram(modeler, containerId, 'DMN', true);
+        await importArtifact(modeler, dmnXml, 'bpmn.io DMN Modeler fallback');
         return modeler;
     },
     getXml: async function (modeler) {
         return await exportXml(modeler);
     },
     loadXml: async function (modeler, dmnXml) {
-        await importArtifact(modeler, dmnXml, 'bpmn.io DMN Modeler fallback');
+        return await importArtifact(modeler, dmnXml, 'bpmn.io DMN Modeler fallback');
     },
     addDecisionRule: async function (modeler) {
         await addDecisionRule(modeler);

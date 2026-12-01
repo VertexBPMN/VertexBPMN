@@ -59,8 +59,13 @@ export const FormViewerInterop = {
         }
 
         const form = new ctor({ container: getElement(containerId) });
-        form.__vertexFields = fields(schema);
-        await form.importSchema(schema, selectData(data, form.__vertexFields));
+        try {
+            form.__vertexFields = fields(schema);
+            await form.importSchema(schema, selectData(data, form.__vertexFields));
+        } catch (error) {
+            form.destroy();
+            throw error;
+        }
         return form;
     },
     loadJson: async function (form, formJson) {

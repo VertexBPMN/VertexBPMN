@@ -1,4 +1,5 @@
 @inject IJSRuntime JSRuntime
+@inject ISnackbar Snackbar
 @implements IAsyncDisposable
 
 <div class="bpmn-io-shell bpmn-io-shell-single" data-testid="form-builder-shell">
@@ -6,7 +7,9 @@
 </div>
 
 @code {
-    [Parameter] public string Json { get; set; } = "{}";
+    [Parameter] public string Json { get; set; } = """{"type":"default","components":[]}""";
+
+    public bool IsReady => _form is not null;
 
     private readonly string _canvasId = $"form-builder-{Guid.NewGuid():N}";
     private IJSObjectReference? _module;
@@ -20,17 +23,41 @@
             return;
 
         _module = await JSRuntime.ImportModuleAsync("./js/form-builder.js");
-        _form = await _module.InvokeEditorAsync<IJSObjectReference>("FormBuilderInterop.createForm", _canvasId, Json);
         _loadedJson = Json;
+        await TryLoadJsonAsync(Json);
         _initialized = true;
     }
 
     protected override async Task OnParametersSetAsync()
     {
-        if (_initialized && _module is not null && _form is not null && Json != _loadedJson)
+        if (_initialized && Json != _loadedJson)
         {
-            await _module.InvokeEditorAsync("FormBuilderInterop.loadJson", _form, Json);
             _loadedJson = Json;
+            await TryLoadJsonAsync(Json);
+        }
+    }
+
+    public async Task<bool> TryLoadJsonAsync(string json)
+    {
+        if (_module is null)
+        {
+            Snackbar.Add("The form editor is still loading.", Severity.Warning);
+            return false;
+        }
+
+        try
+        {
+            if (_form is null)
+                _form = await _module.InvokeEditorAsync<IJSObjectReference>("FormBuilderInterop.createForm", _canvasId, json);
+            else
+                await _module.InvokeEditorAsync("FormBuilderInterop.loadJson", _form, json);
+            _loadedJson = json;
+            return true;
+        }
+        catch (JSException exception)
+        {
+            Snackbar.Add($"Form import failed: {exception.Message.Split('\n')[0]}", Severity.Error);
+            return false;
         }
     }
 

@@ -130,11 +130,11 @@
     <div class="studio-bpmn-tools">
         <div class="studio-bpmn-tools__tabs" role="tablist" aria-label="BPMN tools">
             <button type="button" id="bpmn-tab-validation" role="tab" aria-selected="@AriaSelected(0)" aria-controls="bpmn-panel-validation" class="studio-bpmn-tools__tab @ToolTabClass(0)" @onclick="@(() => SelectToolTab(0))"><MudIcon Icon="@Icons.Material.Outlined.FactCheck" Size="Size.Small" />Validation</button>
-            <button type="button" id="bpmn-tab-xml" role="tab" aria-selected="@AriaSelected(1)" aria-controls="bpmn-panel-xml" class="studio-bpmn-tools__tab @ToolTabClass(1)" @onclick="@(() => SelectToolTab(1))"><MudIcon Icon="@Icons.Material.Outlined.Code" Size="Size.Small" />XML</button>
+            <button type="button" id="bpmn-tab-xml" role="tab" aria-selected="@AriaSelected(1)" aria-controls="bpmn-panel-xml" class="studio-bpmn-tools__tab @ToolTabClass(1)" @onclick="@(() => OpenPreviewAsync(1))"><MudIcon Icon="@Icons.Material.Outlined.Code" Size="Size.Small" />XML</button>
             <button type="button" id="bpmn-tab-connectors" role="tab" aria-selected="@AriaSelected(2)" aria-controls="bpmn-panel-connectors" class="studio-bpmn-tools__tab @ToolTabClass(2)" @onclick="@(() => SelectToolTab(2))"><MudIcon Icon="@Icons.Material.Outlined.Extension" Size="Size.Small" />Connectors</button>
             <button type="button" id="bpmn-tab-test-runs" role="tab" aria-selected="@AriaSelected(3)" aria-controls="bpmn-panel-test-runs" class="studio-bpmn-tools__tab @ToolTabClass(3)" @onclick="@(() => SelectToolTab(3))"><MudIcon Icon="@Icons.Material.Outlined.PlayCircle" Size="Size.Small" />Test runs</button>
             <button type="button" id="bpmn-tab-versions" role="tab" aria-selected="@AriaSelected(4)" aria-controls="bpmn-panel-versions" class="studio-bpmn-tools__tab @ToolTabClass(4)" @onclick="@(() => SelectToolTab(4))"><MudIcon Icon="@Icons.Material.Outlined.Difference" Size="Size.Small" />Versions</button>
-            <button type="button" id="bpmn-tab-viewer" role="tab" aria-selected="@AriaSelected(5)" aria-controls="bpmn-panel-viewer" class="studio-bpmn-tools__tab @ToolTabClass(5)" @onclick="@(() => SelectToolTab(5))"><MudIcon Icon="@Icons.Material.Outlined.Visibility" Size="Size.Small" />Viewer</button>
+            <button type="button" id="bpmn-tab-viewer" role="tab" aria-selected="@AriaSelected(5)" aria-controls="bpmn-panel-viewer" class="studio-bpmn-tools__tab @ToolTabClass(5)" @onclick="@(() => OpenPreviewAsync(5))"><MudIcon Icon="@Icons.Material.Outlined.Visibility" Size="Size.Small" />Viewer</button>
         </div>
         <div class="studio-bpmn-tools__panels">
         <section id="bpmn-panel-validation" role="tabpanel" aria-labelledby="bpmn-tab-validation" hidden="@(_activeToolTab != 0)">
@@ -167,7 +167,7 @@
                     <MudSpacer />
                     <MudButton Variant="Variant.Text" OnClick="RefreshXmlPreviewAsync">Refresh</MudButton>
                 </MudStack>
-                <MudTextField T="string" Value="_xmlPreview" ReadOnly="true" Lines="14" Variant="Variant.Outlined" Class="mt-2" />
+                <MudTextField T="string" Value="@_xmlPreview" ReadOnly="true" Lines="14" Variant="Variant.Outlined" Class="mt-2" />
             </div>
         </section>
 
@@ -526,7 +526,7 @@
 
         _activeToolTab = 0;
         _validationIssues = (await _modeler.GetValidationIssuesAsync()).ToList();
-        _xmlPreview = await _modeler.GetXmlAsync();
+        await RefreshXmlPreviewAsync();
         await _modeler.FocusElementAsync(_validationIssues.FirstOrDefault(issue => issue.Severity.Equals("error", StringComparison.OrdinalIgnoreCase))?.ElementId);
         Snackbar.Add(_validationIssues.Count == 0 ? "BPMN validation completed without issues." : $"BPMN validation found {_validationIssues.Count} issue(s).", _validationIssues.Count == 0 ? Severity.Success : Severity.Warning);
     }
@@ -703,6 +703,12 @@
     {
         _activeToolTab = index;
         _refreshViewerViewport = index == 5;
+    }
+
+    private async Task OpenPreviewAsync(int index)
+    {
+        SelectToolTab(index);
+        await RefreshXmlPreviewAsync();
     }
 
     private string? ToolTabClass(int index) => _activeToolTab == index ? "studio-bpmn-tools__tab--active" : null;

@@ -664,6 +664,10 @@ internal sealed class CliApplication
 		foreach (var item in imported.Report)
 		{
 			await _output.WriteLineAsync($"{item.Disposition}: {item.NodeName} - {item.Message}", cancellationToken);
+			if (item.Code is not null)
+			{
+				await _output.WriteLineAsync($"  Code: {item.Code}", cancellationToken);
+			}
 		}
 
 		return 0;

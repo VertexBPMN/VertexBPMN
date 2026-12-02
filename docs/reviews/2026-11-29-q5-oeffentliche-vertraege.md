@@ -60,3 +60,7 @@ Der eigenständige JSON-RPC-Adapter stellt fünf Methoden bereit. `bpmn.listProc
 ## Normumfang
 
 Dieser Vertragslauf umfasst die in den Fixtures definierten BPMN-, DMN- und CMMN-Modelle. Die separate Normabnahme dokumentiert 3.391 bestandene Level-2/3-Fälle des DMN-TCK an Revision `20274cd2ba9cad805db6114f331c743f4b2603a1`, 20 ausgewählte ausführbare MIWG-Modelle und die Ablehnung fehlender Abhängigkeiten. Für CMMN umfasst dieser Lauf den oben beschriebenen Lifecycle eines Modells mit Event Listener, Case File, Human Task und discretionary item. [Norm- und Runtime-Nachweis](2026-11-28-dotnet11-abnahme.md)
+
+## n8n-Import im Featurebranch vom 2. Dezember 2026
+
+Beide SDK-Überladungen verwenden weiterhin POST auf `/api/import/n8n`. Die Antwort enthält `bpmnXml` und `report`. Für jeden Eintrag bleiben `nodeName`, `nodeType`, `disposition` und `message` erhalten. Das zusätzliche optionale Stringfeld `code` identifiziert die Meldung unabhängig von ihrem Text. Der vierparametrige Berichtskonstruktor wird weiter unterstützt. Ältere Serverantworten werden mit `Code == null` gelesen. Die OpenAPI-Änderung beschränkt sich auf diese Eigenschaft. Die Tests im Checkout verwenden den SDK-Projektstand. [Vertragsprüfung](../../tests/VertexBPMN.Tests/Integration/Api/N8nPublicContractTests.cs)

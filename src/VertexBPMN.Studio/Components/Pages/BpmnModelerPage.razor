@@ -18,7 +18,6 @@
 @inject VertexBPMN.Studio.Services.ActiveEngineService ActiveEngineService
 @inject IJSRuntime JSRuntime
 @inject IWebHostEnvironment HostEnvironment
-@inject IHttpClientFactory HttpClientFactory
 @inherits SubscribedStudioComponent
 
 <PageTitle>BPMN Modeler</PageTitle>
@@ -37,7 +36,7 @@
                 Import BPMN
             </label>
             <InputFile id="bpmn-import-file" data-testid="bpmn-import-file" OnChange="ImportBpmnAsync" accept=".bpmn,.xml,application/xml,text/xml" style="display:none" />
-            <label class="mud-button-root mud-button mud-button-outlined mud-button-outlined-secondary mud-button-outlined-size-medium mud-ripple" for="n8n-import-file">
+            <label class="mud-button-root mud-button mud-button-outlined mud-button-outlined-secondary mud-button-outlined-size-medium mud-ripple" for="n8n-import-file" aria-busy="@(_pendingN8nImports > 0 ? "true" : "false")">
                 <MudIcon Icon="@Icons.Material.Filled.AccountTree" Size="Size.Small" Class="me-2" />
                 Import n8n
             </label>
@@ -67,14 +66,29 @@
         </MudPaper>
     }
 
+    @if (_n8nImportError is not null)
+    {
+        <MudAlert Severity="Severity.Error" role="alert" data-testid="n8n-import-error">@_n8nImportError</MudAlert>
+    }
     @if (_n8nImportReport.Count > 0)
     {
         <MudPaper Class="pa-4" data-testid="n8n-import-report">
             <MudText Typo="Typo.h6">n8n import report</MudText>
+            <MudStack Row="true" Wrap="Wrap.Wrap" Spacing="3">
+                @foreach (var disposition in ImportDispositions)
+                {
+                    <span>@disposition @_n8nImportReport.Count(row => row.Disposition == disposition)</span>
+                }
+            </MudStack>
             @foreach (var item in _n8nImportReport)
             {
                 <MudAlert Dense="true" Severity="@(item.Disposition switch { "Migrated" => Severity.Success, "NeedsReview" => Severity.Warning, _ => Severity.Error })" Class="mt-2">
-                    <strong>@item.NodeName</strong> (@item.NodeType): @item.Message
+                    <strong>@item.NodeName</strong> (@item.NodeType)
+                    @if (item.Code is not null)
+                    {
+                        <code>@item.Code</code>
+                    }
+                    <span>@item.Message</span>
                 </MudAlert>
             }
         </MudPaper>
@@ -260,7 +274,12 @@
     private string _nodeSearch = string.Empty;
     private string _xmlPreview = FallbackBpmn;
     private List<StudioValidationIssue> _validationIssues = [];
-    private IReadOnlyList<N8nImportReportItem> _n8nImportReport = [];
+    private static readonly string[] ImportDispositions = ["Migrated", "NeedsReview", "Unsupported"];
+    private IReadOnlyList<VertexBPMN.Sdk.N8nImportReportItem> _n8nImportReport = [];
+    private string? _n8nImportError;
+    private long _documentVersion;
+    private int _pendingN8nImports;
+    private Guid? _requestedDraft;
     private IReadOnlyList<ProcessDefinition> _deployedDefinitions = [];
     private string? _selectedVersionId;
     private string? _versionDiff;
@@ -405,24 +424,29 @@
 
     protected override void ReleaseSubscriptions()
     {
+        BeginDocumentChange();
         ActiveEngineService.OnChange -= OnEngineStatusChanged;
         TenantContext.Changed -= OnTenantChanged;
     }
 
     protected override async Task OnParametersSetAsync()
     {
-        if (ModelingDraftId is { } id && _loadedModelingDraft != id)
+        if (ModelingDraftId == _requestedDraft) return;
+        _requestedDraft = ModelingDraftId;
+        if (ModelingDraftId is { } id)
         {
+            var version = BeginDocumentChange();
             try
             {
                 var draft = await ModelingClient.GetModelingDraftAsync(id);
+                if (version != _documentVersion) return;
                 if (draft.BpmnXml is null) { Navigation.NotFound(); return; }
                 _bpmnXml = _xmlPreview = draft.BpmnXml;
                 _loadedModelingDraft = id;
             }
-            catch (HttpRequestException) { Navigation.NotFound(); }
+            catch (HttpRequestException) { if (version == _documentVersion) Navigation.NotFound(); }
         }
-        else if (!ModelingDraftId.HasValue && _loadedModelingDraft.HasValue)
+        else
         {
             _loadedModelingDraft = null;
             await LoadBpmnXml(showNotification: false);
@@ -433,6 +457,7 @@
     {
         await InvokeAsync(async () =>
         {
+            BeginDocumentChange();
             await LoadConnectorTemplatesAsync();
             await LoadDecisionOptionsAsync();
             await LoadAgentProfilesAsync();
@@ -567,31 +592,65 @@
             return;
         }
 
+        var version = BeginDocumentChange();
         await using var stream = StudioModelUpload.OpenReadStream(file);
         using var reader = new StreamReader(stream);
-        _bpmnXml = await reader.ReadToEndAsync();
+        var xml = await reader.ReadToEndAsync();
+        if (version != _documentVersion) return;
+        _bpmnXml = xml;
         _xmlPreview = _bpmnXml;
         _validationIssues = [];
         Snackbar.Add($"Imported {file.Name}.", Severity.Success);
     }
 
+    private long BeginDocumentChange()
+    {
+        _n8nImportReport = [];
+        _n8nImportError = null;
+        return ++_documentVersion;
+    }
+
     private async Task ImportN8nAsync(InputFileChangeEventArgs args)
     {
+        var version = BeginDocumentChange();
+        var tenantId = TenantContext.CurrentTenantId;
+        bool IsCurrent() => version == _documentVersion && tenantId == TenantContext.CurrentTenantId;
         var file = args.File;
-        if (file.Size > 10 * 1024 * 1024) { Snackbar.Add("n8n files must not exceed 10 MB.", Severity.Warning); return; }
-        await using var stream = StudioModelUpload.OpenReadStream(file);
-        using var reader = new StreamReader(stream);
-        var workflowJson = await reader.ReadToEndAsync();
+        if (file.Size > StudioModelUpload.MaximumBytes)
+        {
+            _n8nImportError = "n8n files must not exceed 10 MB.";
+            return;
+        }
+
+        _pendingN8nImports++;
         try
         {
-            var response = await HttpClientFactory.CreateClient("VertexBPMN.Api").PostAsJsonAsync("api/import/n8n", new { workflowJson, tenantId = TenantContext.CurrentTenantId });
-            response.EnsureSuccessStatusCode();
-            var result = await response.Content.ReadFromJsonAsync<N8nImportResponse>();
-            if (result is null) throw new InvalidOperationException("The importer returned no result.");
-            _bpmnXml = result.BpmnXml; _xmlPreview = result.BpmnXml; _n8nImportReport = result.Report ?? []; _validationIssues = [];
+            await using var stream = StudioModelUpload.OpenReadStream(file);
+            using var reader = new StreamReader(stream);
+            var workflowJson = await reader.ReadToEndAsync();
+            if (!IsCurrent()) return;
+            var result = await ModelingClient.ImportN8nWorkflowAsync(workflowJson, tenantId);
+            if (!IsCurrent()) return;
+            if (result is null) { _n8nImportError = "The importer returned no result."; return; }
+            _bpmnXml = result.BpmnXml;
+            _xmlPreview = result.BpmnXml;
+            _n8nImportReport = result.Report ?? [];
+            _validationIssues = [];
             Snackbar.Add($"Imported n8n workflow {file.Name}.", Severity.Success);
         }
-        catch (Exception exception) { Snackbar.Add($"n8n import failed: {exception.Message}", Severity.Error); }
+        catch (Exception ex) when (ex is HttpRequestException or JsonException or IOException or ArgumentException or OperationCanceledException or JSException)
+        {
+            if (IsCurrent())
+            {
+                _n8nImportError = ex is HttpRequestException { StatusCode: { } status }
+                    ? $"The n8n import request failed (HTTP {(int)status})."
+                    : "The n8n workflow could not be imported.";
+            }
+        }
+        finally
+        {
+            _pendingN8nImports--;
+        }
     }
 
     private async Task LoadDeployedDefinitionsAsync()
@@ -675,11 +734,13 @@
         if (string.IsNullOrWhiteSpace(_selectedVersionId))
             return;
 
+        var version = BeginDocumentChange();
         try
         {
             var deployedXml = await RepositoryService.GetProcessDefinitionXmlAsync(
                 _selectedVersionId,
                 TenantContext.CurrentTenantId);
+            if (version != _documentVersion) return;
             if (string.IsNullOrWhiteSpace(deployedXml))
                 throw new InvalidOperationException("The deployed version contains no BPMN XML.");
 
@@ -691,7 +752,8 @@
         }
         catch (Exception exception)
         {
-            Snackbar.Add($"BPMN version could not be loaded: {exception.Message}", Severity.Error);
+            if (version == _documentVersion)
+                Snackbar.Add($"BPMN version could not be loaded: {exception.Message}", Severity.Error);
         }
     }
 
@@ -749,15 +811,19 @@
 
     private async Task LoadBpmnXml(bool showNotification = true)
     {
+        var version = BeginDocumentChange();
         try
         {
             var templatePath = Path.Combine(HostEnvironment.WebRootPath, "data", "DefaultBpmn.xml");
-            _bpmnXml = await File.ReadAllTextAsync(templatePath);
+            var xml = await File.ReadAllTextAsync(templatePath);
+            if (version != _documentVersion) return;
+            _bpmnXml = xml;
             if (showNotification)
                 Snackbar.Add("BPMN template loaded.", Severity.Info);
         }
         catch (Exception ex)
         {
+            if (version != _documentVersion) return;
             _bpmnXml = FallbackBpmn;
             if (showNotification)
                 Snackbar.Add($"DefaultBpmn.xml not found. Using fallback. ({ex.Message})", Severity.Warning);
@@ -774,7 +840,9 @@
     private async Task OpenGitXmlAsync(string xml)
     {
         if (_modeler is null) throw new InvalidOperationException("The BPMN editor is not ready.");
+        var version = BeginDocumentChange();
         await _modeler.LoadDocumentAsync(xml);
+        if (version != _documentVersion) return;
         _bpmnXml = xml;
         _xmlPreview = xml;
     }
@@ -787,6 +855,4 @@
 
     private sealed record LowCodeNode(string Kind, string Name, string Category, string Icon);
     private sealed record LowCodePattern(string Id, string Name);
-    private sealed record N8nImportResponse(string BpmnXml, IReadOnlyList<N8nImportReportItem>? Report);
-    private sealed record N8nImportReportItem(string NodeName, string NodeType, string Disposition, string Message);
 }

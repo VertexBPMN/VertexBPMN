@@ -1,0 +1,18 @@
+{
+  "name": "code",
+  "nodes": [
+    {
+      "name": "Step",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 1,
+      "parameters": {
+        "jsCode": "/* fixture */"
+      },
+      "position": [
+        0,
+        0
+      ]
+    }
+  ],
+  "connections": {}
+}

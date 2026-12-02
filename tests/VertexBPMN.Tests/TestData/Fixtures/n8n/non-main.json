@@ -1,0 +1,47 @@
+{
+  "name": "non-main",
+  "nodes": [
+    {
+      "name": "source",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "parameters": {},
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "name": "target",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "parameters": {},
+      "position": [
+        220,
+        0
+      ]
+    }
+  ],
+  "connections": {
+    "source": {
+      "main": [
+        [
+          {
+            "node": "target",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ],
+      "ai_tool": [
+        [
+          {
+            "node": "target",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  }
+}

@@ -1,0 +1,27 @@
+{
+  "name": "http-headers",
+  "nodes": [
+    {
+      "name": "Step",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "parameters": {
+        "url": "https://example.test/items",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-Example",
+              "value": "synthetic"
+            }
+          ]
+        }
+      },
+      "position": [
+        0,
+        0
+      ]
+    }
+  ],
+  "connections": {}
+}

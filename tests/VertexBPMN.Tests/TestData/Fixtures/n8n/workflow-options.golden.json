@@ -1,0 +1,11 @@
+{
+  "dispositions": {
+    "Migrated": 1,
+    "NeedsReview": 1,
+    "Unsupported": 0
+  },
+  "codes": {
+    "N8N_MANUAL_START": 1,
+    "N8N_WORKFLOW_SETTINGS": 1
+  }
+}

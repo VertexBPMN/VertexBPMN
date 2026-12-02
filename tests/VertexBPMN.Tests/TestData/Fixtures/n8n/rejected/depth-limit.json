@@ -1,0 +1,16 @@
+{
+  "nodes": [
+    {
+      "name": "one",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 1,
+      "parameters": {
+        "settings": {
+          "level1": {
+            "level2": true
+          }
+        }
+      }
+    }
+  ]
+}

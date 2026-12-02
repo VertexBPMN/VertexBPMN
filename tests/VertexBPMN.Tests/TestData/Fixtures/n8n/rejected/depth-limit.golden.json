@@ -1,0 +1,6 @@
+{
+  "limits": {
+    "maxDepth": 4
+  },
+  "failure": "JsonException"
+}

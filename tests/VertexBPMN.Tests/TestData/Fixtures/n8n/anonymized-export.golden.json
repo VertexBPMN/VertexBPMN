@@ -1,0 +1,13 @@
+{
+  "dispositions": {
+    "Migrated": 0,
+    "NeedsReview": 3,
+    "Unsupported": 7
+  },
+  "codes": {
+    "N8N_NODE_UNSUPPORTED": 7,
+    "N8N_SCHEDULE_REVIEW": 1,
+    "N8N_SET_FIELDS": 1,
+    "N8N_WORKFLOW_SETTINGS": 1
+  }
+}

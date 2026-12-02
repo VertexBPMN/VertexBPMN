@@ -1,0 +1,19 @@
+{
+  "name": "http-static",
+  "nodes": [
+    {
+      "name": "Step",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "parameters": {
+        "url": "https://example.test/items",
+        "method": "GET"
+      },
+      "position": [
+        0,
+        0
+      ]
+    }
+  ],
+  "connections": {}
+}

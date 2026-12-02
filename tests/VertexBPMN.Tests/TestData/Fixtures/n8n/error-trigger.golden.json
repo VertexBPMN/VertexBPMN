@@ -1,0 +1,10 @@
+{
+  "dispositions": {
+    "Migrated": 0,
+    "NeedsReview": 0,
+    "Unsupported": 1
+  },
+  "codes": {
+    "N8N_ERROR_TRIGGER_UNSUPPORTED": 1
+  }
+}

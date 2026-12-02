@@ -1,0 +1,10 @@
+{
+  "dispositions": {
+    "Migrated": 0,
+    "NeedsReview": 1,
+    "Unsupported": 0
+  },
+  "codes": {
+    "N8N_MERGE_REVIEW": 1
+  }
+}

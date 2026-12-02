@@ -1,0 +1,19 @@
+{
+  "name": "interval",
+  "nodes": [
+    {
+      "name": "Step",
+      "type": "n8n-nodes-base.interval",
+      "typeVersion": 1,
+      "parameters": {
+        "interval": 2,
+        "unit": "minutes"
+      },
+      "position": [
+        0,
+        0
+      ]
+    }
+  ],
+  "connections": {}
+}

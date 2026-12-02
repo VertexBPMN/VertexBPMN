@@ -76,7 +76,7 @@ Die Full-Product-Support-Suite umfasst 47 reguläre Verträge und vier externe R
 - **Identity und Tenancy:** Benutzer, Gruppen, Autorisierung, Tenant-Verwaltung sowie Camunda-orientierte Ressourcen für bestehende Integrationen
 - **Webhook Ingress:** authentifizierter externer Eingang mit Korrelation in die persistente Runtime
 - **Feature- und Dependency-Konfiguration:** API-gesteuerte Feature Flags und persistente Dependency Registry mit sicherer Konfigurationspriorität
-- **n8n-Import.** Statische HTTP-Requests mit unterstützter Methode und URL lassen sich als ausführbare BPMN-Service-Tasks importieren. Für dynamische URLs, Authentifizierung und weitere Optionen markiert der Importer die erforderliche Nacharbeit. [Import- und Ausführungsvertrag](tests/VertexBPMN.Tests/Acceptance/ImportedConnectorBindingExecutionTests.cs)
+- **n8n-Import.** Studio, REST, SDK und CLI wandeln n8n-Exporte in BPMN um. Der Bericht weist pro Knoten die Abbildung und nötige Nacharbeit aus. Lokal geprüft wurden 47 Workflows und sechs Prozessläufe mit SQLite und HTTP. Mit `vertexbpmn import-n8n workflow.json output.bpmn tenant-a` schreibt die CLI das Diagramm. [Runbook und Berichtscodes](docs/runbooks/n8n-import.md) · [Abnahme und Testbefehle](docs/reviews/2026-12-02-n8n-import-abnahme.md)
 
 ## Passkeys mit Keycloak
 

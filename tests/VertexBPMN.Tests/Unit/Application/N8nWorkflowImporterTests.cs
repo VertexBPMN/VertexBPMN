@@ -40,7 +40,7 @@ public sealed class N8nWorkflowImporterTests
         { "name": "Webhook flow", "nodes": [
           { "name": "Webhook", "type": "n8n-nodes-base.webhook" },
           { "name": "Request", "type": "n8n-nodes-base.httpRequest", "credentials": { "httpBasicAuth": { "id": "vertex-http", "name": "HTTP Basic" } } },
-          { "name": "Check", "type": "n8n-nodes-base.if", "parameters": { "conditions": { "string": [{ "value1": "={{ $json.status }}", "operation": "equals", "value2": "approved" }] } } },
+          { "name": "Check", "type": "n8n-nodes-base.if", "parameters": { "conditions": { "string": [{ "value1": "={{ $json.status }}", "operation": "equal", "value2": "approved" }] } } },
           { "name": "Unknown", "type": "n8n-nodes-base.code" }
         ], "connections": {
           "Webhook": { "main": [[{ "node": "Request" }]] },
@@ -56,7 +56,8 @@ public sealed class N8nWorkflowImporterTests
 		Assert.Contains("vertex:connector=\"http\"", result.BpmnXml, StringComparison.Ordinal);
 		Assert.Contains("vertex:credentialRef=\"vertex-http\"", result.BpmnXml, StringComparison.Ordinal);
 		Assert.Contains("exclusiveGateway", result.BpmnXml, StringComparison.Ordinal);
-		Assert.Contains("status == \"approved\"", result.BpmnXml, StringComparison.Ordinal);
+		Assert.Equal("(this?.[\"status\"] === \"approved\")",
+			System.Xml.Linq.XDocument.Parse(result.BpmnXml).Descendants().Single(e => e.Name.LocalName == "conditionExpression").Value);
 		Assert.Contains("default=\"flow_", result.BpmnXml, StringComparison.Ordinal);
 		Assert.Contains(result.Report, item => item.Disposition == N8nImportDisposition.Migrated && item.NodeName == "Check");
 		Assert.Contains(result.Report, item => item.Disposition == N8nImportDisposition.Unsupported);

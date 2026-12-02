@@ -1,0 +1,25 @@
+{
+  "name": "set-modern",
+  "nodes": [
+    {
+      "name": "Step",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "name": "status",
+              "value": "synthetic"
+            }
+          ]
+        }
+      },
+      "position": [
+        0,
+        0
+      ]
+    }
+  ],
+  "connections": {}
+}

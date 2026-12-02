@@ -233,8 +233,29 @@ public sealed class StudioUiTestHost : IAsyncLifetime
 	private static readonly string[] AllHttpMethods = ["GET", "POST", "PUT", "DELETE", "PATCH"];
 	private static readonly string[] HttpRequestServiceTaskAppliesTo = ["bpmn:ServiceTask"];
 
+	internal Func<CancellationToken, Task>? BeforeN8nImportAsync { get; set; }
+
 	private void MapApiContracts(WebApplication app)
 	{
+		app.MapPost("/api/import/n8n", async (N8nUpload request, CancellationToken cancellationToken) =>
+		{
+			if (BeforeN8nImportAsync is { } beforeImport)
+			{
+				await beforeImport(cancellationToken);
+			}
+			try
+			{
+				return Results.Json(new VertexBPMN.Application.Import.N8nWorkflowImporter().Import(request.WorkflowJson));
+			}
+			catch (System.Text.Json.JsonException)
+			{
+				return Results.Problem(statusCode: 400, title: "Invalid n8n JSON.");
+			}
+			catch (ArgumentException)
+			{
+				return Results.Problem(statusCode: 400, title: "Invalid n8n workflow.");
+			}
+		});
 		MapContractReviewEndpoints(app);
 		MapRepositoryEndpoints(app);
 		MapRuntimeEndpoints(app);
@@ -242,6 +263,8 @@ public sealed class StudioUiTestHost : IAsyncLifetime
 		MapVisualDebugEndpoints(app);
 		app.MapMethods("/api/{**path}", AllHttpMethods, () => Results.Json(Array.Empty<object>()));
 	}
+
+	private sealed record N8nUpload(string WorkflowJson);
 
 	private static void MapContractReviewEndpoints(WebApplication app)
 	{

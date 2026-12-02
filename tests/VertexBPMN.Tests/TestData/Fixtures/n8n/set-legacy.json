@@ -1,0 +1,25 @@
+{
+  "name": "set-legacy",
+  "nodes": [
+    {
+      "name": "Step",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 1,
+      "parameters": {
+        "values": {
+          "number": [
+            {
+              "name": "count",
+              "value": 1
+            }
+          ]
+        }
+      },
+      "position": [
+        0,
+        0
+      ]
+    }
+  ],
+  "connections": {}
+}

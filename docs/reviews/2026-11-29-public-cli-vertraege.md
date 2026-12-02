@@ -34,3 +34,7 @@ Das Werkzeug verwendet die eingebettete Engine. Für `dashboard` und `studio` ve
 Die paketierte CLI bestätigt `register-dmn` und `register-cmmn` an der Konsole. In beiden Fällen blieb die entsprechende Definition nach Prozessende in der Datenbank aus. Auf dem korrigierten Branch liest der Treiber das registrierte XML bytegenau über eine neue Datenbankverbindung zurück. Die CLI verwendet für DMN das Decision-Repository ohne Mandantenangabe und für CMMN die persistente Case-Runtime im Mandanten `default`. `deploy-dmn` verwendet den eigenständigen Deployment-Vertrag mit explizitem Mandanten.
 
 `execute-case` wird über den Dateieinstieg und den erzeugten verteilten Case-Verlauf belegt. Für einen vollständigen persistenten Case-Lifecycle gelten die separaten Tests der Case-API. [CMMN-Laufzeit](../../src/VertexBPMN.Engine/Execution/PersistentCaseExecutionRuntime.cs)
+
+## n8n-Bericht im Featurebranch vom 2. Dezember 2026
+
+`import-n8n <workflow-json> [output-bpmn] [tenant]` schreibt weiterhin die BPMN-Datei und die bisherige Ergebniszeile. Auf jede bestehende Berichtszeile mit Disposition, Knotennamen und Nachricht folgt bei vorhandenem Code eine zusätzliche, eingerückte Zeile, zum Beispiel `  Code: N8N_MANUAL_START`. Der reguläre erfolgreiche Import liefert weiterhin Exit 0. Die lokale Vertragsprüfung ruft den CLI-Befehl über denselben Dispatcher auf und prüft Ausgabe und BPMN-Datei. [Vertragsprüfung](../../tests/VertexBPMN.Tests/Integration/Api/N8nPublicContractTests.cs)

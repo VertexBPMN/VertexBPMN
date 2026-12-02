@@ -1,0 +1,6 @@
+{
+  "limits": {
+    "maxBytes": 70
+  },
+  "failure": "ArgumentException"
+}

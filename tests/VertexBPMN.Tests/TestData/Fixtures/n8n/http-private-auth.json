@@ -1,0 +1,19 @@
+{
+  "name": "http-private-auth",
+  "nodes": [
+    {
+      "name": "Step",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "parameters": {
+        "url": "https://example.test/items",
+        "authentication": "PRIVATE_N8N_CORPUS"
+      },
+      "position": [
+        0,
+        0
+      ]
+    }
+  ],
+  "connections": {}
+}

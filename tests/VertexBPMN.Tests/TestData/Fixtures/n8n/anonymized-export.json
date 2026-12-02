@@ -1,0 +1,122 @@
+{
+  "name": "anonymized-export",
+  "nodes": [
+    {
+      "name": "Step 01",
+      "type": "n8n-nodes-base.cron",
+      "typeVersion": 1,
+      "parameters": {
+        "triggerTimes": {
+          "item": [
+            {
+              "hour": 8
+            }
+          ]
+        }
+      },
+      "position": [
+        620,
+        750
+      ]
+    },
+    {
+      "name": "Step 02",
+      "type": "n8n-nodes-base.hackerNews",
+      "typeVersion": 1,
+      "parameters": {},
+      "position": [
+        820,
+        750
+      ]
+    },
+    {
+      "name": "Step 03",
+      "type": "n8n-nodes-base.function",
+      "typeVersion": 1,
+      "parameters": {},
+      "position": [
+        1020,
+        750
+      ]
+    },
+    {
+      "name": "Step 04",
+      "type": "n8n-nodes-base.lingvaNex",
+      "typeVersion": 1,
+      "parameters": {},
+      "position": [
+        1220,
+        750
+      ]
+    },
+    {
+      "name": "Step 05",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 1,
+      "parameters": {
+        "values": {
+          "string": [
+            {
+              "name": "field1",
+              "value": "example"
+            },
+            {
+              "name": "field2",
+              "value": "example"
+            }
+          ]
+        },
+        "options": {},
+        "keepOnlySet": true
+      },
+      "position": [
+        1420,
+        750
+      ]
+    },
+    {
+      "name": "Step 06",
+      "type": "n8n-nodes-base.airtable",
+      "typeVersion": 1,
+      "parameters": {},
+      "position": [
+        1620,
+        850
+      ]
+    },
+    {
+      "name": "Step 07",
+      "type": "n8n-nodes-base.function",
+      "typeVersion": 1,
+      "parameters": {},
+      "position": [
+        1620,
+        650
+      ]
+    },
+    {
+      "name": "Step 08",
+      "type": "n8n-nodes-base.vonage",
+      "typeVersion": 1,
+      "parameters": {},
+      "position": [
+        1820,
+        650
+      ]
+    },
+    {
+      "name": "Step 09",
+      "type": "n8n-nodes-base.stopAndError",
+      "typeVersion": 1,
+      "parameters": {},
+      "position": [
+        1000,
+        400
+      ]
+    }
+  ],
+  "connections": {},
+  "settings": {
+    "executionOrder": "v1"
+  }
+}

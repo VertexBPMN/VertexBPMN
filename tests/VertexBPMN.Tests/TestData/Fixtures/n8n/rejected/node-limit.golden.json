@@ -1,0 +1,6 @@
+{
+  "limits": {
+    "maxNodes": 1
+  },
+  "failure": "ArgumentException"
+}

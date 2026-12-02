@@ -1,0 +1,16 @@
+{
+  "name": "community-trigger",
+  "nodes": [
+    {
+      "name": "Step",
+      "type": "community.webhook",
+      "typeVersion": 1,
+      "parameters": {},
+      "position": [
+        0,
+        0
+      ]
+    }
+  ],
+  "connections": {}
+}

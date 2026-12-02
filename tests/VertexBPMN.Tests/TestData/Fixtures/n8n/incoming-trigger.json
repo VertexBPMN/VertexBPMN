@@ -1,0 +1,38 @@
+{
+  "name": "incoming-trigger",
+  "nodes": [
+    {
+      "name": "first",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "parameters": {},
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "name": "second",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 1,
+      "parameters": {},
+      "position": [
+        220,
+        0
+      ]
+    }
+  ],
+  "connections": {
+    "first": {
+      "main": [
+        [
+          {
+            "node": "second",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  }
+}

@@ -1,0 +1,16 @@
+{
+  "name": "no-op",
+  "nodes": [
+    {
+      "name": "Step",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "parameters": {},
+      "position": [
+        0,
+        0
+      ]
+    }
+  ],
+  "connections": {}
+}

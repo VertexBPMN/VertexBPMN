@@ -1,0 +1,28 @@
+{
+  "nodes": [
+    {
+      "name": "a",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "parameters": {}
+    }
+  ],
+  "connections": {
+    "a": {
+      "main": [
+        [
+          {
+            "node": "a",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "a",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  }
+}

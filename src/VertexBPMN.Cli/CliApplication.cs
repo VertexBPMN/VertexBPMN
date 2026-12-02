@@ -657,13 +657,17 @@ internal sealed class CliApplication
 	{
 		RequireArguments(args, 2);
 		var importTenant = args.Length > 3 ? args[3] : "default";
-		var imported = _n8nImporter.Import(await ReadFileAsync(args[1]), await _credentialService.ListAsync(importTenant, cancellationToken));
+		var imported = await _n8nImporter.ImportAsync(await ReadFileAsync(args[1]), await _credentialService.ListAsync(importTenant, cancellationToken), importTenant, _repositoryService, cancellationToken);
 		var outputPath = args.Length > 2 ? args[2] : Path.ChangeExtension(args[1], ".bpmn");
 		await File.WriteAllTextAsync(outputPath, imported.BpmnXml, cancellationToken);
 		await _output.WriteLineAsync($"n8n workflow imported: {outputPath}", cancellationToken);
 		foreach (var item in imported.Report)
 		{
 			await _output.WriteLineAsync($"{item.Disposition}: {item.NodeName} - {item.Message}", cancellationToken);
+			if (item.Code is not null)
+			{
+				await _output.WriteLineAsync($"  Code: {item.Code}", cancellationToken);
+			}
 		}
 
 		return 0;

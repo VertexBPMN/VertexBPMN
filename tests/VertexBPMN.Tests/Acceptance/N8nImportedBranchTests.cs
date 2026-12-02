@@ -11,6 +11,7 @@ using VertexBPMN.Infrastructure.Persistence;
 
 namespace VertexBPMN.Tests.Acceptance;
 
+[Collection(nameof(N8nConditionExecutionCollection))]
 public sealed class N8nImportedBranchTests
 {
 	[Theory]

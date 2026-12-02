@@ -1,0 +1,5 @@
+{
+  "kind": "feature",
+  "title": "Elemente direkt im Studio auswählen",
+  "description": "Die Elementbibliotheken der BPMN-, DMN-, CMMN- und Formular-Editoren bieten die zum jeweiligen Modell passenden Elemente zum Einfügen an."
+}

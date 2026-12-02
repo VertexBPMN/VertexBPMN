@@ -7,31 +7,88 @@ on:
   pull_request:
     branches: [master]
   workflow_dispatch:
+    inputs:
+      master_commit:
+        description: Optional full master commit to qualify (empty runs validation only)
+        type: string
+        required: false
 
 permissions:
   contents: read
 
 concurrency:
-  group: vertexbpmn-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  group: vertexbpmn-${{ github.workflow }}-${{ (github.event_name == 'workflow_dispatch' && inputs.master_commit != '' || startsWith(github.ref, 'refs/tags/v')) && 'releases' || github.ref }}
+  queue: max
+
+env:
+  SOURCE_SHA: ${{ inputs.master_commit || github.sha }}
 
 jobs:
-  build:
-    name: Build and test
+  dispatch:
+    name: Queue each master merge
+    if: github.event_name == 'push' && github.ref == 'refs/heads/master' && github.repository == 'VertexBPMN/VertexBPMN'
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    permissions:
+      contents: read
+      pull-requests: read
+      actions: write
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          BEFORE: ${{ github.event.before }}
+        run: python3 scripts/releases/release.py dispatch "$BEFORE" "$GITHUB_SHA"
+
+  build:
+    if: github.event_name != 'push' || github.ref != 'refs/heads/master' || github.repository != 'VertexBPMN/VertexBPMN'
+    name: Build and test
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      publish: ${{ steps.plan.outputs.publish }}
+      version: ${{ steps.plan.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Select merged source from master
+        if: github.event_name == 'workflow_dispatch' && inputs.master_commit != ''
+        run: |
+          test "$GITHUB_REF" = refs/heads/master
+          [[ "$SOURCE_SHA" =~ ^[0-9a-f]{40}$ ]]
+          git merge-base --is-ancestor "$SOURCE_SHA" origin/master
+          git switch --detach "$SOURCE_SHA"
+
+      - name: Test release automation
+        run: python3 -m unittest discover -s scripts/releases -p 'test_*.py'
+
+      - name: Plan release or package preview
+        id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/releases/release.py plan artifacts/release
 
       - uses: actions/setup-dotnet@v6
         with:
           global-json-file: global.json
 
       - name: Restore
-        run: dotnet restore VertexBPMN.sln -p:NuGetAudit=false
+        env:
+          RELEASE_VERSION: ${{ steps.plan.outputs.version }}
+        run: dotnet restore VertexBPMN.sln -p:NuGetAudit=false -p:VertexReleaseVersion="$RELEASE_VERSION"
 
       - name: Build
-        run: dotnet build VertexBPMN.sln --configuration Release --no-restore -p:SkipBpmnIoAssetBuild=true -m:1 --disable-build-servers
+        env:
+          RELEASE_VERSION: ${{ steps.plan.outputs.version }}
+        run: dotnet build VertexBPMN.sln -p:VertexReleaseVersion="$RELEASE_VERSION" -p:RepositoryCommit="$SOURCE_SHA" --configuration Release --no-restore -p:SkipBpmnIoAssetBuild=true -m:1 --disable-build-servers
 
       - name: Validate Bicep IaC (P5)
         run: |
@@ -71,57 +128,118 @@ jobs:
           dotnet test --project tests/VertexBPMN.Authentication.Tests/VertexBPMN.Authentication.Tests.csproj -c Release --no-build --no-restore
           dotnet test --project tests/VertexBPMN.EditorValidation.Tests/VertexBPMN.EditorValidation.Tests.csproj -c Release --no-build --no-restore
 
-      - name: Pack SDK and CLI
-        if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
-        shell: bash
+      - name: Pack and verify SDK and CLI
+        env:
+          RELEASE_VERSION: ${{ steps.plan.outputs.version }}
         run: |
-          version="${GITHUB_REF_NAME#v}"
           for project in src/VertexBPMN.Sdk/VertexBPMN.Sdk.csproj src/VertexBPMN.Cli/VertexBPMN.Cli.csproj; do
-            build_version=$(dotnet msbuild "$project" -nologo -p:Configuration=Release -getProperty:Version)
-            if [[ "$build_version" != "$version" ]]; then
-              echo "::error::$project has build version $build_version, tag requires $version"
-              exit 1
-            fi
-            dotnet pack "$project" --configuration Release --no-build --no-restore -p:PackageVersion="$version" --output artifacts/nuget
+            dotnet pack "$project" -c Release --no-build --no-restore -p:VertexReleaseVersion="$RELEASE_VERSION" -p:RepositoryCommit="$SOURCE_SHA" --output artifacts/release
           done
+          python3 scripts/releases/release.py verify artifacts/release
 
-      - name: Upload release packages
-        if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
-        uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@v7
+        if: steps.plan.outputs.publish == 'true'
         with:
-          name: vertexbpmn-nuget
-          path: artifacts/nuget/*.nupkg
+          name: vertexbpmn-release
+          path: artifacts/release
           if-no-files-found: error
+          overwrite: true
           retention-days: 14
+
+  reserve:
+    name: Reserve release tag
+    needs: build
+    if: needs.build.outputs.publish == 'true' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/master') && github.repository == 'VertexBPMN/VertexBPMN'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ env.SOURCE_SHA }}
+      - name: Bind version to tested commit
+        env:
+          TAG: v${{ needs.build.outputs.version }}
+        run: |
+          if git ls-remote --exit-code origin "refs/tags/$TAG"; then
+            git fetch --no-tags origin "refs/tags/$TAG"
+            test "$(git rev-parse 'FETCH_HEAD^{commit}')" = "$SOURCE_SHA"
+          else
+            git push origin "$SOURCE_SHA:refs/tags/$TAG"
+          fi
 
   publish:
     name: Publish SDK and CLI to NuGet
-    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
-    needs: build
+    needs: reserve
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 40
     permissions:
       contents: read
       id-token: write
     steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ env.SOURCE_SHA }}
+          persist-credentials: false
       - uses: actions/setup-dotnet@v6
         with:
-          dotnet-version: 11.0.x
-
+          global-json-file: global.json
       - uses: actions/download-artifact@v8
         with:
-          name: vertexbpmn-nuget
-          path: artifacts/nuget
-
+          name: vertexbpmn-release
+          path: artifacts/release
+      - run: python3 scripts/releases/release.py verify artifacts/release
       - name: NuGet login (OIDC)
         uses: NuGet/login@v1
         id: nuget-login
         with:
           user: ${{ secrets.NUGET_USER }}
-
-      - name: Publish packages
-        shell: bash
+      - name: Publish and verify both package versions
+        env:
+          NUGET_API_KEY: ${{ steps.nuget-login.outputs.NUGET_API_KEY }}
         run: |
-          for package in artifacts/nuget/*.nupkg; do
-            dotnet nuget push "$package" --api-key "${{ steps.nuget-login.outputs.NUGET_API_KEY }}" --source https://api.nuget.org/v3/index.json --skip-duplicate
+          for package in artifacts/release/*.nupkg; do
+            dotnet nuget push "$package" --api-key "$NUGET_API_KEY" --source https://api.nuget.org/v3/index.json --timeout 600 --skip-duplicate
           done
+          python3 scripts/releases/release.py verify-published artifacts/release
+
+  announce:
+    name: Publish GitHub release and product news
+    needs: [build, publish]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: v${{ needs.build.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ env.SOURCE_SHA }}
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          name: vertexbpmn-release
+          path: artifacts/release
+      - name: Publish release notes
+        run: |
+          if gh release view "$TAG" --json isDraft --jq '.isDraft' > "$RUNNER_TEMP/release-draft"; then
+            if grep -qx true "$RUNNER_TEMP/release-draft"; then
+              gh release edit "$TAG" --draft=false --notes-file artifacts/release/release.md
+            fi
+          else
+            gh release create "$TAG" --verify-tag --title "VertexBPMN $TAG" --notes-file artifacts/release/release.md
+          fi
+      - name: Update wiki and public website feed
+        run: |
+          gh auth setup-git
+          git clone --depth=1 "https://github.com/$GITHUB_REPOSITORY.wiki.git" "$RUNNER_TEMP/wiki"
+          python3 scripts/releases/release.py wiki artifacts/release "$RUNNER_TEMP/wiki"
+          cd "$RUNNER_TEMP/wiki"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -- Produktneuigkeiten.md produktneuigkeiten.json Home.md _Sidebar.md
+          if ! git diff --cached --quiet; then
+            git commit -m "Document VertexBPMN $TAG"
+            git push origin HEAD:master
+          fi

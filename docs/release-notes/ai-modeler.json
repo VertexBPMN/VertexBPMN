@@ -1,0 +1,6 @@
+{
+  "kind": "feature",
+  "title": "Mit dem AI Modeler einen BPMN-Entwurf erstellen",
+  "description": "Bei aktiviertem KI-Modul und konfiguriertem Anbieter im Studio den AI Modeler öffnen. Unter „Text to BPMN“ den Prozess beschreiben und mit „Generate“ den Entwurf erstellen.",
+  "guide": "docs/runbooks/ai-modeling.md"
+}

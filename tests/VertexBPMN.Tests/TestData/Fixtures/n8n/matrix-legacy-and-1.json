@@ -1,0 +1,66 @@
+{
+  "name": "matrix-legacy-and-1",
+  "nodes": [
+    {
+      "name": "decision",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "parameters": {
+        "conditions": {
+          "boolean": [
+            {
+              "value1": "={{ $json.field0 }}",
+              "value2": true,
+              "operation": "equal"
+            }
+          ]
+        },
+        "combineOperation": "all"
+      },
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "name": "yes",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "parameters": {},
+      "position": [
+        220,
+        0
+      ]
+    },
+    {
+      "name": "no",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "parameters": {},
+      "position": [
+        440,
+        0
+      ]
+    }
+  ],
+  "connections": {
+    "decision": {
+      "main": [
+        [
+          {
+            "node": "yes",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "no",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  }
+}

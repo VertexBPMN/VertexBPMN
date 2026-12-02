@@ -1,0 +1,19 @@
+{
+  "name": "switch-expression",
+  "nodes": [
+    {
+      "name": "Step",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "parameters": {
+        "mode": "expression",
+        "output": "={{ $json.route }}"
+      },
+      "position": [
+        0,
+        0
+      ]
+    }
+  ],
+  "connections": {}
+}

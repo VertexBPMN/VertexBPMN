@@ -1,0 +1,40 @@
+{
+  "name": "target-port",
+  "nodes": [
+    {
+      "name": "source",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "parameters": {},
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "name": "target",
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3,
+      "parameters": {
+        "mode": "combine"
+      },
+      "position": [
+        220,
+        0
+      ]
+    }
+  ],
+  "connections": {
+    "source": {
+      "main": [
+        [
+          {
+            "node": "target",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    }
+  }
+}

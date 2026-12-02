@@ -1,0 +1,6 @@
+{
+  "limits": {
+    "maxConnections": 1
+  },
+  "failure": "ArgumentException"
+}

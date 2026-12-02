@@ -1,0 +1,12 @@
+{
+  "dispositions": {
+    "Migrated": 1,
+    "NeedsReview": 2,
+    "Unsupported": 0
+  },
+  "codes": {
+    "N8N_CONNECTION_INPUT": 1,
+    "N8N_MERGE_REVIEW": 1,
+    "N8N_NOOP": 1
+  }
+}

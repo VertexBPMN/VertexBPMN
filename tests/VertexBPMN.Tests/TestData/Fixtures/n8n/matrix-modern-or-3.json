@@ -1,0 +1,85 @@
+{
+  "name": "matrix-modern-or-3",
+  "nodes": [
+    {
+      "name": "decision",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "parameters": {
+        "conditions": {
+          "combinator": "or",
+          "conditions": [
+            {
+              "leftValue": "={{ $json['field0'] }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "equals"
+              }
+            },
+            {
+              "leftValue": "={{ $json['field1'] }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "equals"
+              }
+            },
+            {
+              "leftValue": "={{ $json['field2'] }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "equals"
+              }
+            }
+          ]
+        }
+      },
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "name": "yes",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "parameters": {},
+      "position": [
+        220,
+        0
+      ]
+    },
+    {
+      "name": "no",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "parameters": {},
+      "position": [
+        440,
+        0
+      ]
+    }
+  ],
+  "connections": {
+    "decision": {
+      "main": [
+        [
+          {
+            "node": "yes",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "no",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  }
+}

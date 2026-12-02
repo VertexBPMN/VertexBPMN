@@ -1,0 +1,16 @@
+{
+  "name": "error-trigger",
+  "nodes": [
+    {
+      "name": "Step",
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "parameters": {},
+      "position": [
+        0,
+        0
+      ]
+    }
+  ],
+  "connections": {}
+}

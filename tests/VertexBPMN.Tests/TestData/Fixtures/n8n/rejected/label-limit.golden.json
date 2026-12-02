@@ -1,0 +1,6 @@
+{
+  "limits": {
+    "maxLabelLength": 4
+  },
+  "failure": "ArgumentException"
+}

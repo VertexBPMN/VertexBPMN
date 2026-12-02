@@ -1,0 +1,12 @@
+{
+  "dispositions": {
+    "Migrated": 5,
+    "NeedsReview": 1,
+    "Unsupported": 0
+  },
+  "codes": {
+    "N8N_HTTP_BOUND": 4,
+    "N8N_SCHEDULE_REVIEW": 1,
+    "N8N_SWITCH_TRANSLATED": 1
+  }
+}

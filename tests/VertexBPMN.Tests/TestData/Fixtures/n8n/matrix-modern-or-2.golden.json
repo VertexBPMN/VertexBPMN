@@ -1,0 +1,11 @@
+{
+  "dispositions": {
+    "Migrated": 3,
+    "NeedsReview": 0,
+    "Unsupported": 0
+  },
+  "codes": {
+    "N8N_IF_TRANSLATED": 1,
+    "N8N_NOOP": 2
+  }
+}

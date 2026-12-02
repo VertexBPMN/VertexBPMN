@@ -1,0 +1,19 @@
+{
+  "name": "subprocess-unresolved",
+  "nodes": [
+    {
+      "name": "Step",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1,
+      "parameters": {
+        "source": "database",
+        "workflowId": "fixture_child"
+      },
+      "position": [
+        0,
+        0
+      ]
+    }
+  ],
+  "connections": {}
+}

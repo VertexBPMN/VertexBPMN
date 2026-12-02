@@ -1,0 +1,16 @@
+{
+  "name": "similar-http-tool",
+  "nodes": [
+    {
+      "name": "Step",
+      "type": "n8n-nodes-base.httpRequestTool",
+      "typeVersion": 1,
+      "parameters": {},
+      "position": [
+        0,
+        0
+      ]
+    }
+  ],
+  "connections": {}
+}

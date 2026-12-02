@@ -1,0 +1,19 @@
+{
+  "name": "fixed-wait",
+  "nodes": [
+    {
+      "name": "Step",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "parameters": {
+        "amount": 2,
+        "unit": "days"
+      },
+      "position": [
+        0,
+        0
+      ]
+    }
+  ],
+  "connections": {}
+}

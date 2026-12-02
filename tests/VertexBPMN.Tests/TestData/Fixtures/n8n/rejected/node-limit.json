@@ -1,0 +1,16 @@
+{
+  "nodes": [
+    {
+      "name": "first",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "parameters": {}
+    },
+    {
+      "name": "second",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "parameters": {}
+    }
+  ]
+}

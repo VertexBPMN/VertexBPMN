@@ -1,0 +1,10 @@
+{
+  "nodes": [
+    {
+      "name": "hello",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "parameters": {}
+    }
+  ]
+}

@@ -4,6 +4,17 @@
 **Zielgruppe dieses Dokuments:** KI-Coding-Agenten (Claude Code, ChatGPT/Codex, DeepSeek, etc.), die die Umsetzung eigenständig durchführen.
 **Nicht-Ziel:** Dies ist kein Design-Diskussionsdokument. Jede Phase ist so geschrieben, dass sie ohne Rückfragen mechanisch abgearbeitet werden kann. Wo eine Entscheidung nötig ist, steht sie explizit unter „Entscheidung getroffen" mit Begründung.
 
+## Stand des Workflowimports am 2. Dezember 2026
+
+Die Importphasen N0–N6 ergänzen die nachfolgenden historischen Arbeitspakete. Im .NET-11-Checkout liegen die Knotenabbildung, Filterübersetzung und Diagrammerzeugung unter `src/VertexBPMN.Application/Import`. Die CLI und der BPMN Modeler zeigen die Diagnosecodes. 47 gültige Workflows bestanden den Golden-Vergleich, alle 41 Workflows ohne Unsupported-Eintrag auch die Deploymentvalidierung. Für 500 Knoten lag P95 im isolierten Lauf bei 33,46 ms.
+
+```text
+dotnet test --project tests/VertexBPMN.Tests/VertexBPMN.Tests.csproj -c Release --no-build --no-restore --filter-class "*N8nCorpusTests"
+dotnet test --project tests/VertexBPMN.Studio.UiTests/VertexBPMN.Studio.UiTests.csproj -c Release --no-build --no-restore --filter-class "*N8nImportReportTests"
+```
+
+Der [Abnahmebericht](../reviews/2026-12-02-n8n-import-abnahme.md) führt Baseline, Laufzeit- und Browserprüfungen zusammen. Das [Runbook](../runbooks/n8n-import.md) beschreibt Abbildungen, manuelle Nacharbeit und Konfiguration.
+
 ---
 
 ## 0. Vor dem Start: Repo-Konventionen, die JEDE Phase betreffen

@@ -1,0 +1,6 @@
+{
+  "kind": "feature",
+  "title": "n8n-Workflows als BPMN importieren",
+  "description": "Im BPMN Modeler unter „Import n8n“ den JSON-Export öffnen. Der Importbericht zeigt zu jedem Knoten, was übernommen wurde und wo Nacharbeit nötig ist.",
+  "guide": "docs/runbooks/n8n-import.md"
+}

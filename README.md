@@ -64,7 +64,7 @@ Die Full-Product-Support-Suite umfasst 47 reguläre Verträge und vier externe R
 | Sicherheit | JWT/API-Key-Authentifizierung, Rollen und Policies, Mandantenisolation, Rate Limiting und fail-closed Produktionskonfiguration | ✅ Supported |
 | Observability | Health, Liveness, Readiness, strukturierte Logs, OpenTelemetry und Prometheus-Metriken | ✅ Supported |
 | Aspire AppHost | Orchestrierung von API, Studio, PostgreSQL und RabbitMQ mit Dependency- und Readiness-Modell | ✅ Supported |
-| Release-Automatisierung | Ein Release-Build, reguläre Tests, tagversionierte SDK-/CLI-Pakete und Veröffentlichung über kurzlebige NuGet-OIDC-Berechtigungen | ✅ Supported |
+| Release-Automatisierung | Getestete Master-Merges erzeugen versionierte SDK-/CLI-Pakete, GitHub-Releases und Produktneuigkeiten | ✅ Supported |
 
 ### Weitere Produktfunktionen
 
@@ -337,7 +337,7 @@ Der schnelle GitHub-Workflow führt genau die zentralen Blocker aus:
 - Restore mit dem in `global.json` festgelegten .NET SDK
 - einmaliger Release-Build unter Linux
 - das zentrale Testprojekt einschließlich der persistenten Acceptance-Verträge mit den Filtern aus [Test (CI-safe suite)](.github/workflows/ci.yml)
-- Packen von SDK und CLI bei `v*`-Tags
+- Packen und Prüfen der SDK- und CLI-Pakete mit Versionsnummer und Quellcommit
 - Veröffentlichung der gebauten Pakete über NuGet Trusted Publishing und OIDC
 
 Dependency-Audits, Coverage, OpenAPI-/Conformance-Skripte, Container-Scans, SBOMs und echte Infrastrukturtests bleiben als lokale beziehungsweise gezielt ausführbare Prüfungen im Repository erhalten, blockieren aber nicht mehr jeden Build oder Release.
@@ -349,7 +349,7 @@ Weitere Befehle und Filter: [Build- und Test-Runbook](docs/runbooks/build-and-te
 - [`VertexBPMN.Sdk`](https://www.nuget.org/packages/VertexBPMN.Sdk) ist das öffentliche .NET-Clientpaket.
 - [`VertexBPMN.Cli`](https://www.nuget.org/packages/VertexBPMN.Cli) ist als globales .NET Tool paketiert.
 
-Normale CI-Läufe erzeugen beide Pakete als Artefakte, veröffentlichen sie aber nicht. Ein SemVer-Tag startet die qualifizierte Veröffentlichung. Nach erfolgreichen Gates tauscht GitHub OIDC über NuGet Trusted Publishing gegen kurzlebige Veröffentlichungsberechtigungen; ein dauerhafter NuGet API Key ist nicht erforderlich. Die tatsächliche Verfügbarkeit einer konkreten Version muss auf NuGet.org und in der zugehörigen GitHub-Release-Ausführung geprüft werden.
+PRs prüfen beide Pakete. Nach einem Merge in `master` veröffentlicht die CI SDK und CLI mit derselben SemVer-Version auf NuGet.org. Sobald beide Pakete verifiziert sind, veröffentlicht sie die Änderungen als GitHub-Release und im Wiki. Die Website übernimmt daraus die Produktneuigkeiten. [Release-Notizen und Betrieb](docs/runbooks/sdk-release-checklist.md)
 
 ## Dokumentation
 

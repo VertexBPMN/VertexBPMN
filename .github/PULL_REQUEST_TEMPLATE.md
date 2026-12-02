@@ -30,7 +30,7 @@ Please check if your PR fulfills the following requirements:
 - [ ] Documentation has been added/updated
 - [ ] Automated Unit / Integration tests for the changes have been added/updated
 - [ ] Contains **NO** breaking changes
-- [ ] Updated the Changelog
+- [ ] For user-visible changes, added a new JSON note under `docs/release-notes/` with the feature or fix, usage and an optional guide. See [release notes](https://github.com/VertexBPMN/VertexBPMN/blob/master/docs/runbooks/sdk-release-checklist.md).
 - [ ] Associated with an issue
 
 <!-- If this PR contains a breaking change, please describe the impact

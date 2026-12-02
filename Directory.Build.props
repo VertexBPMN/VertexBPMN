@@ -1,6 +1,7 @@
 <Project>
   <PropertyGroup>
     <Version>2.0.0</Version>
+    <Version Condition="'$(VertexReleaseVersion)' != '' and ('$(MSBuildProjectName)' == 'VertexBPMN.Sdk' or '$(MSBuildProjectName)' == 'VertexBPMN.Cli')">$(VertexReleaseVersion)</Version>
     <!-- The repository contains no .resx resources. Disabling the default glob also
          prevents MSBuild from treating **/*.resx as a literal file after Roslyn's
          BuildHost creates Windows-separator output directories on Linux/WSL. -->

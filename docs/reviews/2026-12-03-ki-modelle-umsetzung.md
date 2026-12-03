@@ -36,3 +36,24 @@ dotnet test tests/VertexBPMN.Tests/VertexBPMN.Tests.csproj -c Release --no-build
 Zur Abdeckungsmessung kamen beim ersten Befehl `--coverage --coverage-output-format cobertura --coverage-output <temporäre XML-Datei>` hinzu. Die Migrationsläufe verwendeten ausschließlich Wegwerfdatenbanken. Für Installation und Betrieb liegt die Migration als Datei vor.
 
 Der Vergleich mit `9924baf3` ergab 0 Änderungen an bestehenden Testdateien, Projektabhängigkeiten, Modellierungsport, Entwurfsgenerator, Änderungsdienst, Studio-Konfiguration, Navigation und OpenAPI-Vertrag. Die Studio-Routen umfassen weiterhin 38 Einträge. Als Nächstes folgen die Zielprüfung für ausgehende HTTP-Aufrufe und die Einwilligungsregeln.
+
+## M2 · Netzwerkziel und Einwilligung
+
+| ID | Soll | Gemessen | Beleg und Status |
+|---|---|---|---|
+| M2-1 | Mindestens 30 Adressfälle mit erwarteter Einstufung | 54 von 54 parametrisierten Fällen bestanden. Eine gemischte DNS-Antwort mit einem unzulässigen Ziel wurde als Ganzes abgewiesen. | [Zielprüfung](../../tests/VertexBPMN.Tests/Modeling/AiModelEndpointValidatorTests.cs), lokal getestet |
+| M2-2 | Ziel beim Verbinden erneut prüfen und Weiterleitungen sperren | Wechsel von öffentlicher zu privater DNS-Antwort bei der zweiten Auflösung führte zu 0 Verbindungen. Beim 302-Test verarbeitete der echte HTTP-Handler den Antwortstrom im Speicher, öffnete 1 Verbindung zum ursprünglichen Ziel und 0 zum Weiterleitungsziel. 7 Transportfälle bestanden. | [Transporttests](../../tests/VertexBPMN.Tests/Modeling/AiModelEndpointTransportTests.cs), lokal getestet |
+| M2-3 | Mindestens 8 Prüfungen, Cloud-Ziel ohne Freigabe und Cloud-Aufrufe bei „Nur lokale Modelle“ gesperrt | 23 von 23 Fällen bestanden. Die Nutzungsprüfung sperrte auch einen Verbindungstest vor dem Provideraufruf. Ein Widerruf beließ die Bindung im gesperrten Zustand. Bei gleichzeitiger Zieländerung schlug die veraltete Bestätigung fehl. | [Nutzungsregeln](../../tests/VertexBPMN.Tests/AiModels/AiModelUsagePolicyTests.cs), [Zielwechsel](../../tests/VertexBPMN.Tests/AiModels/AiModelUsagePolicyTests.Targets.cs), lokal getestet |
+
+Die [Zielprüfung](../../src/VertexBPMN.Infrastructure/AiModels/AiModelEndpointValidator.cs) und ihr [HTTP-Transport](../../src/VertexBPMN.Infrastructure/AiModels/AiModelEndpointValidator.Transport.cs) verwenden die [gemeinsame IP-Klassifizierung](../../src/VertexBPMN.Infrastructure/Networking/RemoteEndpointAddress.cs). Diese gilt auch für die vorhandene Git-Zielprüfung. Der Betreiber gibt private Hosts über `AiModels:AllowedHosts` frei. Die [Nutzungsprüfung](../../src/VertexBPMN.Infrastructure/AiModels/AiModelUsagePolicy.cs) liest den aktuellen Mandantenschalter und die Bindung für jeden Modellaufruf. Die [Verwaltungsoperationen](../../src/VertexBPMN.Infrastructure/AiModels/AiModelUsagePolicy.Configuration.cs) binden eine Einwilligung an das konkrete Modellziel. Für einen Wechsel der Verbindungsart muss der Administrator vorhandene Zuordnungen zunächst lösen.
+
+Zum Arbeitspaket gehören außerdem die Datentypen für Feature, Ziel und fachliche Fehler im [Modul AiModels](../../src/VertexBPMN.Infrastructure/AiModels), die [DI-Registrierung](../../src/VertexBPMN.Engine/EngineModule.cs) und die Präzisierung in ADR 004. Der Release-Build endete mit 0 Warnungen und 0 Fehlern. Die gezielte Prüfung bestand 85 neue Fälle. Mit den betroffenen Git-Netzwerktests bestanden 135 von 135 Fällen. Die Cobertura-Auswertung meldete je ausgewiesener Klasse beziehungsweise Teilklasse zwischen 90,9 % und 100 % instrumentierte Zeilenabdeckung. Das unabhängige Review mit GPT-6 Astra (`gpt-6-astra`, `medium`) akzeptierte den Endstand einschließlich der zusätzlichen Transportfehlerfälle.
+
+```powershell
+dotnet test tests/VertexBPMN.Tests/VertexBPMN.Tests.csproj -c Release --no-build --no-restore `
+  --filter-class VertexBPMN.Tests.Modeling.AiModelEndpointValidatorTests VertexBPMN.Tests.Modeling.AiModelEndpointTransportTests VertexBPMN.Tests.AiModels.AiModelUsagePolicyTests
+```
+
+Zur Abdeckungsmessung enthielt derselbe Klassenfilter zusätzlich `VertexBPMN.Tests.Unit.Application.GitHttpsNetworkBoundaryTests` und `VertexBPMN.Tests.Unit.Infrastructure.SourceControlNetworkTests` sowie die Coverage-Optionen aus M1. Als Nächstes folgen die Modelladapter und die Integration der Ziel- und Einwilligungsprüfung in den Modellierungsaufruf.
+
+Die schnelle CI-Suite auf dem endgültigen Stand bestand 3.175 von 3.183 Fällen, bei 0 Fehlern und denselben 8 Überspringungen wie in M0. Laufzeit 4 min 38 s. Der erste Zwischenlauf wurde für vier zusätzliche Transporttests beendet. Die Formatprüfung aller neuen C#-Dateien und der abschließende Diff-Check ergaben Exit 0.

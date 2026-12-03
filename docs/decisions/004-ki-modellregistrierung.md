@@ -15,6 +15,8 @@ Entschieden am 3. Dezember 2026 für die Implementierung. Ausgangspunkt ist Comm
 
 ## Protokollentscheidungen und Herstellerquellen
 
+Für die Registrierung leitet sich die Zielklasse aus der Verbindungsart ab. `LocalEndpoint` verwendet Loopback oder ein vom Betreiber explizit freigegebenes privates Ziel und benötigt keinen API-Schlüssel. `ApiKey` bezeichnet einen Cloud-Dienst mit öffentlichem HTTPS-Ziel. Beide Verbindungsarten erhalten getrennte HTTP-Transporte. Dadurch bleibt die eingewilligte Zielklasse auch dann erhalten, wenn ein DNS-Name später auf eine andere Adresse verweist.
+
 Stand der Dokumentationsprüfung ist der 3. Dezember 2026. Ein Quellenabgleich belegt das Anfrageformat. Die Abnahme mit konkreten Konten und Modellen erfolgt separat.
 
 - **OpenAI Chat Completions.** Die Vorlage adressiert `POST https://api.openai.com/v1/chat/completions`. Modellkennung und Nachrichtensequenz stehen im JSON-Body. Die API-Schlüsselvorlage sendet den Schlüssel als Bearer im Header `Authorization`. Der Adapter liest Text aus `choices[].message.content`. [Chat Completions](https://developers.openai.com/api/reference/resources/chat/subresources/completions/methods/create) · [Authentisierung](https://developers.openai.com/api/reference/overview#authentication)

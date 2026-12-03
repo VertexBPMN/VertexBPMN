@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Sockets;
 using VertexBPMN.Application.SourceControl;
+using VertexBPMN.Infrastructure.Networking;
 using VertexBPMN.SourceControl.Abstractions;
 
 namespace VertexBPMN.Infrastructure.SourceControl;
@@ -98,26 +99,8 @@ internal static class GitHttpsNetworkBoundary
 			: allowed.Any(network => network.Contains(address));
 	}
 
-	[System.Diagnostics.CodeAnalysis.SuppressMessage("Security", "S1313", Justification = "Fixed cloud infrastructure endpoints are a security denylist, never deployment connection configuration.")]
-	private static bool EligibleAddress(IPAddress address)
-	{
-		if (SourceControlHttps.IsPublicAddress(address))
-		{
-			return !address.Equals(IPAddress.Parse("168.63.129.16")); // Azure platform endpoint.
-		}
-
-		var bytes = address.GetAddressBytes();
-		if (address.AddressFamily == AddressFamily.InterNetwork)
-		{
-			return bytes[0] == 10 || (bytes[0] == 172 && bytes[1] is >= 16 and <= 31)
-				|| (bytes[0] == 192 && bytes[1] == 168);
-		}
-
-		return address.AddressFamily == AddressFamily.InterNetworkV6 && address.ScopeId == 0
-			&& (bytes[0] & 0xfe) == 0xfc
-			&& !address.Equals(IPAddress.Parse("fd00:ec2::254"))
-			&& !address.Equals(IPAddress.Parse("fd20:ce::254"));
-	}
+	private static bool EligibleAddress(IPAddress address) =>
+		RemoteEndpointAddress.IsPublic(address) || RemoteEndpointAddress.IsPrivate(address);
 
 	[System.Diagnostics.CodeAnalysis.DoesNotReturn]
 	private static void Reject() => throw new SourceControlSecurityException(SourceControlErrorCode.InvalidInput);

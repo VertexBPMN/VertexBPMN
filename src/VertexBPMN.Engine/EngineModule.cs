@@ -3,12 +3,14 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Logging.Abstractions;
+using VertexBPMN.Application.Connectors;
 using VertexBPMN.Application.Modeling;
 using VertexBPMN.Domain.Interfaces;
 using VertexBPMN.Engine.Configuration;
 using VertexBPMN.Engine.Execution;
 using VertexBPMN.Engine.Modeling;
 using VertexBPMN.Engine.Parsing;
+using VertexBPMN.Infrastructure.AiModels;
 
 namespace VertexBPMN.Engine;
 
@@ -40,6 +42,9 @@ public static class EngineModule
 		services.AddScoped<ICaseExecutionRuntime, PersistentCaseExecutionRuntime>();
 		services.AddScoped<IProcessExecutionRuntime, PersistentProcessExecutionRuntime>();
 		services.AddScoped<ISimulationService, DeterministicSimulationService>();
+		services.TryAddSingleton<IConnectorNetworkTransport, ConnectorNetworkTransport>();
+		services.TryAddSingleton(provider => new AiModelEndpointValidator(configuration, provider.GetRequiredService<IConnectorNetworkTransport>()));
+		services.AddScoped<AiModelUsagePolicy>();
 		services.AddOptions<ModelingOptions>().Bind(configuration.GetSection("AiModeling"))
 			.Validate(o => o.MaxRepairAttempts is >= 0 and <= 10 && o.GenerationTimeout > TimeSpan.Zero &&
 				o.MaxDescriptionLength > 0 && o.MaxResponseBytes > 0 && o.GenerationsPerHour > 0, "Ungültige Modellierungsgrenzen.");

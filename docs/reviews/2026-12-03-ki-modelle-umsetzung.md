@@ -109,3 +109,11 @@ dotnet test tests/VertexBPMN.Tests/VertexBPMN.Tests.csproj -c Release --no-build
 Für den Snapshot war `VERTEXBPMN_TEST_OPENAPI_EXPORT` auf eine temporäre Datei gesetzt. Der vollständige JSON-Vergleich dieser Datei mit dem eingecheckten Dokument ergab Gleichheit.
 
 Die schnelle CI-Suite auf dem endgültigen Stand meldete 3.368 bestanden, 0 fehlgeschlagen und 8 übersprungen in 4 min 58 s. Gegenüber M3 kamen 87 bestandene Tests hinzu. Der Vergleich mit M0 bestätigte 38 unveränderte Studio-Routen, dieselbe Navigation und 0 Änderungen an bestehenden Tests, Modellierungsport, Entwurfsgenerator, Änderungsdienst und Paketabhängigkeiten. Als Nächstes folgen die typisierten SDK-Aufrufe.
+
+## M5 · Client-SDK
+
+| ID | Soll | Gemessen | Beleg und Status |
+|---|---|---|---|
+| M5-1 | Ein Integrationstest je neuer Methode, bestehende Signaturen erhalten | Alle 13 SDK-Methoden gegen die echte Verwaltungs-API mit JWT und temporärer SQLite-Datenbank geprüft. 16 Erfolgsfälle und 9 zusätzliche Fehler-, Abbruch- und Kodierungsfälle bestanden. Die neue partielle Klasse ergänzt das bestehende SDK. | [SDK](../../src/VertexBPMN.Sdk/VertexBpmnClient.AiModels.cs), [Integrationstests](../../tests/VertexBPMN.Tests/AiModels/AiModelSdkTests.cs), [Fehlerfälle](../../tests/VertexBPMN.Tests/AiModels/AiModelSdkTests.Errors.cs), lokal getestet |
+
+Der gezielte Lauf mit `--filter-class VertexBPMN.Tests.AiModels.AiModelSdkTests --coverage --coverage-output-format cobertura` bestand 25 von 25 Tests in 16,9 Sekunden. Cobertura erfasste 32 von 32 ausführbaren SDK-Zeilen. Der Release-Build der Solution und die Formatprüfung bestanden. Die schnelle Suite bestand 3.393 Tests bei 0 Fehlern und den 8 Überspringungen der Basislinie in 4 min 55 s. Das unabhängige Review mit GPT-6 Astra (`gpt-6-astra`, `medium`) akzeptierte den Stand ohne Befunde. Als Nächstes folgt die Bedienung auf der Konfigurationsseite im Studio.

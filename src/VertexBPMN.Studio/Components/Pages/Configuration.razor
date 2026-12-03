@@ -33,6 +33,10 @@ else
 </MudPaper>
 }
 
+<AuthorizeView Roles="Admin,ProcessManager" Context="registryUser">
+    <AiModelRegistryPanel @key="registryUser.User" />
+</AuthorizeView>
+
 @code {
     private VertexBPMN.Studio.Services.EngineCapabilities? _capabilities;
     private string? _error;

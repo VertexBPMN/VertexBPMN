@@ -1,0 +1,61 @@
+@using VertexBPMN.Sdk
+@implements IDisposable
+@inject VertexBpmnClient Client
+
+<section aria-labelledby="ai-model-editor-title" data-testid="ai-model-editor">
+	<MudPaper Class="studio-content-card my-4" Elevation="0">
+		<h3 id="ai-model-editor-title" class="mud-typography mud-typography-h6">@Title</h3>
+		<form @onsubmit="SaveAsync" @onsubmit:preventDefault novalidate>
+			<fieldset disabled="@Saving" class="editor-fields" aria-labelledby="ai-model-editor-title">
+				@if (!ReplaceKeyOnly)
+				{
+					<label>Vorlage
+						<select value="@_template.Id" @onchange="ChangeTemplate" data-testid="ai-model-template">
+							@foreach (var template in Templates)
+							{
+								<option value="@template.Id">@template.Name</option>
+							}
+						</select>
+					</label>
+					<label>Name
+						<input type="text" maxlength="128" required @bind="_name" @bind:event="oninput" data-testid="ai-model-name" />
+					</label>
+					<label class="wide">Basisadresse
+						<input type="url" maxlength="2048" required spellcheck="false" @bind="_address" @bind:event="oninput" data-testid="ai-model-base-url" />
+					</label>
+					<label>Modellkennung
+						<input type="text" maxlength="256" required spellcheck="false" @bind:get="_model" @bind:set="SetModel" @bind:event="oninput" data-testid="ai-model-model" />
+					</label>
+					<label>Zeitlimit in Sekunden (optional)
+						<input type="number" min="1" step="1" value="@_timeout" @onchange="@(args => _timeout = args.Value?.ToString())" data-testid="ai-model-timeout" />
+					</label>
+					@if (IsGpt62(_model) && _template.Protocol == "openai-chat")
+					{
+						<label>Denkaufwand (optional)
+							<input type="text" maxlength="32" spellcheck="false" @bind="_effort" @bind:event="oninput" data-testid="ai-model-reasoning" />
+						</label>
+					}
+					<label class="check"><input type="checkbox" @bind="_enabled" />Verbindung aktiv</label>
+				}
+				@if (ReplaceKeyOnly || _template.Kind == "ApiKey")
+				{
+					<label class="wide">API-Schlüssel
+						<input @key="_keyInputVersion" type="password" maxlength="16416" autocomplete="new-password" spellcheck="false"
+							@oninput="ReadKey" data-testid="ai-model-api-key" aria-describedby="ai-model-key-hint" />
+					</label>
+					<p class="wide hint" id="ai-model-key-hint">@KeyHint</p>
+				}
+			</fieldset>
+			@if (_error is not null)
+			{
+				<div role="alert" class="mt-3"><MudAlert Severity="Severity.Error">@_error</MudAlert></div>
+			}
+			<div class="editor-actions">
+				<MudButton ButtonType="ButtonType.Submit" Disabled="Saving" Variant="Variant.Filled" Color="Color.Primary" data-testid="ai-model-save">
+					@(ReplaceKeyOnly ? "Schlüssel ersetzen" : "Speichern")
+				</MudButton>
+				<MudButton ButtonType="ButtonType.Button" Variant="Variant.Text" OnClick="CancelAsync" data-testid="ai-model-cancel">Abbrechen</MudButton>
+			</div>
+		</form>
+	</MudPaper>
+</section>

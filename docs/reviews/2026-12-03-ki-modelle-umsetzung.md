@@ -57,3 +57,25 @@ dotnet test tests/VertexBPMN.Tests/VertexBPMN.Tests.csproj -c Release --no-build
 Zur Abdeckungsmessung enthielt derselbe Klassenfilter zusätzlich `VertexBPMN.Tests.Unit.Application.GitHttpsNetworkBoundaryTests` und `VertexBPMN.Tests.Unit.Infrastructure.SourceControlNetworkTests` sowie die Coverage-Optionen aus M1. Als Nächstes folgen die Modelladapter und die Integration der Ziel- und Einwilligungsprüfung in den Modellierungsaufruf.
 
 Die schnelle CI-Suite auf dem endgültigen Stand bestand 3.175 von 3.183 Fällen, bei 0 Fehlern und denselben 8 Überspringungen wie in M0. Laufzeit 4 min 38 s. Der erste Zwischenlauf wurde für vier zusätzliche Transporttests beendet. Die Formatprüfung aller neuen C#-Dateien und der abschließende Diff-Check ergaben Exit 0.
+
+## M3 · Modellprotokolle und Auswahl beim Aufruf
+
+Der [Providerclient](../../src/VertexBPMN.Infrastructure/AiModels/AiModelProviderClient.cs) begrenzt Laufzeit und Antwortgröße. Die [Protokollimplementierung](../../src/VertexBPMN.Infrastructure/AiModels/AiModelProviderClient.Protocol.cs) verarbeitet Ollama, OpenAI Chat Completions und Anthropic Messages. Der alte Ollama-Client und der neue Adapter teilen die [Ollama-Serialisierung](../../src/VertexBPMN.Application/Modeling/OllamaChatProtocol.cs). Providerfehler liefern eine feste Fehlerklasse und bei einem Rate Limit gegebenenfalls die Wartezeit des Anbieters.
+
+Die beiden Modellierungscontroller setzen den authentifizierten Mandanten und das angefragte Feature mithilfe eines [MVC-Filters](../../src/VertexBPMN.Api/Controllers/ModelingLlmFeatureAttribute.cs). Der [Decorator](../../src/VertexBPMN.Engine/Modeling/RegistryModelingLlmClient.cs) liest die aktuelle Zuordnung auch vor einer Reparatur. Ein während der Reparatur gewechseltes Ziel darf den bisherigen Entwurf nicht erhalten. [Scope und Zielbindung](../../src/VertexBPMN.Engine/Modeling/ModelingLlmScope.cs)
+
+| ID | Soll | Gemessen | Beleg und Status |
+|---|---|---|---|
+| M3-1 | Je Protokoll mindestens 8 Fälle | Alle 24 geforderten Kombinationen bestanden. Getestet wurden Erfolg, 401, 429 mit Wartezeit, 503, Timeout, beschädigte Hülle, Größenlimit und ungültiger JSON-Inhalt. Weitere Fälle prüfen unter anderem abgeschnittene Antworten und Werkzeugaufrufe. | [Protokolltests](../../tests/VertexBPMN.Tests/Modeling/AiModelProviderClientTests.Protocol.cs), [Fehlerfälle](../../tests/VertexBPMN.Tests/Modeling/AiModelProviderClientTests.Failures.cs), [Antwortvarianten](../../tests/VertexBPMN.Tests/Modeling/AiModelProviderClientTests.Responses.cs), lokal getestet |
+| M3-2 | Samplingparameter weglassen, optionales Reasoning-Feld erhalten | 3 von 3 GPT-6.2-Fällen bestanden. Bei leerem Wert fehlte das Feld. Konfigurierte Werte `medium` und `high` blieben erhalten. | `Gpt62OmitsUnsupportedSamplingParametersAndSendsOnlyConfiguredEffortAsync`, lokal getestet |
+| M3-3 | Mindestens 5 Fehlerpfade ohne Klartextschlüssel | 7 von 7 Fehlerpfaden mit 0 Vorkommen der Schlüssel- und Prompt-Prüfwerte in Diagnostik und erfassten Logs. Die Produktionsfactory las bei zwei aufeinanderfolgenden Aufrufen den jeweils aktuellen Schlüssel. Drei fremde oder ungeeignete Credential-Metadaten führten zu 0 Schlüsselauflösungen und 0 HTTP-Aufrufen. | [Redaction-Tests](../../tests/VertexBPMN.Tests/Modeling/AiModelProviderClientTests.Redaction.cs), lokal getestet |
+| M3-4 | Mindestens 10 Fälle zur Modellauswahl | 19 von 19 bestanden. Darunter 6 bytegleiche Legacy-Anfragen, getrennte Mandanten, wirksamer Widerruf, gesperrter Zielwechsel während der Reparatur und echte MVC-Aufrufe für Entwurf und Änderung. | [Routingtests](../../tests/VertexBPMN.Tests/Modeling/RegistryModelingClientTests.cs), [HTTP-Routen](../../tests/VertexBPMN.Tests/Modeling/RegistryModelingRouteTests.cs), lokal getestet |
+| M3-5 | Bestehende Modellierungstests unverändert und grün | 0 bestehende Testdateien geändert. Der CI-Befehl aus M0 meldete 3.281 bestanden, 0 fehlgeschlagen und 8 übersprungen in 4 min 31 s. Gegenüber M2 kamen 106 bestandene Tests hinzu. | Release-Suite gemäß CI-Workflow, lokal getestet |
+
+Der gezielte Lauf bestand 118 von 118 Fällen in 21,6 Sekunden. Cobertura erfasste zwischen 98,0 % und 100 % der instrumentierten Zeilen je neuer Implementierungsdatei. Der Release-Build meldete 0 Warnungen und 0 Fehler. Die Formatprüfung der neuen C#-Dateien bestand. Das unabhängige Review mit GPT-6 Astra (`gpt-6-astra`, `medium`) akzeptierte die Implementierung und im Nachreview die ergänzten MVC-, Antwort- und Timeoutfälle. Für die Protokollprüfung kamen ausschließlich simulierte Modellanbieter und synthetische Zugangsdaten zum Einsatz.
+
+```powershell
+dotnet test tests/VertexBPMN.Tests/VertexBPMN.Tests.csproj -c Release --no-build --no-restore `
+  --filter-class VertexBPMN.Tests.Modeling.AiModelProviderClientTests VertexBPMN.Tests.Modeling.RegistryModelingClientTests VertexBPMN.Tests.Modeling.RegistryModelingRouteTests VertexBPMN.Tests.Modeling.OllamaGoldenRequestTests VertexBPMN.Tests.Modeling.OllamaModelingClientTests `
+  --coverage --coverage-output-format cobertura --coverage-output <temporäre XML-Datei>
+```

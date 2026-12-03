@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using VertexBPMN.Engine.Modeling;
+using VertexBPMN.Infrastructure.AiModels;
 using VertexBPMN.Sdk.Modeling;
 
 namespace VertexBPMN.Api.Controllers;
@@ -11,6 +12,7 @@ namespace VertexBPMN.Api.Controllers;
 public sealed class ModelingChangesController(ProcessModelChanges changes) : ControllerBase
 {
 	[HttpPost("changes/preview"), Authorize(Policy = "ProcessManager")]
+	[ModelingLlmFeature(AiModelFeatures.Change)]
 	public async Task<ModelingChangeProposal> Propose(Guid id, ModelingChangeRequest request, CancellationToken token)
 	{
 		var (operations, preview, diff, confirmation) = await changes.ProposeAsync(User, id, request.Revision, request.Instruction, token);

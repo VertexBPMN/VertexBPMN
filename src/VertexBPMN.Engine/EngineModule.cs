@@ -48,8 +48,16 @@ public static class EngineModule
 		services.AddOptions<ModelingOptions>().Bind(configuration.GetSection("AiModeling"))
 			.Validate(o => o.MaxRepairAttempts is >= 0 and <= 10 && o.GenerationTimeout > TimeSpan.Zero &&
 				o.MaxDescriptionLength > 0 && o.MaxResponseBytes > 0 && o.GenerationsPerHour > 0, "Ungültige Modellierungsgrenzen.");
-		services.AddHttpClient<IModelingLlmClient, OllamaModelingClient>()
+		services.AddHttpClient<OllamaModelingClient>(nameof(IModelingLlmClient))
 			.ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false, UseProxy = false, CheckCertificateRevocationList = true });
+		services.AddScoped<ModelingLlmScope>();
+		services.AddScoped<IModelingLlmClient, RegistryModelingLlmClient>();
+		services.AddScoped<AiModelProviderFactory>();
+		foreach (var kind in new[] { "LocalEndpoint", "ApiKey" })
+		{
+			services.AddKeyedSingleton<HttpClient>(kind, (provider, _) =>
+				new HttpClient(provider.GetRequiredService<AiModelEndpointValidator>().CreateHandler(kind)) { Timeout = Timeout.InfiniteTimeSpan });
+		}
 		services.TryAddSingleton(configuration.GetSection("AiModeling:XmlLimits").Get<ModelingXmlLimits>() ?? new ModelingXmlLimits());
 		services.AddScoped(provider =>
 		{

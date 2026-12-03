@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Mvc;
 using VertexBPMN.Domain.Entities;
 using VertexBPMN.Domain.Model.Bpmn;
 using VertexBPMN.Engine.Modeling;
+using VertexBPMN.Infrastructure.AiModels;
 using VertexBPMN.Sdk.Modeling;
 
 namespace VertexBPMN.Api.Controllers;
@@ -14,6 +15,7 @@ namespace VertexBPMN.Api.Controllers;
 public sealed class ModelingController(ProcessModelDraftService drafts) : ControllerBase
 {
 	[HttpPost("drafts"), Authorize(Policy = "ProcessManager")]
+	[ModelingLlmFeature(AiModelFeatures.Generate)]
 	public async Task<ModelingDraft> Create(ModelingCreateRequest request, CancellationToken token) =>
 		ToDraft(await drafts.CreateAsync(User, request.Description, token));
 

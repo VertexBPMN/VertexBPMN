@@ -12,12 +12,154 @@ namespace VertexBPMN.Infrastructure.Persistence.Migrations.Bpmn
     [DbContext(typeof(BpmnDbContext))]
     partial class BpmnDbContextModelSnapshot : ModelSnapshot
     {
-        public override string LastMigrationId => "20261130190235_ProcessModelDrafts";
+        public override string LastMigrationId => "20261203120000_AiModelRegistry";
 
         protected override void BuildModel(ModelBuilder modelBuilder)
         {
 #pragma warning disable 612, 618
             modelBuilder.HasAnnotation("ProductVersion", "11.0.0");
+
+            modelBuilder.Entity("VertexBPMN.Domain.Entities.AiFeatureBinding", b =>
+                {
+                    b.Property<string>("TenantId")
+                        .HasMaxLength(64)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("FeatureKey")
+                        .HasMaxLength(64)
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid>("ConnectionId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime?>("ConsentedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("ConsentedBy")
+                        .HasMaxLength(512)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("ConsentedDataClasses")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<long>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("TenantId", "FeatureKey");
+
+                    b.HasIndex("TenantId", "ConnectionId");
+
+                    b.ToTable("AiFeatureBindings");
+                });
+
+            modelBuilder.Entity("VertexBPMN.Domain.Entities.AiModelConnection", b =>
+                {
+                    b.Property<string>("TenantId")
+                        .HasMaxLength(64)
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid>("Id")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("BaseUrl")
+                        .IsRequired()
+                        .HasMaxLength(2048)
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime?>("CredentialChangedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("CredentialId")
+                        .HasMaxLength(128)
+                        .HasColumnType("TEXT");
+
+                    b.Property<bool>("Enabled")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime?>("LastTestAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int?>("LastTestLatencyMs")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("LastTestStatus")
+                        .HasMaxLength(64)
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime?>("LastUsedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Model")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("TEXT");
+
+                    b.Property<bool>("OwnsCredential")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Protocol")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("ReasoningEffort")
+                        .HasMaxLength(32)
+                        .HasColumnType("TEXT");
+
+                    b.Property<int?>("TimeoutSeconds")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<long>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("TenantId", "Id");
+
+                    b.HasIndex("TenantId", "Name")
+                        .IsUnique();
+
+                    b.ToTable("AiModelConnections");
+                });
+
+            modelBuilder.Entity("VertexBPMN.Domain.Entities.AiTenantSettings", b =>
+                {
+                    b.Property<string>("TenantId")
+                        .HasMaxLength(64)
+                        .HasColumnType("TEXT");
+
+                    b.Property<bool>("LocalOnly")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("TestRequestTicksJson")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<long>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("TenantId");
+
+                    b.ToTable("AiTenantSettings");
+                });
 
             modelBuilder.Entity("VertexBPMN.Domain.Entities.ApplicationDefinitionRecord", b =>
                 {
@@ -2556,6 +2698,11 @@ namespace VertexBPMN.Infrastructure.Persistence.Migrations.Bpmn
                     b.HasData(
                         new
                         {
+                            Name = "ai-models",
+                            Enabled = false
+                        },
+                        new
+                        {
                             Name = "ai-modeling",
                             Enabled = false
                         },
@@ -2669,6 +2816,15 @@ namespace VertexBPMN.Infrastructure.Persistence.Migrations.Bpmn
                         .IsUnique();
 
                     b.ToTable("IdentityGroups");
+                });
+
+            modelBuilder.Entity("VertexBPMN.Domain.Entities.AiFeatureBinding", b =>
+                {
+                    b.HasOne("VertexBPMN.Domain.Entities.AiModelConnection", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId", "ConnectionId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("VertexBPMN.Domain.Entities.ApplicationReleaseCandidateRecord", b =>

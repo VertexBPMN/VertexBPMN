@@ -68,6 +68,12 @@ if (moduleOptions.Engine)
 	builder.Services.AddEngineServices(builder.Configuration);
 	builder.Services.AddHttpClient(nameof(VertexBPMN.Application.Modeling.IModelingLlmClient)).RemoveAllResilienceHandlers();
 	builder.Services.AddHostedService<VertexBPMN.Engine.Modeling.ModelingAuditWorker>();
+	builder.Services.AddSingleton<VertexBPMN.Infrastructure.AiModels.AiModelAuditDelivery>();
+	builder.Services.AddHostedService<VertexBPMN.Infrastructure.AiModels.AiModelAuditWorker>();
+	builder.Services.AddScoped<VertexBPMN.Api.AiModels.AiModelConnectionService>();
+	builder.Services.AddScoped<VertexBPMN.Api.AiModels.AiModelAssignments>();
+	builder.Services.AddScoped<VertexBPMN.Api.AiModels.AiModelMutation>();
+	builder.Services.AddScoped<VertexBPMN.Api.AiModels.AiModelProbe>();
 }
 
 #pragma warning restore EXTEXP0001

@@ -61,8 +61,10 @@ public sealed partial class AiModelUsagePolicy(BpmnDbContext database, TimeProvi
 		}
 	}
 
-	private static bool HasConsent(AiFeatureBinding binding, IReadOnlyList<string> expected)
+	public static bool HasConsent(AiFeatureBinding binding, IReadOnlyList<string> expected)
 	{
+		ArgumentNullException.ThrowIfNull(binding);
+		ArgumentNullException.ThrowIfNull(expected);
 		if (binding.ConsentedAt is null || string.IsNullOrWhiteSpace(binding.ConsentedBy) || binding.ConsentedDataClasses.Length > MaxConsentJsonLength)
 		{
 			return false;

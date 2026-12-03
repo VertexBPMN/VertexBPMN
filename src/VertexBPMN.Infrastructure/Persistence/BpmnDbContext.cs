@@ -71,6 +71,7 @@ public class BpmnDbContext : DbContext
     public DbSet<FeatureFlagRecord> FeatureFlags => Set<FeatureFlagRecord>();
 	public DbSet<ProcessModelDraft> ProcessModelDrafts => Set<ProcessModelDraft>();
 	public DbSet<AiModelConnection> AiModelConnections => Set<AiModelConnection>();
+	public DbSet<AiModelAuditRecord> AiModelAuditRecords => Set<AiModelAuditRecord>();
 	public DbSet<AiFeatureBinding> AiFeatureBindings => Set<AiFeatureBinding>();
 	public DbSet<AiTenantSettings> AiTenantSettings => Set<AiTenantSettings>();
 	public DbSet<ModelingGenerationQuota> ModelingGenerationQuotas => Set<ModelingGenerationQuota>();

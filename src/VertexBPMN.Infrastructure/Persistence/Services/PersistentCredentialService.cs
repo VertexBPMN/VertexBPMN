@@ -5,6 +5,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using VertexBPMN.Domain.Entities;
 using VertexBPMN.Domain.Interfaces;
+using VertexBPMN.Infrastructure.AiModels;
 
 namespace VertexBPMN.Infrastructure.Persistence.Services;
 
@@ -99,9 +100,30 @@ public sealed class PersistentCredentialService(
         record.SecretKeysJson = JsonSerializer.Serialize(secrets.Keys.Order(StringComparer.OrdinalIgnoreCase).ToArray());
         record.ProtectedValues = Protect(secrets);
         record.LastModified = DateTime.UtcNow;
+        if (record.Type == AiModelProviderClient.CredentialType && key == AiModelProviderClient.SecretKey)
+        {
+            await StageModelKeyRotationAsync(record, cancellationToken);
+        }
         await db.SaveChangesAsync(cancellationToken);
         await AuditAsync("credential.secret_rotated", record, cancellationToken, new { key });
         return true;
+    }
+
+    private async Task StageModelKeyRotationAsync(CredentialRecord credential, CancellationToken cancellationToken)
+    {
+        var connections = await new AiModelQueries(db, credential.TenantId).Connections
+            .Where(c => c.CredentialId == credential.Id).ToListAsync(cancellationToken);
+        foreach (var connection in connections)
+        {
+            connection.CredentialChangedAt = credential.LastModified;
+            connection.UpdatedAt = credential.LastModified;
+            // A registry edit may already hold the same optimistic version in this unit of work.
+            if (connection.Version == db.Entry(connection).Property(c => c.Version).OriginalValue)
+            {
+                connection.Version++;
+            }
+            AiModelProbeState.Invalidate(db, connection);
+        }
     }
 
     public async Task<bool> DeleteAsync(string tenantId, string id, CancellationToken cancellationToken = default)

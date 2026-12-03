@@ -12,7 +12,7 @@ namespace VertexBPMN.Infrastructure.Persistence.Migrations.Bpmn
     [DbContext(typeof(BpmnDbContext))]
     partial class BpmnDbContextModelSnapshot : ModelSnapshot
     {
-        public override string LastMigrationId => "20261203120000_AiModelRegistry";
+        public override string LastMigrationId => "20261203123000_AiModelRegistryAuditOutbox";
 
         protected override void BuildModel(ModelBuilder modelBuilder)
         {
@@ -52,6 +52,42 @@ namespace VertexBPMN.Infrastructure.Persistence.Migrations.Bpmn
                     b.HasIndex("TenantId", "ConnectionId");
 
                     b.ToTable("AiFeatureBindings");
+                });
+
+            modelBuilder.Entity("VertexBPMN.Domain.Entities.AiModelAuditRecord", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Action")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("ResourceId")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("TenantId")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("TEXT");
+
+                    b.Property<long>("TimestampUtcTicks")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("UserId")
+                        .IsRequired()
+                        .HasMaxLength(512)
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TimestampUtcTicks");
+
+                    b.ToTable("AiModelAuditRecords");
                 });
 
             modelBuilder.Entity("VertexBPMN.Domain.Entities.AiModelConnection", b =>

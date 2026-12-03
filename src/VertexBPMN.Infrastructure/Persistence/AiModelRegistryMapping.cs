@@ -35,5 +35,13 @@ internal static class AiModelRegistryMapping
 		settings.HasKey(row => row.TenantId);
 		settings.Property(row => row.TenantId).HasMaxLength(64).UseCollation(tenantCollation);
 		settings.Property(row => row.Version).IsConcurrencyToken();
+
+		var audit = builder.Entity<AiModelAuditRecord>();
+		audit.HasKey(row => row.Id);
+		audit.Property(row => row.TenantId).HasMaxLength(64).UseCollation(tenantCollation);
+		audit.Property(row => row.UserId).HasMaxLength(512);
+		audit.Property(row => row.Action).HasMaxLength(64);
+		audit.Property(row => row.ResourceId).HasMaxLength(64);
+		audit.HasIndex(row => row.TimestampUtcTicks);
 	}
 }

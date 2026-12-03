@@ -19478,6 +19478,12 @@
   ],
   "tags": [
     {
+      "name": "Modeling"
+    },
+    {
+      "name": "ModelingQueries"
+    },
+    {
       "name": "AiModels"
     },
     {
@@ -19571,13 +19577,7 @@
       "name": "MLAnalytics"
     },
     {
-      "name": "Modeling"
-    },
-    {
       "name": "ModelingChanges"
-    },
-    {
-      "name": "ModelingQueries"
     },
     {
       "name": "N8nImport"

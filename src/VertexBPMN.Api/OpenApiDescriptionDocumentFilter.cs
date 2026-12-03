@@ -20,9 +20,18 @@ internal sealed class OpenApiDescriptionDocumentFilter : IDocumentFilter
 		{
 			return;
 		}
-		foreach (var tag in swaggerDoc.Tags)
+		// The published Studio contract leads with these two modeling groups.
+		var tags = swaggerDoc.Tags.OrderBy(tag => tag.Name switch
+		{
+			"Modeling" => 0,
+			"ModelingQueries" => 1,
+			_ => 2
+		}).ToArray();
+		swaggerDoc.Tags.Clear();
+		foreach (var tag in tags)
 		{
 			tag.Description = tag.Description?.ReplaceLineEndings("\n");
+			swaggerDoc.Tags.Add(tag);
 		}
 	}
 }

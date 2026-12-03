@@ -147,3 +147,34 @@ dotnet test tests/VertexBPMN.Studio.UiTests/VertexBPMN.Studio.UiTests.csproj -c 
 Der vollständige Messlauf umschloss diesen Testbefehl mit `Microsoft.CodeCoverage.Console.exe collect -s <XML-Einstellungen> -o <temporäre XML-Datei> -f cobertura`. Als Modul war `VertexBPMN.Studio.dll` ausgewählt, einschließlich der gestarteten Unterprozesse. Der gezielte erste Chromium-Lauf verwendete zusätzlich den Methodenfilter für den Entwurfsablauf.
 
 Die schnelle CI-Suite meldete 3.393 bestanden, 0 fehlgeschlagen und dieselben 8 Überspringungen wie die Basislinie in 5 min 21 s. Der Vergleich mit M0 bestätigte 38 unveränderte Studio-Routen, dieselbe Navigation und 0 Änderungen an bestehenden Tests, Modellierungsport, Entwurfsgenerator und Paketabhängigkeiten. Als Nächstes folgen das Betriebsrunbook und die separat aufrufbare Live-Abnahme.
+
+## M7 · Betriebsanleitung und Abnahme
+
+| ID | Soll | Gemessen | Beleg und Status |
+|---|---|---|---|
+| M7-1 | Betreiberanleitung mit allen Konfigurationsschlüsseln | 6 Studio-Vorlagen, 3 Protokolle, 2 Feature-Flags, die Hostfreigabe und 10 Einstellungen des Modellierungsprofils dokumentiert. Alle 11 lokalen Verweise des Runbooks sind auflösbar. | [Runbook](../runbooks/ai-models.md), lokal geprüft |
+| M7-2 | README, additiver OpenAPI-Snapshot, Statusbericht | README verweist auf die Bedienanleitung. Snapshot gegenüber der Basislinie mit 820 zusätzlichen und 0 entfernten Textzeilen. Alle bisherigen 239 Pfade, 285 Operationen, 247 Schemas und die Reihenfolge der 65 bisherigen Swagger-Gruppen blieben erhalten. Der neue Snapshot stimmt vollständig mit dem neu erzeugten Swagger-Dokument überein. | [README](../../README.md), [Snapshot](../../src/VertexBPMN.Api/Contracts/openapi.json), [Dokumentfilter](../../src/VertexBPMN.Api/OpenApiDescriptionDocumentFilter.cs), [Regressionstest](../../tests/VertexBPMN.Tests/AiModels/AiModelApiTests.OpenApiTags.cs), lokal getestet |
+| M7-3 | Optionale getrennte Live-Abnahme für Ollama, OpenAI und Anthropic | 3 explizit auswählbare Anbieterfälle außerhalb der schnellen Suite. Gegen reale Modelle wurden 0 von 3 ausgeführt, da für diesen Auftrag keine Live-Zugänge oder Modellkennungen bereitgestellt wurden. | [Live-Test](../../tests/VertexBPMN.Tests/AiModels/AiModelLiveTests.cs), [CI-Filter](../../.github/workflows/ci.yml), extern nicht abgenommen |
+
+Die abschließende Prüfung behält auch die ursprüngliche Reihenfolge der veröffentlichten Swagger-Gruppen bei. Damit entfallen die in M4 beschriebenen Verschiebungen. Gegenüber M0 umfasst der Vertrag jetzt 247 Pfade, 298 Operationen, 255 Schemas und 67 Gruppen. Der Regressionstest und der erneute Swagger-Export liefen mit beiden Ollama-Referenztests durch. Ergebnis 4 von 4 bestanden in 17,6 s. Der vorhandene Dokumentfilter erreichte 17 von 18 instrumentierten Zeilen (94,4 %).
+
+Für die Funktionsprüfung des optionalen Testwegs verwendete der Testhost flüchtige SQLite-Datenbanken und einen eigens gestarteten Ollama-Stub auf Loopback. Der Stub erhielt eine Probe und eine Entwurfsanfrage. Das Modell `registry-harness-fixture` lieferte fünf geparste Prozessknoten. Gemessen wurden 332 ms für die Registrierung, 101 ms für die Test-API einschließlich 27 ms für den Anbieter, 88 ms für die Zuordnung und 285 ms für den Entwurf. Die beiden nicht ausgewählten Cloud-Fälle wurden in diesem separaten Lauf übersprungen. Diese Latenzen beschreiben ausschließlich den lokalen Testaufbau.
+
+```powershell
+dotnet test --project tests/VertexBPMN.Tests/VertexBPMN.Tests.csproj -c Release --no-build --no-restore --filter-trait Category=AiModelsLive --show-live-output on --output Detailed
+```
+
+Der dokumentierte Befehl wurde mit `VERTEXBPMN_AI_MODELS_LIVE_PROVIDER=ollama`, der oben genannten Testmodellkennung und dem temporären Loopback-Port ausgeführt. Die Detailausgabe enthielt den Messdatensatz. Die schnelle Suite verwendet den Befehl der [CI-Konfiguration](../../.github/workflows/ci.yml). Ihre einzige neue Ausnahme ist die eigene Kategorie der drei optionalen Live-Fälle.
+
+### Abschließender Vergleich zur Basislinie
+
+| Merkmal | Ergebnis |
+|---|---|
+| Altverhalten | Beide originalen HTTP-Goldens seit M0 bytegleich. Die sechs Kombinationen aus den zwei Completion-Methoden und fehlendem Kontext, ausgeschaltetem Flag oder fehlender Zuordnung vergleichen auch die über den Decorator gesendeten Anfragen. |
+| Modellierung und Oberfläche | Modellierungsport, Entwurfsgenerator und Änderungsdienst unverändert. 38 von 38 Routen und 31 von 31 Navigationseinträgen erhalten. Auf der Konfigurationsseite vier eingefügte Zeilen, null Löschungen. Bei ausgeschaltetem Flag blieb der Bereich im Browser verborgen. |
+| Tests, SDK und Abhängigkeiten | Alle 918 bereits in der Basislinie vorhandenen Dateien unter `tests/` erhalten. Alle 47 bisherigen SDK-Dateien unverändert. Ergänzt wurden 13 öffentliche SDK-Methoden und 8 DTOs. 0 neue NuGet-Abhängigkeiten. |
+| Zeilenabdeckung | Die neuen handgeschriebenen Produktimplementierungen erreichten in den jeweiligen Messläufen mindestens 88,0 %. Im abschließenden Chromium-Lauf erreichte der Studio-Editor 90,2 % und das Registry-Panel 88,8 % ihrer C#-Zeilen. Beide Razor-Dateien erreichten 100 % ihrer instrumentierten Zeilen. |
+| Schlüssel und Nutzdaten | 0 Canary-Vorkommen in den untersuchten HTTP-Antworten, Fehlermeldungen, Logs und Auditdaten. Der Browser bestätigte 0 Vorkommen gespeicherter Schlüssel im HTML und in den Formularwerten. Die Modellaufrufe und Fehlerfälle nutzten synthetische Eingaben. |
+| Migrationen und externe Abnahme | Die erste Migration wurde auf Wegwerf-SQLite und separat auf PostgreSQL 17.11 hoch- und zurückmigriert. Die Audit-Outbox-Migration lief auf Wegwerf-SQLite. SQL für PostgreSQL und SQL Server wurde auch für die Audit-Outbox erzeugt. SQL Server war kein Laufzeittest. Anwendungen auf Betriebsdatenbanken und eine Live-Abnahme bei realen Modellanbietern fanden nicht statt. |
+
+Der abschließende Release-Build der Solution endete mit 0 Warnungen und 0 Fehlern in 1 min 29 s. Die schnelle Suite bestand auf diesem Stand 3.394 von 3.402 Fällen in 4 min 37 s. Es gab 0 Fehler und 8 Überspringungen. Gegenüber den 3.066 bestandenen Tests der freigegebenen Basislinie sind das 328 zusätzliche Erfolge und 0 zusätzliche Überspringungen. Der während der Suite erzeugte Swagger-Export entsprach ebenfalls dem vollständigen Snapshot. Die Formatprüfung aller drei in M7 bearbeiteten C#-Dateien und der abschließende Git-Diff-Check bestanden. Das unabhängige Abschlussreview mit GPT-6 Astra (`gpt-6-astra`, `medium`) akzeptierte das Paket. Zu allen 35 Pflichtkriterien liegt ein Ergebnis vor. Von den drei optionalen Live-Anbieterläufen bleibt jeder separat offen.

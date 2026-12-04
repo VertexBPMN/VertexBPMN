@@ -117,6 +117,7 @@ jobs:
           --filter-not-trait "Category=ExternalAgentProcessRecovery"
           --filter-not-trait "Category=ContractReviewOllama"
           --filter-not-trait "Category=AiModelingLocalLlm"
+          --filter-not-trait "Category=AiModelsLive"
           --filter-not-trait "Category=ContractReviewBenchmark"
           --filter-not-trait "Category=Lc09PostgresContract"
           --filter-not-trait "Category=Lc10PostgresContract"

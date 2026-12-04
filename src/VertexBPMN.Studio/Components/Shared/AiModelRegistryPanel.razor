@@ -1,0 +1,132 @@
+@using VertexBPMN.Sdk
+@using VertexBPMN.Sdk.AiModels
+@inject VertexBpmnClient Client
+@inject IFeatureFlagService Flags
+@implements IDisposable
+
+@if (_visible)
+{
+    <section data-testid="ai-model-registry" aria-labelledby="ai-models-title" class="mt-4">
+        <MudPaper Class="studio-content-card" Elevation="0">
+            <h2 id="ai-models-title" class="mud-typography mud-typography-h5">KI-Modelle</h2>
+            <p>@(string.IsNullOrEmpty(_tenant) ? "Einstellungen für den angemeldeten Mandanten" : $"Angemeldeter Mandant · {_tenant}")</p>
+            @if (_error is not null)
+            {
+                <MudAlert Severity="Severity.Error" role="alert">@_error</MudAlert>
+                <MudButton Disabled="_busy" OnClick="RefreshAsync">Erneut laden</MudButton>
+            }
+            @if (_notice is not null)
+            {
+                <p role="status">@_notice</p>
+            }
+            @if (_settings is not null)
+            {
+                <fieldset disabled="@ControlsLocked">
+                    <legend class="mud-typography mud-typography-h6">Verbindungen</legend>
+                    @if (_admin)
+                    {
+                        <MudButton data-testid="ai-model-add" Color="Color.Primary" Variant="Variant.Filled" OnClick="() => OpenEditor(null)">Verbindung hinzufügen</MudButton>
+                    }
+                    @if (_connections.Count == 0)
+                    {
+                        <StudioStatePanel Title="Keine Modellverbindungen vorhanden" />
+                    }
+                    else
+                    {
+                        <MudSimpleTable Dense="true" Class="studio-data-table">
+                            <thead><tr><th>Name</th><th>Verbindungsart</th><th>Modell</th><th>Letzter Test</th><th>Status</th>@if (_admin) { <th>Aktionen</th> }</tr></thead>
+                            <tbody>
+                                @foreach (var entry in _connections)
+                                {
+                                    <tr @key="entry.Id" data-testid="ai-model-row" data-id="@entry.Id">
+                                        <th scope="row">@entry.Name</th>
+                                        <td>
+                                            @(IsCloud(entry) ? "Cloud · API-Schlüssel" : "Lokal · Server")
+                                            @if (IsCloud(entry))
+                                            {
+                                                <small>@(entry.HasKey ? "Schlüssel gesetzt" : "Schlüssel fehlt")</small>
+                                                @if (entry.KeyChangedAt is { } changed) { <small>Geändert am @DisplayTime(changed)</small> }
+                                            }
+                                        </td>
+                                        <td>@entry.Model</td>
+                                        <td>
+                                            @TestLabel(entry.LastTestStatus)
+                                            @if (entry.LastTestAt is { } tested)
+                                            {
+                                                <time datetime="@Timestamp(tested)">@DisplayTime(tested)</time>
+                                                <span>(@entry.LastTestLatencyMs ms)</span>
+                                            }
+                                        </td>
+                                        <td>@(entry.Enabled ? "Aktiv" : "Aus")</td>
+                                        @if (_admin)
+                                        {
+                                            <td>
+                                                <MudButton data-testid="ai-model-edit" OnClick="() => OpenEditor(entry)">Bearbeiten</MudButton>
+                                                <MudButton data-testid="ai-model-test" Disabled="@(!entry.Enabled || CloudLocked(entry))" OnClick="() => TestAsync(entry)">Testen</MudButton>
+                                                @if (IsCloud(entry))
+                                                {
+                                                    <MudButton data-testid="ai-model-key" OnClick="() => OpenKeyEditor(entry)">Schlüssel ersetzen</MudButton>
+                                                }
+                                                <MudButton data-testid="ai-model-toggle" OnClick="() => ToggleAsync(entry)">@(entry.Enabled ? "Deaktivieren" : "Aktivieren")</MudButton>
+                                                <MudButton data-testid="ai-model-delete" Color="Color.Error" OnClick="() => DeleteAsync(entry)">Entfernen</MudButton>
+                                            </td>
+                                        }
+                                    </tr>
+                                }
+                            </tbody>
+                        </MudSimpleTable>
+                    }
+                </fieldset>
+                @if (_editing)
+                {
+                    <AiModelConnectionEditor Connection="_editConnection" ReplaceKeyOnly="_replaceKey" Saved="CloseEditorAsync" Cancelled="CloseEditorAsync" />
+                }
+                <fieldset class="mt-4" disabled="@ControlsLocked">
+                    <legend class="mud-typography mud-typography-h6">Modellzuordnung</legend>
+                    <label><input @key="_revision" type="checkbox" data-testid="ai-model-local-only" checked="@_settings.LocalOnly" disabled="@(!_admin)" @onchange="SetLocalOnlyAsync" /> Nur lokale Modelle</label>
+                    @foreach (var binding in _bindings)
+                    {
+                        <div class="mt-3" @key="binding.FeatureKey" data-testid="@($"ai-model-binding-{binding.FeatureKey}")">
+                            <label for="@($"ai-binding-{binding.FeatureKey}")">@FeatureLabel(binding.FeatureKey)</label>
+                            <select class="model-select" @key="(_revision, binding.FeatureKey)" id="@($"ai-binding-{binding.FeatureKey}")" data-testid="ai-model-binding-select"
+                                    value="@SelectedConnection(binding)?.ToString()" disabled="@(!_admin)" @onchange="e => SelectConnection(binding, e)">
+                                <option value="">Keine Zuordnung</option>
+                                @foreach (var entry in _connections)
+                                {
+                                    <option value="@entry.Id" disabled="@(!entry.Enabled || CloudLocked(entry))">@OptionLabel(entry)</option>
+                                }
+                            </select>
+                            @if (_admin)
+                            {
+                                <MudButton data-testid="ai-model-binding-apply" Disabled="@(SelectedConnection(binding) == binding.ConnectionId)" OnClick="() => ApplySelectionAsync(binding)">Zuordnung übernehmen</MudButton>
+                            }
+                            @if (binding.IsBlocked) { <strong>Gesperrt</strong> }
+                            @if (binding.ConsentedAt is { } consented)
+                            {
+                                <span>Einwilligung vom @DisplayTime(consented) (@binding.ConsentedBy)</span>
+                                @if (_admin)
+                                {
+                                    <MudButton data-testid="ai-model-revoke" OnClick="() => RevokeAsync(binding)">Einwilligung widerrufen</MudButton>
+                                }
+                            }
+                            @if (_admin && binding.RequiresConsent && !_settings.LocalOnly && _connections.FirstOrDefault(c => c.Id == binding.ConnectionId && c.Enabled) is { } target)
+                            {
+                                <MudButton data-testid="ai-model-consent-renew" OnClick="() => AskConsent(binding, target)">Einwilligung erteilen</MudButton>
+                            }
+                        </div>
+                    }
+                </fieldset>
+                @if (_consent is { } pending)
+                {
+                    <section role="dialog" aria-labelledby="ai-consent-title" data-testid="ai-model-consent" @onkeydown="ConsentKeyDown" class="mt-4">
+                        <h3 id="ai-consent-title">Datenübermittlung an einen Cloud-Anbieter</h3>
+                        <p>Für „@FeatureLabel(pending.Binding.FeatureKey)“ werden folgende Daten an @pending.Connection.BaseUrl für das Modell @pending.Connection.Model gesendet.</p>
+                        <ul>@foreach (var item in pending.Binding.DataClasses) { <li>@item</li> }</ul>
+                        <MudButton data-testid="ai-model-consent-cancel" @ref="_cancelConsent" Disabled="_busy" OnClick="CancelConsent">Abbrechen</MudButton>
+                        <MudButton data-testid="ai-model-consent-confirm" Color="Color.Primary" Variant="Variant.Filled" Disabled="_busy" OnClick="ConfirmConsentAsync">Einwilligen und zuordnen</MudButton>
+                    </section>
+                }
+            }
+        </MudPaper>
+    </section>
+}

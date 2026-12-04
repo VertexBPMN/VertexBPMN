@@ -1,0 +1,108 @@
+<?xml version="1.0" encoding="utf-8"?>
+<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL" id="Defs" targetNamespace="urn:crm">
+  <process id="LeadQualifizierung" name="Lead-Anreicherung und Qualifizierung" isExecutable="true">
+    <startEvent id="Start" name="Website-Kontakt per Webhook empfangen">
+      <documentation>Ein neuer Eintrag aus dem Kontaktformular der Website startet den Ablauf per Webhook.</documentation>
+    </startEvent>
+    <serviceTask id="Clay" name="Firmendaten per HTTP bei Clay abrufen">
+      <documentation>Über HTTP bei Clay Branche, Mitarbeiterzahl, Technologie-Stack und letzte Funding-Runde des Unternehmens abrufen.</documentation>
+    </serviceTask>
+    <serviceTask id="Perplexity" name="Mit Perplexity aktuelle Firmensignale recherchieren">
+      <documentation>Über HTTP mit Perplexity aktuelle Stellenanzeigen, Pressemitteilungen und strategische Initiativen recherchieren.</documentation>
+    </serviceTask>
+    <serviceTask id="Claude" name="Mit Claude Lead bewerten und Erstansprache formulieren">
+      <documentation>Firmendaten und Rechercheergebnisse anhand der fachlich festzulegenden Scoring-Kriterien bewerten. Ergebnisse sind die Lead-Qualifizierung (qualifiziert: true oder false) und eine personalisierte Erstansprache.</documentation>
+    </serviceTask>
+    <exclusiveGateway id="G" name="Lead qualifiziert?" default="F6">
+      <documentation>Qualifizierte Leads gehen an den Vertrieb. Unqualifizierte Leads nehmen den Standardpfad in die Nurturing-Sequenz.</documentation>
+    </exclusiveGateway>
+    <serviceTask id="HubSpot" name="Deal in HubSpot anlegen">
+      <documentation>Für den qualifizierten Lead einen Deal in HubSpot anlegen.</documentation>
+    </serviceTask>
+    <serviceTask id="Slack" name="Lead-Steckbrief und Ansprache per Slack an den Vertrieb senden">
+      <documentation>Dem zuständigen Vertriebsmitarbeiter den Lead-Steckbrief mit Firmenprofil, Rechercheergebnissen, Bewertung und Ansprachevorschlag per Slack senden.</documentation>
+    </serviceTask>
+    <serviceTask id="Nurturing" name="Lead in Nurturing-Sequenz aufnehmen">
+      <documentation>Den unqualifizierten Lead in die Nurturing-Sequenz aufnehmen.</documentation>
+    </serviceTask>
+    <endEvent id="Ende" />
+    <sequenceFlow id="F1" sourceRef="Start" targetRef="Clay" />
+    <sequenceFlow id="F2" sourceRef="Clay" targetRef="Perplexity" />
+    <sequenceFlow id="F3" sourceRef="Perplexity" targetRef="Claude" />
+    <sequenceFlow id="F4" sourceRef="Claude" targetRef="G" />
+    <sequenceFlow id="F5" sourceRef="G" targetRef="HubSpot">
+      <conditionExpression>qualifiziert == true</conditionExpression>
+    </sequenceFlow>
+    <sequenceFlow id="F6" sourceRef="G" targetRef="Nurturing" />
+    <sequenceFlow id="F7" sourceRef="HubSpot" targetRef="Slack" />
+    <sequenceFlow id="F8" sourceRef="Slack" targetRef="Ende" />
+    <sequenceFlow id="F9" sourceRef="Nurturing" targetRef="Ende" />
+  </process>
+  <BPMNDiagram id="Diagram" xmlns="http://www.omg.org/spec/BPMN/20100524/DI">
+    <BPMNPlane id="Plane" bpmnElement="LeadQualifizierung">
+      <BPMNShape id="Start_di" bpmnElement="Start">
+        <Bounds x="60" y="60" width="36" height="36" xmlns="http://www.omg.org/spec/DD/20100524/DC" />
+      </BPMNShape>
+      <BPMNShape id="Clay_di" bpmnElement="Clay">
+        <Bounds x="240" y="60" width="110" height="80" xmlns="http://www.omg.org/spec/DD/20100524/DC" />
+      </BPMNShape>
+      <BPMNShape id="Perplexity_di" bpmnElement="Perplexity">
+        <Bounds x="420" y="60" width="110" height="80" xmlns="http://www.omg.org/spec/DD/20100524/DC" />
+      </BPMNShape>
+      <BPMNShape id="Claude_di" bpmnElement="Claude">
+        <Bounds x="600" y="60" width="110" height="80" xmlns="http://www.omg.org/spec/DD/20100524/DC" />
+      </BPMNShape>
+      <BPMNShape id="G_di" bpmnElement="G">
+        <Bounds x="780" y="60" width="50" height="50" xmlns="http://www.omg.org/spec/DD/20100524/DC" />
+      </BPMNShape>
+      <BPMNShape id="HubSpot_di" bpmnElement="HubSpot">
+        <Bounds x="960" y="60" width="110" height="80" xmlns="http://www.omg.org/spec/DD/20100524/DC" />
+      </BPMNShape>
+      <BPMNShape id="Slack_di" bpmnElement="Slack">
+        <Bounds x="1140" y="60" width="110" height="80" xmlns="http://www.omg.org/spec/DD/20100524/DC" />
+      </BPMNShape>
+      <BPMNShape id="Nurturing_di" bpmnElement="Nurturing">
+        <Bounds x="960" y="190" width="110" height="80" xmlns="http://www.omg.org/spec/DD/20100524/DC" />
+      </BPMNShape>
+      <BPMNShape id="Ende_di" bpmnElement="Ende">
+        <Bounds x="1140" y="190" width="36" height="36" xmlns="http://www.omg.org/spec/DD/20100524/DC" />
+      </BPMNShape>
+      <BPMNEdge id="F1_di" bpmnElement="F1">
+        <waypoint x="96" y="78" xmlns="http://www.omg.org/spec/DD/20100524/DI" />
+        <waypoint x="240" y="100" xmlns="http://www.omg.org/spec/DD/20100524/DI" />
+      </BPMNEdge>
+      <BPMNEdge id="F2_di" bpmnElement="F2">
+        <waypoint x="350" y="100" xmlns="http://www.omg.org/spec/DD/20100524/DI" />
+        <waypoint x="420" y="100" xmlns="http://www.omg.org/spec/DD/20100524/DI" />
+      </BPMNEdge>
+      <BPMNEdge id="F3_di" bpmnElement="F3">
+        <waypoint x="530" y="100" xmlns="http://www.omg.org/spec/DD/20100524/DI" />
+        <waypoint x="600" y="100" xmlns="http://www.omg.org/spec/DD/20100524/DI" />
+      </BPMNEdge>
+      <BPMNEdge id="F4_di" bpmnElement="F4">
+        <waypoint x="710" y="100" xmlns="http://www.omg.org/spec/DD/20100524/DI" />
+        <waypoint x="780" y="85" xmlns="http://www.omg.org/spec/DD/20100524/DI" />
+      </BPMNEdge>
+      <BPMNEdge id="F5_di" bpmnElement="F5">
+        <waypoint x="830" y="85" xmlns="http://www.omg.org/spec/DD/20100524/DI" />
+        <waypoint x="960" y="100" xmlns="http://www.omg.org/spec/DD/20100524/DI" />
+      </BPMNEdge>
+      <BPMNEdge id="F6_di" bpmnElement="F6">
+        <waypoint x="830" y="85" xmlns="http://www.omg.org/spec/DD/20100524/DI" />
+        <waypoint x="960" y="230" xmlns="http://www.omg.org/spec/DD/20100524/DI" />
+      </BPMNEdge>
+      <BPMNEdge id="F7_di" bpmnElement="F7">
+        <waypoint x="1070" y="100" xmlns="http://www.omg.org/spec/DD/20100524/DI" />
+        <waypoint x="1140" y="100" xmlns="http://www.omg.org/spec/DD/20100524/DI" />
+      </BPMNEdge>
+      <BPMNEdge id="F8_di" bpmnElement="F8">
+        <waypoint x="1250" y="100" xmlns="http://www.omg.org/spec/DD/20100524/DI" />
+        <waypoint x="1140" y="208" xmlns="http://www.omg.org/spec/DD/20100524/DI" />
+      </BPMNEdge>
+      <BPMNEdge id="F9_di" bpmnElement="F9">
+        <waypoint x="1070" y="230" xmlns="http://www.omg.org/spec/DD/20100524/DI" />
+        <waypoint x="1140" y="208" xmlns="http://www.omg.org/spec/DD/20100524/DI" />
+      </BPMNEdge>
+    </BPMNPlane>
+  </BPMNDiagram>
+</definitions>

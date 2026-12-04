@@ -17,11 +17,12 @@ internal sealed class UiTestAuthenticationHandler(
 
     protected override async Task<AuthenticateResult> HandleAuthenticateAsync()
     {
+        var role = environment.IsEnvironment("UiTest") ? configuration["StudioAuthentication:UiTestRole"] : null;
         var identity = new ClaimsIdentity(
         [
             new Claim(ClaimTypes.NameIdentifier, "ui-test-user"),
             new Claim(ClaimTypes.Name, "UI Test User"),
-			new Claim(ClaimTypes.Role, environment.IsEnvironment("UiTest") && configuration["StudioAuthentication:UiTestRole"] == "ReadOnly" ? "ReadOnly" : "Admin")
+			new Claim(ClaimTypes.Role, role is "ReadOnly" or "ProcessManager" ? role : "Admin")
 		], Scheme);
 
         var principal = new ClaimsPrincipal(identity);

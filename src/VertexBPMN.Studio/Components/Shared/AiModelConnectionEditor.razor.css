@@ -1,0 +1,41 @@
+.editor-fields {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+	gap: 1rem 1.25rem;
+	border: 0;
+	padding: 0;
+	margin: 1rem 0;
+	min-width: 0;
+}
+
+.editor-fields label {
+	display: grid;
+	align-content: start;
+	gap: .35rem;
+	font-weight: 500;
+}
+
+.editor-fields input:not([type=checkbox]), .editor-fields select {
+	width: 100%;
+	min-height: 2.75rem;
+	border: 1px solid var(--mud-palette-lines-inputs);
+	border-radius: var(--mud-default-borderradius);
+	padding: .5rem .75rem;
+	color: var(--mud-palette-text-primary);
+	background: var(--mud-palette-surface);
+	font: inherit;
+}
+
+.editor-fields :focus-visible {
+	outline: 2px solid var(--mud-palette-primary);
+	outline-offset: 2px;
+}
+
+.editor-fields .check, .editor-actions {
+	display: flex;
+	align-items: center;
+	gap: .6rem;
+}
+
+.wide { grid-column: 1 / -1; }
+.hint { color: var(--mud-palette-text-secondary); margin-top: -.5rem; }

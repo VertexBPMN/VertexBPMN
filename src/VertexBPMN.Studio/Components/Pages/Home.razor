@@ -6,6 +6,7 @@
 @inject IHistoryService HistoryService;
 @inject ActiveEngineService ActiveEngineService;
 @inject ILogger<Home> Logger;
+@inject TimeProvider Clock
 @inherits SubscribedStudioComponent
 
 <PageTitle>Dashboard - VertexBPMN Studio</PageTitle>
@@ -18,7 +19,7 @@
                    Color="Color.Primary"
                    StartIcon="@Icons.Material.Filled.Refresh"
                    Disabled="_isLoading"
-                   OnClick="RefreshData"
+                   OnClick="RefreshDashboardAsync"
                    data-testid="dashboard-refresh">
             Refresh
         </MudButton>
@@ -33,7 +34,7 @@ else if (_error != null)
 {
     <MudAlert Severity="Severity.Error" Class="mb-4">
         Failed to load dashboard data: @_error
-        <MudButton OnClick="RefreshData"
+        <MudButton OnClick="RefreshDashboardAsync"
                   Color="Color.Primary"
                   Size="Size.Small"
                   Class="ml-2">
@@ -157,30 +158,50 @@ else if (_error != null)
     private List<StudioUserTask> _recentTasks = new();
     private bool _isLoading = true;
     private string? _error;
-    private Timer? _refreshTimer;
-    protected override async Task OnInitializedAsync()
+    private PeriodicTimer? _refreshTimer;
+
+    protected override Task OnInitializedAsync()
     {
-        ActiveEngineService.OnEngineChanged += OnEngineChanged;
-        TenantContext.Changed += OnTenantChanged;
-        await LoadDashboardData();
-        StartAutoRefresh();
+        ActiveEngineService.OnEngineChanged += OnContextChanged;
+        TenantContext.Changed += OnContextChanged;
+        return RefreshDashboardAsync();
     }
 
-    private async void OnEngineChanged(object? sender, EngineChangedEventArgs args)
+    protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        await InvokeAsync(async () => await LoadDashboardData());
+        if (!firstRender)
+        {
+            return;
+        }
+
+        var timer = new PeriodicTimer(TimeSpan.FromMinutes(5), Clock);
+        _refreshTimer = timer;
+        while (await timer.WaitForNextTickAsync())
+        {
+            if (!_isLoading)
+            {
+                await InvokeAsync(RefreshFromNotificationAsync);
+            }
+        }
     }
 
-    private void OnTenantChanged(object? sender, EventArgs args) => _ = InvokeAsync(LoadDashboardData);
+    private void OnContextChanged(object? sender, EventArgs args) => _ = InvokeAsync(RefreshFromNotificationAsync);
 
-    private async Task LoadDashboardData()
+    private async Task RefreshFromNotificationAsync()
+    {
+        // Timer and context notifications need the loading and completion renders that UI events get automatically.
+        var refresh = RefreshDashboardAsync();
+        StateHasChanged();
+        await refresh;
+        StateHasChanged();
+    }
+
+    private async Task RefreshDashboardAsync()
     {
         try
         {
             _isLoading = true;
             _error = null;
-            StateHasChanged();
-
             var tasks = LoadTasks();
             var instances = LoadProcessInstances();
             var definitions = LoadProcessDefinitions();
@@ -211,7 +232,6 @@ else if (_error != null)
         finally
         {
             _isLoading = false;
-            StateHasChanged();
         }
     }
 
@@ -254,18 +274,6 @@ else if (_error != null)
         }
     }
 
-    private void StartAutoRefresh()
-    {
-        _refreshTimer = new Timer(async _ => await RefreshData(), null, TimeSpan.FromMinutes(5), TimeSpan.FromMinutes(5));
-    }
-
-    private async Task RefreshData()
-    {
-        await LoadDashboardData();
-    }
-
-
-
     private static Color GetTaskPriorityColor(DateTime? dueDate)
     {
         if (!dueDate.HasValue) return Color.Default;
@@ -306,7 +314,8 @@ else if (_error != null)
 
     protected override void ReleaseSubscriptions()
     {
-        ActiveEngineService.OnEngineChanged -= OnEngineChanged;
+        ActiveEngineService.OnEngineChanged -= OnContextChanged;
+        TenantContext.Changed -= OnContextChanged;
         _refreshTimer?.Dispose();
     }
 

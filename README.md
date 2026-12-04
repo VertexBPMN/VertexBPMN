@@ -6,6 +6,8 @@
 
 Der Modellierungsdienst erzeugt aus einer Beschreibung einen BPMN-Entwurf mit Diagramm. Er prüft die Modellantwort, versucht standardmäßig bis zu drei Reparaturen und kennzeichnet ungebundene Service Tasks. Der lokale Betrieb mit Ollama und der getrennte Qualitätslauf sind im [Runbook zur KI-Modellierung](docs/runbooks/ai-modeling.md) beschrieben.
 
+Mit dem Feature-Flag `ai-models` können Administratoren unter **Konfiguration** lokale und cloudbasierte Modelle für ihren Mandanten registrieren, testen und der Entwurfs- oder Änderungsfunktion zuordnen. [Anleitung zur Modellregistrierung](docs/runbooks/ai-models.md)
+
 Im Studio lassen sich Sprachänderungen als Vorschau prüfen und ausdrücklich bestätigen. Die regelbasierte Analyse steht auch mit Leseberechtigung zur Verfügung. Der [ASP.NET-Core-Beispielhost](sdk-examples/EmbeddedWorkflow/EmbeddedWorkflowHost.cs) führt die persistente Engine mit SQLite und Hintergrundverarbeitung im eigenen Prozess aus.
 
 ![Build Status](https://img.shields.io/github/actions/workflow/status/VertexBPMN/VertexBPMN/ci.yml?branch=master&style=for-the-badge)

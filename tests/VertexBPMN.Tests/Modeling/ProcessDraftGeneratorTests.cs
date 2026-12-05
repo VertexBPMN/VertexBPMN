@@ -148,6 +148,51 @@ public sealed class ProcessDraftGeneratorTests(ITestOutputHelper output)
 		Assert.Equal(client.Requests[0].System, client.Requests[1].System);
 	}
 
+	[Theory]
+	[InlineData(11, "Archive", "Notify")]
+	[InlineData(12, "Notify", "Archive")]
+	public async Task AutomatedDecisionRepairPreservesThresholdAndBranchTasks(int value, string expected, string excluded)
+	{
+		const string plan = """
+			{"start":"New signal","before":["Inspect"],"question":"Priority?","variable":"level","operator":">=","threshold":12,
+			"positive":["Escalate","Notify"],"negative":["Archive"],"endPositive":"Escalated","endNegative":"Archived"}
+			""";
+		var client = new FakeLlmClient(["<broken", plan]);
+		var draft = await Generator(client, new ModelingOptions { EnableServiceDecisionRepair = true })
+			.GenerateAsync("At least 12 triggers automated escalation and notification, otherwise archive.", TestContext.Current.CancellationToken);
+		var xml = Assert.IsType<string>(draft.Xml);
+		var process = XDocument.Parse(xml).Descendants(Bpmn + "process").Single();
+		Assert.Equal(4, process.Elements(Bpmn + "serviceTask").Count());
+		Assert.Equal(2, process.Elements(Bpmn + "endEvent").Count());
+		Assert.Equal("level >= 12", process.Descendants(Bpmn + "conditionExpression").Single().Value);
+		var simulator = new DeterministicSimulationService(new BpmnParser(), NullLogger<DeterministicSimulationService>.Instance);
+		var result = await simulator.SimulateAsync(new SimulationRequest
+		{
+			BpmnXml = xml,
+			Variables = new(StringComparer.Ordinal) { ["level"] = value }
+		}, TestContext.Current.CancellationToken);
+		Assert.True(result.Completed);
+		var names = result.Steps.Select(step => step.ActivityName);
+		Assert.Contains(expected, names, StringComparer.Ordinal);
+		Assert.DoesNotContain(excluded, names, StringComparer.Ordinal);
+	}
+
+	[Theory]
+	[InlineData("{}")]
+	[InlineData("null")]
+	[InlineData("""{"start":"S","before":[],"question":"Q","variable":"n","operator":">","threshold":12,"positive":["A"],"negative":["B"],"endPositive":"Y","endNegative":"N"}""")]
+	[InlineData("""{"start":"S","before":[],"question":"Q","variable":"n","operator":"<","threshold":12,"positive":["A"],"negative":["B"],"endPositive":"Y","endNegative":"N"}""")]
+	[InlineData("""{"start":"S","before":[],"question":"Q","variable":"n","operator":">=","threshold":13,"positive":["A"],"negative":["B"],"endPositive":"Y","endNegative":"N"}""")]
+	public async Task UnsupportedServicePlansRetainTheRegularRepairPath(string plan)
+	{
+		var client = new FakeLlmClient(["<broken", plan, Minimal]);
+		var draft = await Generator(client, new ModelingOptions { EnableServiceDecisionRepair = true })
+			.GenerateAsync("Ab 12 eine automatische Meldung erzeugen.", TestContext.Current.CancellationToken);
+		Assert.NotNull(draft.Xml);
+		Assert.Equal(2, draft.RepairAttempts);
+		Assert.Equal(client.Requests[0].System, client.Requests[2].System);
+	}
+
 	[Fact]
 	public async Task InvalidDescriptionsNeverReachTheModel()
 	{

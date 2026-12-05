@@ -11,6 +11,7 @@ public sealed partial class ProcessDraftGenerator(IModelingLlmClient client, Pro
 {
 	internal const string PromptVersion = "generate-v2";
 	private static readonly string Instructions = ReadInstructions(PromptVersion);
+	private static readonly string ServiceDecisionInstructions = ReadInstructions("service-decision-v1");
 	private static readonly string DecisionInstructions = ReadInstructions("binary-decision-v1");
 
 	public async Task<GeneratedProcessDraft> GenerateAsync(string description, CancellationToken cancellationToken)
@@ -38,7 +39,12 @@ public sealed partial class ProcessDraftGenerator(IModelingLlmClient client, Pro
 					diagnostics = diagnostics.Select(d => new { code = d.Code, elementId = d.ElementId, message = d.Message })
 				});
 				string xml;
-				if (attempt == 1 && previous is not null && BinaryDecisionRepair.AppliesTo(previous, diagnostics, limits, deadline.Token))
+				if (attempt == 1 && settings.EnableServiceDecisionRepair && ServiceDecisionRepair.HasNumericCriterion(description))
+				{
+					var plan = await client.CompleteJsonAsync(ServiceDecisionInstructions, JsonSerializer.Serialize(new { description }), deadline.Token);
+					xml = ServiceDecisionRepair.ToBpmn(plan, description, limits) ?? previous ?? string.Empty;
+				}
+				else if (attempt == 1 && previous is not null && BinaryDecisionRepair.AppliesTo(previous, diagnostics, limits, deadline.Token))
 				{
 					var plan = await client.CompleteJsonAsync(DecisionInstructions, JsonSerializer.Serialize(new { description }), deadline.Token);
 					xml = BinaryDecisionRepair.ToBpmn(plan, limits) ?? previous;

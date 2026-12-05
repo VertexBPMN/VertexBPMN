@@ -19,7 +19,7 @@ Der Textgenerator nutzt einen lokalen Ollama-Dienst mit `POST /api/chat`. Der Be
 | `AiModeling:Model` | leer | Modellname aus der lokalen Ollama-Installation |
 | `AiModeling:OllamaEndpoint` | `http://127.0.0.1:11434/` | Basisadresse der lokalen Inferenz |
 | `AiModeling:MaxRepairAttempts` | 3 | Zusätzliche Modellaufrufe nach der ersten Antwort |
-| `AiModeling:GenerationTimeout` | `00:01:00` | Gemeinsames Zeitlimit für Erzeugung und Reparaturen |
+| `AiModeling:GenerationTimeout` | `00:01:00` | Zeitbudget für Erzeugung und Reparaturen. Bei getrennten Hosts denselben Wert in API und Studio setzen. Studio wartet eine zusätzliche Minute auf Speicherung und Antwort. |
 | `AiModeling:MaxDescriptionLength` | 8.000 Zeichen | Obergrenze für die Beschreibung |
 | `AiModeling:MaxResponseBytes` | 1 MiB | Obergrenze für die HTTP-Antwort einschließlich JSON |
 | `AiModeling:XmlLimits:MaxBytes` | 512 KiB | Budget für BPMN-XML einschließlich erzeugtem Layout |

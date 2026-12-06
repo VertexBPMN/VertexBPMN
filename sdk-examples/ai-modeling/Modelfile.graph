@@ -1,0 +1,6 @@
+FROM qwen2.5-coder:3b
+
+MESSAGE user {"description":"Eine Änderungsmail startet eine Prüfung. Je nach Farbe des Umschlags geht sie ins rote oder blaue Fach. Die Farbe ist rot oder blau."}
+MESSAGE assistant {"nodes":[["s","email","Änderungsmail empfangen"],["a","task","Umschlagfarbe prüfen"],["g","xor","Welche Farbe?"],["r","task","Ins rote Fach legen"],["b","task","Ins blaue Fach legen"],["e","end","Einsortiert"]],"flows":[["s","a"],["a","g"],["g","r","Rot","farbe == 'rot'"],["g","b","Blau","farbe == 'blau'"],["r","e"],["b","e"]]}
+MESSAGE user {"description":"Unabhängige Wartungsaufträge. Täglich um 03:15 den Zählerstand archivieren. Jeden Dienstag um 09:40 die Sensorbatterie prüfen. Die Termine gelten in Europe/Berlin."}
+MESSAGE assistant {"nodes":[["d","timer","Täglich 03:15 Uhr (Europe/Berlin)","15 3 * * *"],["a","task","Zählerstand archivieren"],["e","end","Archiviert"],["w","timer","Dienstag 09:40 Uhr (Europe/Berlin)","40 9 * * 2"],["b","task","Sensorbatterie prüfen"],["f","end","Geprüft"]],"flows":[["d","a"],["a","e"],["w","b"],["b","f"]]}

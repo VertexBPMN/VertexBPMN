@@ -66,7 +66,7 @@ internal static class BinaryDecisionRepair
 		}
 	}
 
-	private static string BuildProcess(DecisionPlan plan)
+	internal static string BuildProcess(DecisionPlan plan, ServiceDecisionLabels? service = null)
 	{
 		var process = new XElement(Bpmn + "process", new XAttribute("id", "Process_1"), new XAttribute("isExecutable", true));
 		var taskNumber = 0;
@@ -83,7 +83,7 @@ internal static class BinaryDecisionRepair
 			for (var index = names.Length - 1; index >= 0; index--)
 			{
 				var id = $"Task_{++taskNumber}";
-				process.Add(new XElement(Bpmn + "userTask", new XAttribute("id", id), new XAttribute("name", names[index])));
+				process.Add(new XElement(Bpmn + (service is null ? "userTask" : "serviceTask"), new XAttribute("id", id), new XAttribute("name", names[index])));
 				AddFlow(id, target);
 				target = id;
 			}
@@ -91,17 +91,28 @@ internal static class BinaryDecisionRepair
 		}
 
 		var gateway = new XElement(Bpmn + "exclusiveGateway", new XAttribute("id", "Decision"), new XAttribute("name", plan.Question));
-		process.Add(new XElement(Bpmn + "startEvent", new XAttribute("id", "Start")), gateway,
-			new XElement(Bpmn + "endEvent", new XAttribute("id", "End")));
+		var start = new XElement(Bpmn + "startEvent", new XAttribute("id", "Start"));
+		var end = new XElement(Bpmn + "endEvent", new XAttribute("id", "End"));
+		process.Add(start, gateway, end);
+		if (service is not null)
+		{
+			start.SetAttributeValue("name", service.Start);
+			end.SetAttributeValue("name", service.EndPositive);
+			process.Add(new XElement(Bpmn + "endEvent", new XAttribute("id", "EndDefault"), new XAttribute("name", service.EndNegative)));
+		}
 		AddFlow("Start", AddTasksBefore(plan.Before, "Decision"));
 		var continuation = AddTasksBefore(plan.After, "End");
 		var yes = AddFlow("Decision", AddTasksBefore(plan.WhenTrue, continuation));
+		yes.SetAttributeValue("name", service?.Positive);
 		yes.Add(new XElement(Bpmn + "conditionExpression", plan.Condition));
-		var otherwise = AddFlow("Decision", AddTasksBefore(plan.WhenFalse, continuation));
+		var otherwise = AddFlow("Decision", AddTasksBefore(plan.WhenFalse, service is null ? continuation : "EndDefault"));
+		otherwise.SetAttributeValue("name", service?.Negative);
 		gateway.SetAttributeValue("default", otherwise.Attribute("id")!.Value);
 		return new XElement(Bpmn + "definitions", new XAttribute("targetNamespace", "urn:vertexbpmn:modeling"), process)
 			.ToString(SaveOptions.DisableFormatting);
 	}
 
-	private sealed record DecisionPlan(string[] Before, string Question, string Condition, string[] WhenTrue, string[] WhenFalse, string[] After);
+	internal sealed record ServiceDecisionLabels(string Start, string EndPositive, string EndNegative, string Positive, string Negative);
+
+	internal sealed record DecisionPlan(string[] Before, string Question, string Condition, string[] WhenTrue, string[] WhenFalse, string[] After);
 }

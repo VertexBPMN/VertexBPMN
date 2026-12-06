@@ -9,7 +9,8 @@ internal static partial class GeneratedModelPolicy
 	private static readonly XNamespace Bpmn = ModelingXmlReader.Bpmn;
 	private static readonly XNamespace Xsi = "http://www.w3.org/2001/XMLSchema-instance";
 
-	internal static ValidationDiagnostic? Check(XDocument document, Dictionary<string, object> sampleVariables)
+	internal static ValidationDiagnostic? Check(XDocument document, Dictionary<string, object> sampleVariables,
+		Func<XElement, bool>? additionalElement = null)
 	{
 		if (document.DescendantNodes().OfType<XProcessingInstruction>().Any())
 		{
@@ -17,6 +18,10 @@ internal static partial class GeneratedModelPolicy
 		}
 		foreach (var element in document.Descendants())
 		{
+			if (element.Name.Namespace == Bpmn && additionalElement?.Invoke(element) == true)
+			{
+				continue;
+			}
 			if (element.Name.Namespace != Bpmn || !AllowedChild(element) ||
 				element.Attributes().Any(attribute => !attribute.IsNamespaceDeclaration && !AllowedAttribute(element, attribute)))
 			{

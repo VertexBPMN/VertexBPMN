@@ -33,6 +33,97 @@ public sealed class ProcessDraftGeneratorTests(ITestOutputHelper output)
 		</process></definitions>
 		""";
 	private const string Canary = "synthetic-private-input-753";
+	private static readonly ModelingOptions GraphOptions = new() { EnableAutomationGraph = true, MaxRepairAttempts = 0 };
+
+	[Fact]
+	public async Task CompactGraphKeepsIndependentTriggersAndUnboundTasks()
+	{
+		const string plan = """
+			{"nodes":[["a","email","New request"],["b","timer","Weekly","15 8 * * 2"],["c","task","Respond"],["d","task","Collect"],["e","end","Answered"],["f","end","Collected"]],
+			"flows":[["a","c"],["c","e"],["b","d"],["d","f"]]}
+			""";
+		var result = await Generator(new FakeLlmClient([plan]), GraphOptions).GenerateAsync("Two independent starts", TestContext.Current.CancellationToken);
+		var xml = XDocument.Parse(Assert.IsType<string>(result.Xml));
+		Assert.Equal("automation-graph-v1", result.PromptVersion);
+		Assert.Single(xml.Descendants(Bpmn + "messageEventDefinition"));
+		Assert.Equal("15 8 * * 2", Assert.Single(xml.Descendants(Bpmn + "timeCycle")).Value);
+		Assert.Equal(2, result.Diagnostics.Count(d => d.Code == "MODEL-SERVICE-UNBOUND"));
+		Assert.Equal(6, xml.Descendants(Diagram + "BPMNShape").Count());
+	}
+
+	[Theory]
+	[InlineData("script", "unsafe")]
+	[InlineData("timer", "61 25 * * 9")]
+	[InlineData("task", "unexpected extra field")]
+	public async Task CompactGraphRejectsUnsupportedInstructions(string type, string extra)
+	{
+		var plan = $$"""{"nodes":[["n","{{type}}","Test","{{extra}}"],["e","end","End"]],"flows":[["n","e"]]}""";
+		var result = await Generator(new FakeLlmClient([plan]), GraphOptions).GenerateAsync("Test", TestContext.Current.CancellationToken);
+		Assert.Null(result.Xml);
+	}
+
+	[Fact]
+	public async Task CompactGraphRepairsWithEarlierPlanAndKeepsDecisionEdges()
+	{
+		const string plan = """
+			{"nodes":[["s","start","Received"],["g","xor","Check"],["a","end","Selected"],["b","end","Other"]],
+			"flows":[["s","g"],["g","a","Selected","value == true"],["g","b","Other","default"]]}
+			""";
+		var fake = new FakeLlmClient(["{}", plan]);
+		var options = new ModelingOptions { EnableAutomationGraph = true, EnableServiceDecisionRepair = true };
+		var result = await Generator(fake, options).GenerateAsync("Choose a path", TestContext.Current.CancellationToken);
+		using var repair = JsonDocument.Parse(fake.Requests[1].Data);
+		Assert.Equal("{}", repair.RootElement.GetProperty("previousPlan").GetString());
+		Assert.Equal("MODEL-GRAPH-FORMAT", repair.RootElement.GetProperty("diagnostics")[0].GetProperty("code").GetString());
+		var xml = XDocument.Parse(Assert.IsType<string>(result.Xml));
+		Assert.Equal("value == true", Assert.Single(xml.Descendants(Bpmn + "conditionExpression")).Value);
+		var gateway = Assert.Single(xml.Descendants(Bpmn + "exclusiveGateway"));
+		Assert.Contains(xml.Descendants(Bpmn + "sequenceFlow"), f => (string?)f.Attribute("id") == (string?)gateway.Attribute("default") &&
+			(string?)f.Attribute("targetRef") == "N_b");
+	}
+
+	[Fact]
+	public async Task CompactGraphRespectsDeadlineAndCallerCancellation()
+	{
+		var client = new Mock<IModelingLlmClient>();
+		client.Setup(c => c.CompleteJsonAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
+			.Returns(async (string _, string _, CancellationToken token) =>
+			{
+				await Task.Delay(Timeout.InfiniteTimeSpan, token);
+				return string.Empty;
+			});
+		var generator = Generator(client.Object, new ModelingOptions { EnableAutomationGraph = true, GenerationTimeout = TimeSpan.FromMilliseconds(100) });
+		var result = await generator.GenerateAsync("Test", TestContext.Current.CancellationToken);
+		Assert.Contains(result.Diagnostics, d => d.Code == "MODEL-LLM-TIMEOUT");
+		using var cancelled = new CancellationTokenSource();
+		await cancelled.CancelAsync();
+		await Assert.ThrowsAnyAsync<OperationCanceledException>(() => generator.GenerateAsync("Test", cancelled.Token));
+	}
+
+	[Theory]
+	[InlineData("""{"branches":[["F_1","High","quality == 'high'"],["F_2","Other","default"]]}""", true)]
+	[InlineData("""{"branches":[["F_1","High","quality == 'high'"],["F_1","Other","default"]]}""", false)]
+	[InlineData("""{"branches":[["F_1","High","quality == 'high'"],["other","Other","default"]]}""", false)]
+	[InlineData("""{"branches":[["F_1","High","attack()"],["F_2","Other","default"]]}""", false)]
+	public async Task MissingDecisionConditionsAreGeneratedForExistingExitsOnly(string answer, bool valid)
+	{
+		const string plan = """
+			{"nodes":[["s","start","Received"],["g","xor","Check"],["a","end","Selected"],["b","end","Other"]],
+			"flows":[["s","g"],["g","a"],["g","b"]]}
+			""";
+		var fake = new FakeLlmClient([plan, answer]);
+		var result = await Generator(fake, new ModelingOptions { EnableAutomationGraph = true, MaxRepairAttempts = 1 })
+			.GenerateAsync("Select by quality", TestContext.Current.CancellationToken);
+		using var repair = JsonDocument.Parse(fake.Requests[1].Data);
+		Assert.Equal(2, repair.RootElement.GetProperty("exits").GetArrayLength());
+		Assert.Equal(valid, result.Xml is not null);
+		if (valid)
+		{
+			var xml = XDocument.Parse(result.Xml!);
+			Assert.Equal("quality == 'high'", Assert.Single(xml.Descendants(Bpmn + "conditionExpression")).Value);
+			Assert.Equal("F_2", (string?)Assert.Single(xml.Descendants(Bpmn + "exclusiveGateway")).Attribute("default"));
+		}
+	}
 	private static readonly XNamespace Bpmn = "http://www.omg.org/spec/BPMN/20100524/MODEL";
 	private static readonly XNamespace Diagram = "http://www.omg.org/spec/BPMN/20100524/DI";
 

@@ -91,3 +91,11 @@ Im Repository-Stamm startet `dotnet run --project sdk-examples/EmbeddedWorkflow 
 Der Inspector liefert unter `GET /api/inspector/process-instance/{id}/state` das Definitions-XML und separat das Objekt `nodeStates`. Die Schlüssel sind BPMN-Knoten-IDs. Aktive Zweige haben Vorrang bei wiederholt besuchten Elementen. `Open` bezeichnet einen bislang unbesuchten Knoten einer vollständig erfassten Instanz. Bei älteren Instanzen ohne Besuchsnachweise erscheint für solche Knoten `Unknown`.
 
 Bei einer Unterbrechung weist der Inspector einen abgebrochenen Wartezustand als `Cancelled` aus. Das gilt beispielsweise für einen lang laufenden Timer oder einen externen Service Task, den ein Boundary-Ereignis unterbricht. Ein regulär ausgelöstes Ereignis wird als `Completed` angezeigt.
+
+## Kompakte Generierung auf CPU-Instanzen
+
+Mit `AiModeling:EnableAutomationGraph=true` liefert das zugeordnete Modell Aufgaben, Ereignisse und Sequenzflüsse als kompakten JSON-Graphen. Der Dienst erzeugt daraus BPMN und Diagrammkoordinaten und verwendet die reguläre Struktur- und Semantikprüfung. Die Option ist standardmäßig deaktiviert. Die bereits konfigurierte numerische Entscheidungsreparatur steht nach einem ungültigen ersten Modellversuch weiterhin zur Verfügung.
+
+Der Modus unterstützt E-Mail-Eingänge sowie tägliche und wöchentliche Starts zu einer festen Uhrzeit. Die beschriebene Ortszeit gehört in die Beschriftung. Die tatsächliche Scheduler-Zeitzone, Connectoren und Zustellzeiten sind vor einem Betrieb separat zu konfigurieren und zu prüfen. Entwürfe mit ungebundenen Service Tasks benötigen weiterhin eine fachliche Implementierung.
+
+Das lokale Profil entsteht mit `ollama create vertexbpmn-graph:3b -f sdk-examples/ai-modeling/Modelfile.graph` aus bereits installierten Qwen-Gewichten. In Studio die Modellkennung der Generierungsverbindung auf `vertexbpmn-graph:3b` setzen. Das Profil enthält zwei fachfremde Formatbeispiele. Fehlende Bedingungen eines bestehenden Gateways kann der Generator in einem gezielten Modellaufruf nachliefern lassen. Die vorhandenen Zielknoten und alle anderen Flüsse bleiben dabei erhalten.

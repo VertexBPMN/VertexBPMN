@@ -40,7 +40,7 @@ public static class EngineModule
 		services.AddScoped<IDistributedProcessEngine>(provider =>
 			provider.GetRequiredService<DistributedProcessEngine>());
 		services.AddScoped<ICaseExecutionRuntime, PersistentCaseExecutionRuntime>();
-		services.AddScoped<IProcessExecutionRuntime, PersistentProcessExecutionRuntime>();
+		AddPersistentProcessRuntime(services);
 		services.AddScoped<ISimulationService, DeterministicSimulationService>();
 		services.TryAddSingleton<IConnectorNetworkTransport, ConnectorNetworkTransport>();
 		services.TryAddSingleton(provider => new AiModelEndpointValidator(configuration, provider.GetRequiredService<IConnectorNetworkTransport>()));
@@ -78,5 +78,12 @@ public static class EngineModule
 		services.AddScoped<IProcessEngine>(provider =>
 			ProcessEngineFactory.CreateFromConfiguration(provider));
 		return services;
+	}
+
+	private static void AddPersistentProcessRuntime(IServiceCollection services)
+	{
+		services.AddScoped<PersistentProcessExecutionRuntime>();
+		services.AddScoped<IProcessExecutionRuntime>(provider => provider.GetRequiredService<PersistentProcessExecutionRuntime>());
+		services.AddScoped<ITimerStartDispatcher, TimerStartDispatcher>();
 	}
 }

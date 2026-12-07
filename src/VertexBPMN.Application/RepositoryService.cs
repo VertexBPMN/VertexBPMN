@@ -15,6 +15,7 @@ public class RepositoryService : IRepositoryService
 	private readonly IBpmnParser _parser;
 	private readonly bool _scriptsEnabled;
 	private readonly bool _allowCSharp;
+	private readonly string? _timerCronTimeZone;
 	private readonly bool _externalTasksEnabled;
 	private readonly IExternalTaskContractResolver? _externalContracts;
 
@@ -25,6 +26,7 @@ public class RepositoryService : IRepositoryService
 		IExternalTaskContractResolver? externalContracts = null)
 	{
 		_repo = repo;
+		_timerCronTimeZone = configuration[BpmnTimerStarts.CronTimeZoneSetting];
 		_parser = parser;
 		_externalContracts = externalContracts;
 		_externalTasksEnabled = configuration.GetValue<bool>("ExternalTasks:Enabled")
@@ -77,6 +79,10 @@ public class RepositoryService : IRepositoryService
 		var latest = await _repo.GetLatestByKeyAsync(processId, tenantId, cancellationToken);
 		var deploymentId = Guid.NewGuid();
 		var def = BuildProcessDefinition(name, processId, bpmnXml, tenantId, (latest?.Version ?? 0) + 1, deploymentId);
+		foreach (var timer in BpmnTimerStarts.Register(model, def.CreatedAt, _timerCronTimeZone))
+		{
+			def.TimerStarts.Add(timer);
+		}
 		await _repo.AddAsync(def, cancellationToken);
 		return def;
 	}

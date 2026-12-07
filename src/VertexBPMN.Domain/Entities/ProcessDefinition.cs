@@ -17,6 +17,8 @@ public class ProcessDefinition
 	public string TenantScope { get; set; } = "$global";
 	public DateTime CreatedAt { get; set; }
 	public Guid DeploymentId { get; set; }
+	[JsonIgnore]
+	public ICollection<TimerStartSubscription> TimerStarts { get; } = [];
 	public EngineDeployment Deployment { get; set; } = null!;
 	// TODO: Add additional metadata as needed
 }

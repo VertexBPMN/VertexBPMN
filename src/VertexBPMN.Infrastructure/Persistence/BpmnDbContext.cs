@@ -49,6 +49,7 @@ public class BpmnDbContext : DbContext
     public DbSet<ExecutionToken> ExecutionTokens => Set<ExecutionToken>();
     public DbSet<Variable> Variables => Set<Variable>();
     public DbSet<Job> Jobs => Set<Job>();
+    public DbSet<TimerStartSubscription> TimerStartSubscriptions => Set<TimerStartSubscription>();
     public DbSet<ExternalTaskJob> ExternalTaskJobs => Set<ExternalTaskJob>();
     public DbSet<ExternalTaskAttempt> ExternalTaskAttempts => Set<ExternalTaskAttempt>();
     public DbSet<ExternalTaskContinuation> ExternalTaskContinuations => Set<ExternalTaskContinuation>();
@@ -358,6 +359,12 @@ public class BpmnDbContext : DbContext
         entity.HasIndex(e => new { e.TenantScope, e.Key, e.Version }).IsUnique();
         entity.HasIndex(e => e.TenantId);
         entity.HasIndex(e => e.DeploymentId);
+        var timer = modelBuilder.Entity<TimerStartSubscription>();
+        timer.HasKey(t => new { t.DefinitionId, t.StartEventId });
+        timer.Property(t => t.StartEventId).HasMaxLength(256);
+        timer.Property(t => t.DueUtcTicks).IsConcurrencyToken();
+        timer.HasIndex(t => t.DueUtcTicks);
+        entity.HasMany(d => d.TimerStarts).WithOne().HasForeignKey(t => t.DefinitionId).OnDelete(DeleteBehavior.Cascade);
     }
 
     private static void ConfigureProcessInstance(ModelBuilder modelBuilder)

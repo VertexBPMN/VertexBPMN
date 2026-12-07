@@ -83,6 +83,10 @@ public class JobExecutorService : BackgroundService
 			{
 				await ProcessJobAsync(scope, jobRepo, eventSink, job, stoppingToken);
 			}
+			if (scope.ServiceProvider.GetService<ITimerStartDispatcher>() is { } timerStarts)
+			{
+				await timerStarts.DispatchDueAsync(stoppingToken);
+			}
 		}
 		catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
 		{

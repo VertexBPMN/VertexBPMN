@@ -2919,7 +2919,8 @@ public sealed partial class PersistentProcessExecutionRuntime(
 		string startNodeId,
 		IDictionary<string, object>? variables,
 		string? tenantId,
-		CancellationToken cancellationToken)
+		CancellationToken cancellationToken,
+		DateTime? timerDueUtc = null)
 	{
 		// Mirrors StartAsync's instance creation but fires ONLY the given (typed) start event, so a
 		// message/signal start can instantiate without also auto-firing any none-start. Runs in the
@@ -2944,6 +2945,10 @@ public sealed partial class PersistentProcessExecutionRuntime(
 
 		_db.ProcessInstances.Add(instance);
 		AddHistory(instance, "PROCESS_STARTED", startNodeId, new { definition.Key, definition.Version, startNodeId, nodeProgressVersion = 1 });
+		if (timerDueUtc.HasValue)
+		{
+			AddHistory(instance, "TIMER_START_FIRED", startNodeId, new { dueUtc = timerDueUtc });
+		}
 		AddOutbox(instance, "ProcessStarted", new { definition.Key, definition.Version, startNodeId });
 
 		var model = ExecutionModel.Parse(definition.BpmnXml, definition.Key);

@@ -15,6 +15,10 @@ public class ProcessDefinitionRepository : IProcessDefinitionRepository
 
     public async ValueTask AddAsync(ProcessDefinition definition, CancellationToken cancellationToken = default)
     {
+        var previous = await _db.ProcessDefinitions
+            .Where(d => d.TenantScope == definition.TenantScope && d.Key == definition.Key && d.Version < definition.Version)
+            .SelectMany(d => d.TimerStarts).ToListAsync(cancellationToken);
+        _db.TimerStartSubscriptions.RemoveRange(previous);
         await _db.ProcessDefinitions.AddAsync(definition, cancellationToken);
 		await _db.SaveChangesAsync(cancellationToken);
 	}

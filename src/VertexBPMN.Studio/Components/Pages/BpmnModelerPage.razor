@@ -215,16 +215,26 @@
                     </MudStack>
                 </div>
                 <MudDivider />
-                <div data-testid="bpmn-engine-test-run">
-                    <MudText Typo="Typo.h6">Engine test run</MudText>
-                    <MudText Typo="Typo.caption" Color="Color.Secondary">Deploys a new test version of the current diagram and starts it with the supplied JSON variables. The created instance remains available for visual debugging and history replay.</MudText>
-                    <MudTextField @bind-Value="_testVariablesJson" Label="Test variables (JSON object)" Lines="4" Variant="Variant.Outlined" Class="mt-3" />
-                    <MudButton Variant="Variant.Filled" Color="Color.Tertiary" OnClick="RunEngineTestAsync" Disabled="_isRunningEngineTest" StartIcon="@Icons.Material.Filled.PlayCircle" Class="mt-2">Deploy and run test</MudButton>
-                    @if (_testRunInstanceId is not null)
+                @if (ModelingDraftId is { } draftId)
+                {
+                    @if (draftId == _loadedModelingDraft)
                     {
-                        <MudAlert Class="mt-3" Severity="Severity.Success">Test version deployed and process instance <code>@_testRunInstanceId</code> reached @_testRunOutcome. Open Debugging and use this instance id to inspect runtime state.</MudAlert>
+                        <ExampleEngineTest @key="(draftId, TenantContext.CurrentTenantId)" DraftId="@draftId" />
                     }
-                </div>
+                }
+                else
+                {
+                    <div data-testid="bpmn-engine-test-run">
+                        <MudText Typo="Typo.h6">Engine test run</MudText>
+                        <MudText Typo="Typo.caption" Color="Color.Secondary">Deploys a new test version of the current diagram and starts it with the supplied JSON variables. The created instance remains available for visual debugging and history replay.</MudText>
+                        <MudTextField @bind-Value="_testVariablesJson" Label="Test variables (JSON object)" Lines="4" Variant="Variant.Outlined" Class="mt-3" />
+                        <MudButton Variant="Variant.Filled" Color="Color.Tertiary" OnClick="RunEngineTestAsync" Disabled="_isRunningEngineTest" StartIcon="@Icons.Material.Filled.PlayCircle" Class="mt-2">Deploy and run test</MudButton>
+                        @if (_testRunInstanceId is not null)
+                        {
+                            <MudAlert Class="mt-3" Severity="Severity.Success">Test version deployed and process instance <code>@_testRunInstanceId</code> reached @_testRunOutcome. Open Debugging and use this instance id to inspect runtime state.</MudAlert>
+                        }
+                    </div>
+                }
             </MudStack>
         </section>
 

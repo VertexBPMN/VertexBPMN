@@ -1,0 +1,115 @@
+@using System.Net
+@using System.Text.Json
+@implements IDisposable
+@inject IHttpClientFactory Clients
+
+<div data-testid="bpmn-engine-test-run">
+    <MudText Typo="Typo.h6">Engine test run</MudText>
+    @if (_available)
+    {
+        <MudText Typo="Typo.caption">Starts the published test version of this example with synthetic variables. Editor changes require a separate release.</MudText>
+        <MudTextField @bind-Value="_variables" ReadOnly="@_requestId.HasValue" Label="Test variables (JSON object)" Lines="4" Variant="Variant.Outlined" />
+        <MudButton Color="Color.Primary" Variant="Variant.Filled" Disabled="_running" OnClick="StartAsync">@(_requestId.HasValue ? "Retry example test" : "Run example test")</MudButton>
+    }
+    @if (_result is not null)
+    {
+        <MudAlert Severity="@(_result.State is "Waiting" or "Completed" ? Severity.Success : Severity.Warning)">
+            Process instance <code>@_result.Id</code> reached @_result.State.
+        </MudAlert>
+    }
+    @if (_message is not null)
+    {
+        <p role="status">@_message</p>
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired] public Guid DraftId { get; set; }
+    private readonly CancellationTokenSource _lifetime = new();
+    private bool _available;
+    private bool _running;
+    private string _variables = "{}";
+    private string? _message;
+    private RunResult? _result;
+    private Guid? _requestId;
+    private string Endpoint => $"api/test-runs/examples/{DraftId:D}";
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            using var client = Clients.CreateClient("VertexBPMN.Api");
+            using var response = await client.GetAsync(Endpoint, _lifetime.Token);
+            if (response.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.Forbidden)
+            {
+                _message = "KI-Entwürfe werden über die Entwurfsfreigabe bereitgestellt.";
+                return;
+            }
+            response.EnsureSuccessStatusCode();
+            _variables = await response.Content.ReadAsStringAsync(_lifetime.Token);
+            _available = true;
+        }
+        catch (OperationCanceledException) when (_lifetime.IsCancellationRequested) { return; }
+        catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException)
+        {
+            _message = "The example test configuration could not be loaded.";
+        }
+    }
+
+    private async Task StartAsync()
+    {
+        if (_running || !_available)
+        {
+            return;
+        }
+        _running = true;
+        _result = null;
+        _message = null;
+        try
+        {
+            using var variables = ParseVariables(_variables);
+            if (variables is null)
+            {
+                _message = "Enter test variables as a JSON object.";
+                return;
+            }
+            _requestId ??= Guid.NewGuid();
+            using var client = Clients.CreateClient("VertexBPMN.Api");
+            using var request = new HttpRequestMessage(HttpMethod.Post, Endpoint) { Content = JsonContent.Create(variables.RootElement) };
+            request.Headers.Add("Idempotency-Key", _requestId.Value.ToString("D"));
+            using var response = await client.SendAsync(request, _lifetime.Token);
+            response.EnsureSuccessStatusCode();
+            _result = await response.Content.ReadFromJsonAsync<RunResult>(_lifetime.Token) ?? throw new JsonException();
+            _requestId = null;
+        }
+        catch (OperationCanceledException) when (_lifetime.IsCancellationRequested) { return; }
+        catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or JsonException)
+        {
+            _message = "The runtime could not confirm the example test run.";
+        }
+        finally { _running = false; }
+    }
+
+    private static JsonDocument? ParseVariables(string json)
+    {
+        try
+        {
+            var document = JsonDocument.Parse(json);
+            if (document.RootElement.ValueKind == JsonValueKind.Object)
+            {
+                return document;
+            }
+            document.Dispose();
+        }
+        catch (JsonException) { return null; }
+        return null;
+    }
+
+    public void Dispose()
+    {
+        _lifetime.Cancel();
+        _lifetime.Dispose();
+    }
+
+    private sealed record RunResult(Guid Id, string State);
+}

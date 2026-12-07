@@ -1071,6 +1071,20 @@
         },
         "type": "object"
       },
+      "VertexBPMN.Api.Controllers.ExampleTestRunsController.ExampleRun": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "state": {
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "VertexBPMN.Api.Controllers.ExecuteMethodRequest": {
         "additionalProperties": false,
         "properties": {
@@ -16879,6 +16893,109 @@
         },
         "tags": [
           "TestRuns"
+        ]
+      }
+    },
+    "/api/test-runs/examples/{draftId}": {
+      "get": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "draftId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              },
+              "text/json": {
+                "schema": {}
+              },
+              "text/plain": {
+                "schema": {}
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "ExampleTestRuns"
+        ]
+      },
+      "post": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "draftId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/*+json": {
+              "schema": {
+                "additionalProperties": {},
+                "type": "object"
+              }
+            },
+            "application/json": {
+              "schema": {
+                "additionalProperties": {},
+                "type": "object"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "additionalProperties": {},
+                "type": "object"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VertexBPMN.Api.Controllers.ExampleTestRunsController.ExampleRun"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VertexBPMN.Api.Controllers.ExampleTestRunsController.ExampleRun"
+                }
+              },
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/VertexBPMN.Api.Controllers.ExampleTestRunsController.ExampleRun"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "tags": [
+          "ExampleTestRuns"
         ]
       }
     },

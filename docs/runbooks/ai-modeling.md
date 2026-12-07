@@ -99,3 +99,9 @@ Mit `AiModeling:EnableAutomationGraph=true` liefert das zugeordnete Modell Aufga
 Der Modus unterstützt E-Mail-Eingänge sowie tägliche und wöchentliche Starts zu einer festen Uhrzeit. Die beschriebene Ortszeit gehört in die Beschriftung. Die tatsächliche Scheduler-Zeitzone, Connectoren und Zustellzeiten sind vor einem Betrieb separat zu konfigurieren und zu prüfen. Entwürfe mit ungebundenen Service Tasks benötigen weiterhin eine fachliche Implementierung.
 
 Das lokale Profil entsteht mit `ollama create vertexbpmn-graph:3b -f sdk-examples/ai-modeling/Modelfile.graph` aus bereits installierten Qwen-Gewichten. In Studio die Modellkennung der Generierungsverbindung auf `vertexbpmn-graph:3b` setzen. Das Profil enthält zwei fachfremde Formatbeispiele. Fehlende Bedingungen eines bestehenden Gateways kann der Generator in einem gezielten Modellaufruf nachliefern lassen. Die vorhandenen Zielknoten und alle anderen Flüsse bleiben dabei erhalten.
+
+## Veröffentlichte Beispiele im BPMN-Editor testen
+
+Ein Betreiber kann einen Entwurf für einen Mandanten an eine feste, separat bereitgestellte Testdefinition binden. Dazu in der API-Konfiguration unter `Playground:ExampleTestRuns:{Mandanten-GUID}:{Entwurfs-GUID}` den Wert `DefinitionId` auf die GUID dieser Prozessversion setzen. `Variables` enthält die synthetischen Startvariablen als JSON-Objekt in einem String. Beide GUIDs im Konfigurationspfad folgen dem Format mit Bindestrichen. Für einen Test ohne externe Aufrufe eine Definition mit lokalen Ersatzaufgaben bereitstellen.
+
+Im BPMN-Editor startet **Test runs → Run example test** diese Version mit den angezeigten Variablen. Der Benutzer benötigt die Rolle für Prozessverwaltung im betreffenden Mandanten. Der Editor zeigt die Instanz-ID und den Laufzeitstatus an. Änderungen am Diagramm durchlaufen die reguläre Entwurfsfreigabe.

@@ -18,6 +18,47 @@ public sealed class BffRuntimeSliceTests : IClassFixture<PortalWebApplicationFac
     public BffRuntimeSliceTests(PortalWebApplicationFactory factory) => _factory = factory;
 
     [Theory]
+    [InlineData("valid", HttpStatusCode.Accepted)]
+    [InlineData("negative", HttpStatusCode.BadRequest)]
+    [InlineData("duplicate-case", HttpStatusCode.BadRequest)]
+    [InlineData("string-number", HttpStatusCode.BadRequest)]
+    [InlineData("premature-decision", HttpStatusCode.BadRequest)]
+    public async Task Credit_start_accepts_only_valid_application_fields(string scenario, HttpStatusCode expected)
+    {
+        const string id = "850c79630dbd4ae789a6b023b0ea28a3";
+        const string release = """{"pages":[{"components":[{"type":"button","action":{"type":"start-process","version":"1.0.0","processDefinitionId":"Kreditanfrage_ORDIX"}}]}]}""";
+        _factory.Gateway.ResetCalls();
+        _factory.Gateway.Released = new ReleasedApplication(id, 4, release);
+        var ct = TestContext.Current.CancellationToken;
+        using var client = _factory.CreateClient();
+        await ObtainCsrfAsync(client, ct);
+        client.DefaultRequestHeaders.Add("Idempotency-Key", Guid.NewGuid().ToString());
+        var variables = new Dictionary<string, object>(StringComparer.Ordinal)
+        {
+            ["vorname"] = "Demo", ["nachname"] = "Test", ["email"] = "demo@example.invalid",
+            ["kreditbetrag"] = 10000, ["nettoeinkommen"] = 2500, ["laufzeit"] = 24,
+            ["beschaeftigungsverhaeltnis"] = "Angestellt", ["verwendungszweck"] = "Modernisierung",
+            ["unterlagenVollstaendig"] = true
+        };
+        switch (scenario)
+        {
+            case "negative": variables["kreditbetrag"] = -1; break;
+            case "duplicate-case": variables["Kreditbetrag"] = 100; break;
+            case "string-number": variables["kreditbetrag"] = "100"; break;
+            case "premature-decision": variables["angebotFreigegeben"] = true; break;
+        }
+        using var response = await client.PostAsJsonAsync($"/api/bff/applications/{id}/actions/start", new { variables }, ct);
+        Assert.Equal(expected, response.StatusCode);
+        if (expected == HttpStatusCode.Accepted)
+        {
+            Assert.Equal(10000m, Assert.IsType<decimal>(_factory.Gateway.LastStartedVariables!["kreditbetrag"]));
+        }
+        else
+        {
+            Assert.Null(_factory.Gateway.LastStartedProcessDefinitionId);
+        }
+    }
+    [Theory]
     [InlineData("valid", HttpStatusCode.OK)]
     [InlineData("without-csrf", HttpStatusCode.BadRequest)]
     [InlineData("other-owner", HttpStatusCode.Forbidden)]

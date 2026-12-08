@@ -19,7 +19,7 @@ public sealed record ReleasedApplicationDto(string ApplicationId, int Version, i
 /// <summary>Result of resolving and executing a data-source binding against the released release.</summary>
 [SuppressMessage("Design", "CA1515", Justification = "Public contract type retained for exposed BFF action signatures and controller activation.")]
 [SuppressMessage("Design", "MA0048", Justification = "Small BFF contract record kept adjacent to the other released-runtime contracts.")]
-public sealed record DataSourceResult(string Binding, string Status, int RowCount, DateTimeOffset Timestamp);
+public sealed record DataSourceResult(string Binding, string Status, int RowCount, DateTimeOffset Timestamp, System.Text.Json.JsonElement? Rows = null);
 
 /// <summary>Server-computed projection of a task's lifecycle state.</summary>
 [SuppressMessage("Design", "CA1515", Justification = "Public contract type retained for exposed BFF action signatures and controller activation.")]

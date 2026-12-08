@@ -30,6 +30,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <Compile Include="../VertexBPMN.Portal.Client/Antragsdaten.cs" Link="Credit/Antragsdaten.cs" />
     <InternalsVisibleTo Include="VertexBPMN.Tests" />
   </ItemGroup>
 

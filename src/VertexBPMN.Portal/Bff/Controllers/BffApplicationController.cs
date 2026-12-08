@@ -1,3 +1,6 @@
+using System.ComponentModel.DataAnnotations;
+using System.Text.Json;
+using VertexBPMN.Portal.Credit;
 using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -18,6 +21,7 @@ namespace VertexBPMN.Portal.Bff.Controllers;
 [System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1515", Justification = "Public controller required for ASP.NET Core MVC discovery and activation.")]
 public sealed class BffApplicationController(IBffRuntimeGateway gateway) : ControllerBase
 {
+    private static readonly JsonSerializerOptions CreditJsonOptions = new() { PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
     private const string UnsanctionedBinding = "bffUnsanctionedBinding";
     private const string UnsanctionedAction = "bffUnsanctionedAction";
 
@@ -70,8 +74,33 @@ public sealed class BffApplicationController(IBffRuntimeGateway gateway) : Contr
             return Unsanctioned(UnsanctionedAction, exception.Message);
         }
 
+        var variables = request?.Variables;
+        if (released.ApplicationId == "850c79630dbd4ae789a6b023b0ea28a3")
+        {
+            if (processDefinitionId != "Kreditanfrage_ORDIX")
+            {
+                return Conflict("Die freigegebene Prozessdefinition passt nicht zum Kreditformular.");
+            }
+
+            try
+            {
+                var values = JsonSerializer.SerializeToElement(request?.Variables);
+                var application = values.Deserialize<Antragsdaten>(CreditJsonOptions);
+                var errors = new List<ValidationResult>();
+                if (application is null || !await Validator.TryValidateObjectAsync(application, new ValidationContext(application), errors, true, ct))
+                {
+                    return BadRequest(new ProblemDetails { Title = "Ungültiger Kreditantrag", Detail = string.Join(" ", errors.Select(e => e.ErrorMessage)) });
+                }
+                variables = application.Variablen();
+                variables["kreditanwendung"] = released.ApplicationId;
+            }
+            catch (JsonException)
+            {
+                return BadRequest(new ProblemDetails { Title = "Die Felder des Kreditantrags sind ungültig." });
+            }
+        }
         // State-changing effect is idempotent by key through the API's start contract.
-        await gateway.StartProcessAsync(scope.TenantId, processDefinitionId, request?.Variables, IdempotencyKey, ct);
+        await gateway.StartProcessAsync(scope.TenantId, processDefinitionId, variables, IdempotencyKey, ct);
         return Accepted(new BffActionResult(ReleasedActions.StartProcess, null, "accepted"));
     }
 

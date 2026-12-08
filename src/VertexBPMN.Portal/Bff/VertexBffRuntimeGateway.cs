@@ -62,7 +62,8 @@ public sealed class VertexBffRuntimeGateway : IBffRuntimeGateway
             bindingName,
             ReadString(root, "status") ?? "success",
             ReadInt(root, "rowCount") ?? 0,
-            DateTimeOffset.UtcNow);
+            DateTimeOffset.UtcNow,
+            root.TryGetProperty("rows", out var rows) && rows.ValueKind == JsonValueKind.Array ? rows.Clone() : null);
     }
 
     public async Task StartProcessAsync(string tenantId, string processDefinitionId, IDictionary<string, object?>? variables, string idempotencyKey, CancellationToken ct = default)

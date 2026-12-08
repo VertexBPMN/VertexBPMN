@@ -1,0 +1,58 @@
+@page "/applications/850c79630dbd4ae789a6b023b0ea28a3/kreditantrag"
+@using VertexBPMN.Portal.Credit
+@using VertexBPMN.Portal.Client.Bff
+@inject PortalBffClient Portal
+
+<PageTitle>Kreditantrag erfassen</PageTitle>
+<h1>Neuer Kreditantrag</h1>
+<EditForm Model="_antrag" OnValidSubmit="Einreichen">
+    <DataAnnotationsValidator />
+    <ValidationSummary />
+    <fieldset disabled="@_sendet">
+        <legend>Antragsteller</legend>
+        <label>Vorname <InputText @bind-Value="_antrag.Vorname" /></label>
+        <label>Nachname <InputText @bind-Value="_antrag.Nachname" /></label>
+        <label>E-Mail <InputText type="email" @bind-Value="_antrag.Email" /></label>
+        <label>Telefon <InputText type="tel" @bind-Value="_antrag.Telefon" /></label>
+        <label>Beschäftigungsverhältnis <InputText @bind-Value="_antrag.Beschaeftigung" /></label>
+        <label>Monatliches Nettoeinkommen (€) <InputNumber @bind-Value="_antrag.Nettoeinkommen" /></label>
+    </fieldset>
+    <fieldset disabled="@_sendet">
+        <legend>Finanzierung</legend>
+        <label>Kreditbetrag (€) <InputNumber @bind-Value="_antrag.Kreditbetrag" /></label>
+        <label>Laufzeit (Monate) <InputNumber @bind-Value="_antrag.Laufzeit" /></label>
+        <label>Verwendungszweck <InputTextArea @bind-Value="_antrag.Verwendungszweck" /></label>
+        <label><InputCheckbox @bind-Value="_antrag.UnterlagenVollstaendig" /> Unterlagen vollständig</label>
+        <label>Bemerkungen <InputTextArea @bind-Value="_antrag.Bemerkungen" /></label>
+    </fieldset>
+    <button type="submit" disabled="@_sendet">Kreditantrag einreichen</button>
+</EditForm>
+<p role="status">@_meldung</p>
+
+@code {
+    private const string ApplicationId = "850c79630dbd4ae789a6b023b0ea28a3";
+    private Antragsdaten _antrag = new();
+    private string? _meldung;
+    private bool _sendet;
+
+    private async Task Einreichen()
+    {
+        if (_sendet) return;
+        _sendet = true;
+        _meldung = null;
+        try
+        {
+            var result = await Portal.StartAsync(ApplicationId, _antrag.Variablen());
+            _meldung = result.IsSuccess ? "Der Antrag wurde angenommen." : $"Antrag konnte nicht gestartet werden ({result.ErrorCode}).";
+            if (result.IsSuccess) _antrag = new();
+        }
+        catch (Exception exception) when (exception is HttpRequestException or TaskCanceledException)
+        {
+            _meldung = "Der Übermittlungsstatus ist unbekannt. Bitte vor einem erneuten Antrag die Prozesshistorie prüfen.";
+        }
+        finally
+        {
+            _sendet = false;
+        }
+    }
+}

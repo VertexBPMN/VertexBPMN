@@ -1,0 +1,62 @@
+@page "/applications/850c79630dbd4ae789a6b023b0ea28a3"
+@using System.Text.Json
+@using VertexBPMN.Portal.Client.Bff
+@inject PortalBffClient Portal
+
+<PageTitle>Vertex Credit Management</PageTitle>
+<h1>Vertex Credit Management</h1>
+<nav aria-label="Kreditbearbeitung">
+    <a href="applications/850c79630dbd4ae789a6b023b0ea28a3/kreditantrag">Neuer Kreditantrag</a>
+    <a href="applications/850c79630dbd4ae789a6b023b0ea28a3/aufgaben">Aufgaben bearbeiten</a>
+</nav>
+<h2>Kreditanträge</h2>
+<button disabled="@_loading" @onclick="LoadAsync">Aktualisieren</button>
+@if (_error is not null)
+{
+    <p role="alert">@_error</p>
+}
+else if (_rows is { } rows)
+{
+    <table class="table">
+        <thead><tr><th>Antragsteller</th><th>Betrag (€)</th><th>Status</th><th>Erstellt</th><th>Prozessinstanz</th></tr></thead>
+        <tbody>
+        @foreach (var row in rows.EnumerateArray())
+        {
+            <tr><td>@row.GetProperty("antragsteller")</td><td>@row.GetProperty("kreditbetrag")</td>
+                <td>@row.GetProperty("status")</td><td>@row.GetProperty("erstellt")</td><td>@row.GetProperty("instanzId")</td></tr>
+        }
+        </tbody>
+    </table>
+    @if (rows.GetArrayLength() == 0) { <p>Es liegen keine Kreditanträge vor.</p> }
+}
+
+@code {
+    private bool _loading;
+    private JsonElement? _rows;
+    private string? _error;
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        _loading = true;
+        _error = null;
+        try
+        {
+            var response = await Portal.ReadDataSourceAsync("850c79630dbd4ae789a6b023b0ea28a3", "kreditantraege");
+            _rows = response.Value?.Rows;
+            if (!response.IsSuccess || _rows?.ValueKind != JsonValueKind.Array)
+            {
+                _error = "Die Antragsliste konnte nicht geladen werden.";
+            }
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
+        {
+            _error = "Das Portal ist derzeit nicht erreichbar.";
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+}

@@ -28,12 +28,7 @@ public static class ReleasedProcessStartResolver
 
         foreach (var page in pages.EnumerateArray())
         {
-            if (!page.TryGetProperty("actions", out var actions) || actions.ValueKind != JsonValueKind.Array)
-            {
-                continue;
-            }
-
-            foreach (var action in actions.EnumerateArray())
+            foreach (var action in EnumerateActions(page))
             {
                 if (!action.TryGetProperty("type", out var type) || type.GetString() != ReleasedActions.StartProcess)
                 {
@@ -52,5 +47,27 @@ public static class ReleasedProcessStartResolver
         }
 
         throw new BffUnsanctionedActionException("The released application sanctions no process start.");
+    }
+
+    private static IEnumerable<JsonElement> EnumerateActions(JsonElement node)
+    {
+        if (node.TryGetProperty("actions", out var actions) && actions.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var action in actions.EnumerateArray()) { yield return action; }
+        }
+
+        if (node.TryGetProperty("action", out var direct) && direct.ValueKind == JsonValueKind.Object)
+        {
+            yield return direct;
+        }
+
+        foreach (var key in new[] { "components", "children" })
+        {
+            if (!node.TryGetProperty(key, out var children) || children.ValueKind != JsonValueKind.Array) { continue; }
+            foreach (var child in children.EnumerateArray())
+            {
+                foreach (var action in EnumerateActions(child)) { yield return action; }
+            }
+        }
     }
 }

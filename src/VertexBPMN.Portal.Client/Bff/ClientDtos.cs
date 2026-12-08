@@ -16,7 +16,8 @@ public sealed record DataSourceReadResult(
     [property: JsonPropertyName("binding")] string Binding,
     [property: JsonPropertyName("status")] string Status,
     [property: JsonPropertyName("rowCount")] int RowCount,
-    [property: JsonPropertyName("timestamp")] DateTimeOffset Timestamp);
+    [property: JsonPropertyName("timestamp")] DateTimeOffset Timestamp,
+    [property: JsonPropertyName("rows")] System.Text.Json.JsonElement? Rows = null);
 
 /// <summary>Client-side mirror of a BFF released-action outcome.</summary>
 public sealed record ActionOutcome(

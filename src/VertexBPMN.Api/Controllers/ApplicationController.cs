@@ -66,6 +66,30 @@ public sealed class ApplicationController(IApplicationDefinitionService applicat
         // narrow gate the BFF applies, so a sanctioned data-source-read binding resolves
         // and anything else is rejected (404) rather than served or forwarded.
         var read = ReleasedDataSourceReader.ResolveSanctionedRead(revision.ContentJson, bindingName);
+        if (read is not null && id == "850c79630dbd4ae789a6b023b0ea28a3" && bindingName == "kreditantraege")
+        {
+            var runtime = HttpContext.RequestServices.GetRequiredService<IRuntimeService>();
+            var repository = HttpContext.RequestServices.GetRequiredService<IRepositoryService>();
+            var rows = new List<object>();
+            await foreach (var definitionId in repository.ListAsync("Kreditanfrage_ORDIX", tenant, ct).Select(definition => definition.Id))
+            {
+                await foreach (var instance in runtime.ListAsync(definitionId, tenant, ct))
+                {
+                    if (instance.TenantId != tenant || instance.ProcessDefinitionId != definitionId
+                        || !instance.Variables.TryGetValue("kreditanwendung", out var provenance)
+                        || !string.Equals(provenance?.ToString(), id, StringComparison.Ordinal)) { continue; }
+                    rows.Add(new
+                    {
+                        instanzId = instance.Id,
+                        antragsteller = $"{instance.Variables.GetValueOrDefault("vorname")} {instance.Variables.GetValueOrDefault("nachname")}".Trim(),
+                        kreditbetrag = instance.Variables.GetValueOrDefault("kreditbetrag"),
+                        status = instance.Status.ToString(),
+                        erstellt = instance.StartedAt
+                    });
+                }
+            }
+            return Ok(new { read.Binding, read.BindingVersion, read.Status, rowCount = rows.Count, read.Timestamp, rows });
+        }
         return read is null
             ? NotFound(UnsanctionedBinding(bindingName))
             : Ok(read);

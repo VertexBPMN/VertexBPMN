@@ -1,4 +1,6 @@
 @page "/inbox"
+
+
 @namespace VertexBPMN.Portal.Client.Pages
 @implements IAsyncDisposable
 @using Microsoft.JSInterop
@@ -44,7 +46,21 @@ else if (_result is { IsSuccess: true } ok && ok.Value is { } page)
                         <td>@(task.Created?.ToLocalTime().ToString("g"))</td>
                         <td>
                             <button class="btn btn-sm" disabled="@_busy" @onclick="() => Claim(task)">Claim</button>
-                            <button class="btn btn-sm" disabled="@_busy" @onclick="() => Complete(task)">Complete</button>
+                            @if (DecisionField(task.Name) is { } field)
+                            {
+                                <label>@field.Label
+                                    <select value="@DecisionFor(task.Id)" @onchange="e => SetDecision(task.Id, e.Value?.ToString())">
+                                        <option value="">Bitte wählen</option>
+                                        <option value="true">Ja</option>
+                                        <option value="false">Nein</option>
+                                    </select>
+                                </label>
+                                <button disabled="@(_busy || DecisionFor(task.Id) is null)" @onclick="() => Complete(task)">Entscheidung speichern</button>
+                            }
+                            else
+                            {
+                                <button class="btn btn-sm" disabled="@_busy" @onclick="() => Complete(task)">Complete</button>
+                            }
                         </td>
                     </tr>
                 }
@@ -81,7 +97,7 @@ else
 
     protected override async Task OnInitializedAsync()
     {
-        _result = await Bff.GetInboxAsync();
+        _result = await LoadInboxAsync();
         _loading = false;
     }
 
@@ -118,7 +134,7 @@ else
         if (owner != _result?.Value?.OfflineOwner) { return; }
         _pending = pending;
         _conflicts = conflicts;
-        if (replayed) { _result = await Bff.GetInboxAsync(); }
+        if (replayed) { _result = await LoadInboxAsync(); }
         StateHasChanged();
     }
 
@@ -127,7 +143,7 @@ else
         try
         {
             await Js.InvokeVoidAsync("VertexBpmnOfflineQueue.dismiss", _result?.Value?.OfflineOwner);
-            _result = await Bff.GetInboxAsync();
+            _result = await LoadInboxAsync();
         }
         catch (JSException)
         {
@@ -162,7 +178,7 @@ else
         {
             var result = await Bff.ClaimTaskAsync(task.Id);
             _message = result.IsSuccess ? $"Claimed '{task.Name}'." : $"Claim failed: {result.ErrorCode}";
-            _result = await Bff.GetInboxAsync();
+            _result = await LoadInboxAsync();
         }
         finally
         {
@@ -170,12 +186,73 @@ else
         }
     }
 
+    private readonly Dictionary<Guid, bool> _decisions = new();
+
+    private async Task<BffResult<TaskInboxPage>> LoadInboxAsync()
+    {
+        if (!IsCreditRoute) { return await Bff.GetInboxAsync(); }
+
+        var source = await Bff.ReadDataSourceAsync("850c79630dbd4ae789a6b023b0ea28a3", "kreditantraege");
+        if (source.Value?.Rows is not { ValueKind: System.Text.Json.JsonValueKind.Array } rows)
+        {
+            return BffResult<TaskInboxPage>.Failure(source.ErrorCode ?? "creditSourceUnavailable", source.StatusCode ?? 503, source.Detail);
+        }
+
+        var instances = rows.EnumerateArray().Select(row => row.GetProperty("instanzId").GetGuid()).ToHashSet();
+        var matches = new List<TaskInboxItem>();
+        var number = 1;
+        while (true)
+        {
+            var result = await Bff.GetInboxAsync(number++);
+            if (result.Value is not { } page) { return result; }
+            matches.AddRange(page.Items.Where(task => instances.Contains(task.ProcessInstanceId)));
+            if (!page.HasMore)
+            {
+                return BffResult<TaskInboxPage>.Success(page with { Items = matches, Total = matches.Count, Page = 1, HasMore = false });
+            }
+        }
+    }
+
+    [Parameter] public bool IsCreditRoute { get; set; }
+    private (string Key, string Label)? DecisionField(string taskName) => IsCreditRoute ? CreditDecision(taskName) : null;
+
+    private static (string Key, string Label)? CreditDecision(string taskName) => taskName switch
+    {
+        "Anfrage auf Vollständigkeit und Plausibilität prüfen" => ("anfrageInOrdnung", "Anfrage in Ordnung?"),
+        "Anwendbare Konditionen prüfen" => ("standardMoeglich", "Standardkonditionen möglich?"),
+        "Risikobeurteilung dokumentieren" => ("risikovotum", "Positives Risikovotum?"),
+        "Konditionen und Risikovotum bewerten" => ("angebotFreigegeben", "Angebot freigeben?"),
+        _ => null
+    };
+
+    private string? DecisionFor(Guid id) =>
+        _decisions.TryGetValue(id, out var value) ? value.ToString().ToLowerInvariant() : null;
+
+    private void SetDecision(Guid id, string? value)
+    {
+        if (bool.TryParse(value, out var decision)) { _decisions[id] = decision; }
+        else { _decisions.Remove(id); }
+    }
     private async Task Complete(TaskInboxItem task)
     {
         _busy = true;
         _message = null;
         try
         {
+            if (DecisionField(task.Name) is { } field)
+            {
+                if (!_decisions.TryGetValue(task.Id, out var decision)) { return; }
+                var vote = decision ? "positiv" : "negativ";
+                var variables = new Dictionary<string, object?>(StringComparer.Ordinal)
+                {
+                    [field.Key] = field.Key == "risikovotum" ? vote : decision
+                };
+                var completed = await Bff.CompleteTaskAsync(task.Id, variables);
+                _message = completed.IsSuccess ? "Entscheidung gespeichert." : $"Abschluss fehlgeschlagen ({completed.ErrorCode}).";
+                if (completed.IsSuccess) { _decisions.Remove(task.Id); }
+                _result = await LoadInboxAsync();
+                return;
+            }
             var queued = await Js.InvokeAsync<string>("VertexBpmnOfflineQueue.queueIfOffline", _result?.Value?.OfflineOwner,
                 task.Id, task.OfflineGuard?.Revision, task.OfflineGuard?.FormSchemaHash);
             if (queued != "online")
@@ -185,7 +262,7 @@ else
             }
             var result = await Bff.CompleteTaskAsync(task.Id);
             _message = result.IsSuccess ? $"Completed '{task.Name}'." : $"Complete failed: {result.ErrorCode}";
-            _result = await Bff.GetInboxAsync();
+            _result = await LoadInboxAsync();
         }
         catch (JSException)
         {

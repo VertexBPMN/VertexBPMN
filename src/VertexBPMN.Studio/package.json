@@ -9,8 +9,8 @@
     "test:flow-validation": "node --test tools/bpmn-io/test/flow-validation.test.mjs"
   },
   "dependencies": {
-    "@bpmn-io/form-js": "2.2.0",
-    "@bpmn-io/properties-panel": "3.60.2",
+    "@bpmn-io/form-js": "2.2.2",
+    "@bpmn-io/properties-panel": "3.60.3",
     "bpmn-js": "18.33.1",
     "bpmn-js-create-append-anything": "2.2.0",
     "bpmn-js-properties-panel": "5.65.4",
@@ -20,6 +20,6 @@
   },
   "devDependencies": {
     "esbuild": "0.28.2",
-    "eslint": "^10.15.0"
+    "eslint": "^10.16.0"
   }
 }

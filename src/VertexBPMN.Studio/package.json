@@ -10,7 +10,7 @@
   },
   "dependencies": {
     "@bpmn-io/form-js": "2.2.2",
-    "@bpmn-io/properties-panel": "3.60.3",
+    "@bpmn-io/properties-panel": "3.61.0",
     "bpmn-js": "18.33.1",
     "bpmn-js-create-append-anything": "2.2.0",
     "bpmn-js-properties-panel": "5.65.4",

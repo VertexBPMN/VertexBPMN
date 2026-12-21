@@ -9,17 +9,17 @@
     "test:flow-validation": "node --test tools/bpmn-io/test/flow-validation.test.mjs"
   },
   "dependencies": {
-    "@bpmn-io/form-js": "2.2.2",
-    "@bpmn-io/properties-panel": "3.60.3",
+    "@bpmn-io/form-js": "2.3.0",
+    "@bpmn-io/properties-panel": "3.62.0",
     "bpmn-js": "18.33.1",
     "bpmn-js-create-append-anything": "2.2.0",
     "bpmn-js-properties-panel": "5.65.4",
     "bpmn-js-token-simulation": "1.1.0",
     "cmmn-js": "0.20.0",
-    "dmn-js": "18.1.0"
+    "dmn-js": "18.2.0"
   },
   "devDependencies": {
     "esbuild": "0.28.2",
-    "eslint": "^10.16.0"
+    "eslint": "^10.17.0"
   }
 }
